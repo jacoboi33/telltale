@@ -21,8 +21,8 @@ export function withOutcomes(exp) {
   };
 }
 
-/** The bundled sample exactly as it is on disk (no recorder members). */
-export const rawSample = () => read('../sample/median-fix.export.json');
+/** A recording from before the recorder members existed (counts_as_change, test_outcome, changed_files). */
+export const rawSample = () => read('./fixtures/legacy-median-fix.export.json');
 
 /** The sample with the recorder members added. */
 export const sample = () => withOutcomes(rawSample());

@@ -6,7 +6,7 @@ import { foldSteps, evidenceIndex, field } from '../js/steps.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
 const sample = JSON.parse(
-  readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'),
+  readFileSync(fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)), 'utf8'),
 );
 
 // Minimal export-shaped event. Every field the viewer reads is present, null when unsent.

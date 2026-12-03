@@ -196,6 +196,13 @@
   - **Requirements:** REQ-5, extended
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
+- [x] 31. Embed the whole viewer and serve it with `telltale open`
+  - Tests first: a handler test gets 200 and the right content type for `/`, `/styles.css`, `/js/app.js`, `/favicon.svg`, `/sample/index.json` and `/export.json`; `/export.json` is the selected session's export (`--session`, or the most recent); `js/package.json` and `test/` are not served; a project with no recording answers `/export.json` with an error status and still serves the samples, which is what the viewer's fallback needs.
+  - `internal/viewer/embed.go` embeds `index.html styles.css favicon.svg js/*.js sample/*`. `cmd/telltale/open.go` builds its routes in `newOpenHandler(projectDir, selected)`.
+  - The bundled `sample/median-fix.export.json` had drifted from the golden `testdata/export/median-fix.export.json` and the viewer test "sample is a byte copy of the Go fixture" failed after the merge. The sample is now a byte copy of the golden again; the viewer unit tests that depended on the older hand-built file read `test/fixtures/legacy-median-fix.export.json`, an unchanged copy of it.
+  - **Requirements:** REQ-8, extended
+  - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
+
 ## Task Dependency Graph
 
 ```json

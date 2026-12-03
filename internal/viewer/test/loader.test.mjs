@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { loadInitial, loadFiles, loadSample } from '../js/loader.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
-const sampleText = read('sample/median-fix.export.json');
+const sampleText = read('test/fixtures/legacy-median-fix.export.json');
 const indexText = read('sample/index.json');
 
 // A fake fetch that answers from a table of url -> text, or status codes.

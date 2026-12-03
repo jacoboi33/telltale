@@ -8,7 +8,7 @@ import { fixture, sessionOf } from './fixtures.mjs';
 import { mulberry32, int, pick } from './rng.mjs';
 import { foldSteps } from '../js/steps.js';
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
+const sample = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)), 'utf8'));
 const { steps } = foldSteps(sample.events, sample.pairings);
 const bySeq = (seq) => steps.find((s) => s.seqs.includes(seq));
 const model = (step, events = sample.events) => detailModel(step, events);

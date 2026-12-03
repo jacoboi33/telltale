@@ -82,7 +82,7 @@ test('legend lists every key of the map', () => {
   for (const key of ['ArrowRight', 'ArrowLeft', 'Home', 'End', 'j', 'k', 't', 'e']) assert.ok(all.includes(key), key);
 });
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
+const sample = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)), 'utf8'));
 const folded = foldSteps(sample.events, sample.pairings).steps;
 
 test('announcement names step number, type and outcome', () => {

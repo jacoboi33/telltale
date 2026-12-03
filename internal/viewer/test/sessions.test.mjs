@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { mulberry32, pick } from './rng.mjs';
 
-const sampleText = readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8');
+const sampleText = readFileSync(fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)), 'utf8');
 
 function sess(id, firstSeen, opts = {}) {
   return {

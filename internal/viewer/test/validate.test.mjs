@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { validateText, validateExport } from '../js/validate.js';
 
 const sampleText = readFileSync(
-  fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)),
+  fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)),
   'utf8',
 );
 const sample = () => JSON.parse(sampleText);

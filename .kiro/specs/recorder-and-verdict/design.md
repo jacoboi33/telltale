@@ -848,3 +848,11 @@ Tasks 28-30. The viewer needs three things without redoing the rules or showing 
 ### 30. `verdict --json` (task 30)
 
 `telltale verdict --json` prints `export.ConvertVerdict(verdict)` as indented JSON: `verdict`, `session_id`, `summary` and `findings` (each with `rule_id`, `explanation`, `severity`, `evidence`), the same object as the export's `verdict` member, and nothing else on stdout. The exit codes are those of the text form: 0 for `VERIFIED` and `NO_CHANGES`, 3 for `UNVERIFIED`, 1 for an error, in which case stdout stays empty and the message goes to stderr. This replaces the earlier private `--json` struct, which also carried `exit_code`. That member is gone; a script reads the process exit code. One shape in the code means the viewer and a CI script parse the same object.
+
+## Amendments (2026-12-03, sixth round: recorder and viewer together)
+
+Tasks 31-35. The viewer branch is merged, so `telltale open` serves the real page, and the first live recordings showed what to fix.
+
+### 31. Embed the whole viewer (task 31)
+
+`internal/viewer/embed.go` embeds exactly what the page loads: `index.html`, `styles.css`, `favicon.svg`, `js/*.js` and `sample/*`. `js/package.json` (it only marks the modules as ES modules for Node's test runner; browsers ignore it) and `test/` are not embedded, so the binary and `telltale site` carry nothing the page does not use. `open` builds its routes in `newOpenHandler(projectDir, selected)`: the embedded files at `/` and the session export at `/export.json`. The viewer asks `/export.json` first. A project with no recording makes that request fail with an error status, and the viewer then reads `sample/index.json`; with a recording it never reads a sample. The bundled `sample/median-fix.export.json` is a byte copy of the golden export again (a viewer test enforces it); the viewer's unit tests that pinned the older hand-built file read an unchanged copy in `test/fixtures/legacy-median-fix.export.json`.

@@ -7,7 +7,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"io/fs"
 	"net"
 	"net/http"
 	"os/exec"
@@ -50,6 +49,30 @@ func launchBrowser(url string) error {
 	return nil
 }
 
+// newOpenHandler serves the embedded viewer and, at /export.json, the export of
+// the selected session (the most recent one when selected is empty). It is
+// read-only: only GET and HEAD are routed. When the project has no recording,
+// /export.json fails, and the viewer falls back to its bundled samples.
+func newOpenHandler(projectDir, selected string) http.Handler {
+	mux := http.NewServeMux()
+	mux.Handle("GET /", http.FileServerFS(viewer.Files))
+	mux.HandleFunc("GET /export.json", func(w http.ResponseWriter, r *http.Request) {
+		cur, err := loadSession(projectDir, selected)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		b, err := json.MarshalIndent(export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict), "", "  ")
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write(append(b, '\n'))
+	})
+	return mux
+}
+
 // runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the
 // embedded viewer and the session's unsanitised export on 127.0.0.1 until ctx
 // is cancelled, and opens the default browser unless --no-browser is given.
@@ -69,27 +92,7 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 		return 1
 	}
 	id := l.row.SessionID
-	static, err := fs.Sub(viewer.Files, ".")
-	if err != nil {
-		fmt.Fprintf(stderr, "telltale: %v\n", err)
-		return 1
-	}
-	mux := http.NewServeMux()
-	mux.Handle("GET /", http.FileServerFS(static))
-	mux.HandleFunc("GET /export.json", func(w http.ResponseWriter, r *http.Request) {
-		cur, err := loadSession(projectDir, id)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		b, err := json.MarshalIndent(export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict), "", "  ")
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(append(b, '\n'))
-	})
+	mux := newOpenHandler(projectDir, id)
 	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
 	if err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
