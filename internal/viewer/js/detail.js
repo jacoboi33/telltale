@@ -6,6 +6,7 @@ import { formatTimestamp, truncateText, truncateTail } from './format.js';
 import { nextEditLink, nextRerunLink, guardNextLink } from './story.js';
 import { isMaskedFailure, isCommandChange, changedFiles } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
+import { h, chipsNode } from './dom.js';
 
 export const UNAVAILABLE = 'unavailable';
 const CACHE_LABEL = "from Go's test cache";
@@ -130,23 +131,8 @@ export function mount(el, h) {
   if (h) handlers = { ...handlers, ...h };
 }
 
-function h(tag, className, content) {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (content !== undefined) e.textContent = content;
-  return e;
-}
-
 function unavailableSpan() {
   return h('span', 'unavailable', UNAVAILABLE);
-}
-
-function chipsBlock(step) {
-  const chips = chipsFor(step);
-  if (chips.length === 0) return null;
-  const wrap = h('span', 'chips');
-  for (const c of chips) wrap.append(h('span', `chip chip--${c.tone}${c.unavailable ? ' unavailable' : ''}`, c.text));
-  return wrap;
 }
 
 function showRest(f) {
@@ -386,7 +372,7 @@ export function render(state) {
 
   const head = h('div', 'detail-head');
   head.append(h('h2', 'detail-title', titleFor(step, exp.session?.cwd)));
-  const chips = chipsBlock(step);
+  const chips = chipsNode(chipsFor(step));
   if (chips) head.append(chips);
   frag.append(head);
 

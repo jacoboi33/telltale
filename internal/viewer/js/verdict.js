@@ -1,6 +1,7 @@
 // Verdict block. `verdictModel`, `findingTarget`, `findingMarks` and `pageTitle` are pure
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
 import { formatTimestamp, durationWords } from './format.js';
+import { h } from './dom.js';
 import { stepperModel, guardPlan } from './story.js';
 import { testOutcome, isEditChange, isCommandChange, isChange } from './outcome.js';
 
@@ -331,13 +332,6 @@ function renderNotices(session, hostname) {
     notices.warning.hidden = n.warning === null;
   }
   if (notices.footerNote) notices.footerNote.textContent = n.footer.join(' · ');
-}
-
-function h(tag, className, content) {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (content !== undefined) e.textContent = content;
-  return e;
 }
 
 function button(className, text, onClick) {

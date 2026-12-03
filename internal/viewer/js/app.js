@@ -101,8 +101,8 @@ export function selectFinding(n) {
   const index = n === null ? null : n - 1;
   const known = session && index !== null && index >= 0 && index < session.export.verdict.findings.length;
   state.activeFindingIndex = known ? index : null;
-  const target = known ? verdict.findingTarget(session, index) : null;
-  if (target !== null) state.selection = target;
+  const evidenceStep = known ? verdict.findingTarget(session, index) : null;
+  if (evidenceStep !== null) state.selection = evidenceStep;
   render();
 }
 

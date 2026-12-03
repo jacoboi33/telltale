@@ -259,6 +259,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then use `kind` in `diffRows`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 41. One `dom.js` for the element helper and the chip builder (V6)
+  - Tests first: `h` sets class and text only when given and never markup; `chipsNode` builds the span of chips (tone class, `unavailable`) and gives null for none; `function h` and the chip class template exist only in `dom.js`; `app.js` has no `const target` that hides the import from `nav.js`.
+  - Then move `h` out of `detail.js`, `evidence.js` and `verdict.js`, use `chipsNode` in `detail.js` and `evidence.js`, and rename the local in `selectFinding` to `evidenceStep`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

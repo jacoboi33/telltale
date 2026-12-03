@@ -1,5 +1,6 @@
 // Evidence list, step controls and key hint. `announcement` is pure.
 import { rowViewModel } from './rows.js';
+import { h, chipsNode } from './dom.js';
 import { beatFor } from './beats.js';
 import { controls } from './nav.js';
 import { KEY_LEGEND } from './keyboard.js';
@@ -22,13 +23,6 @@ let lastSession = null;
 export function mount(el, h) {
   root = el;
   handlers = h;
-}
-
-function h(tag, className, content) {
-  const e = document.createElement(tag);
-  if (className) e.className = className;
-  if (content !== undefined) e.textContent = content;
-  return e;
 }
 
 const ICONS = {
@@ -94,11 +88,8 @@ function rowItem(step, index, selected, mark, projectDir) {
     if (m.primary.text) text.append(h('span', 'mono-inline', m.primary.text));
   }
   b.append(h('span', 'row-number', String(m.number)), h('span', 'row-tag', m.tag), text);
-  if (m.chips.length > 0) {
-    const chips = h('span', 'chips');
-    for (const c of m.chips) chips.append(h('span', `chip chip--${c.tone}${c.unavailable ? ' unavailable' : ''}`, c.text));
-    b.append(chips);
-  }
+  const chips = chipsNode(m.chips);
+  if (chips) b.append(chips);
   if (mark) {
     li.dataset.finding = mark;
     b.append(h('span', 'finding-mark', mark));

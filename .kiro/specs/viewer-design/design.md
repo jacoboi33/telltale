@@ -985,3 +985,7 @@ Choosing a sample, or a project session, twice quickly could show the older choi
 ### 40. One place that reads a diff (task 40)
 
 `detail.js` split the raw diff again to find the hunk and file header rows that `parseDiff` had already found, and had to repeat its CRLF handling. `parseDiff` now marks each row `kind` (header, hunk or line), and `diffRows` sets `meta` from it. The rows the detail model gives are unchanged.
+
+### 41. Shared element helper (task 41)
+
+`h()` was copied into three modules and the chip row built in two. `js/dom.js` has `h` and `chipsNode`; the modules import them. Only these mechanical changes were made: the severity chip in `verdict.js` uses a different class template and stays where it is, and the other tidy-ups in the review (V6 "leave the rest") were left alone. In `selectFinding` the local `target` is now `evidenceStep`, so it no longer hides the `target` import used by `navigate`.
