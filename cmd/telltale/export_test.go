@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -210,6 +211,45 @@ func TestExportSanitizeHidesUserAndClientButKeepsProjectName(t *testing.T) {
 		}
 		if !sanitize && !leaks {
 			t.Errorf("unsanitized export should keep the path:\n%s", out)
+		}
+	}
+}
+
+// An export holds prompts and output: the file is for its owner only, new or replaced.
+func TestExportFileIsPrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	s := newSession(t)
+	s.edit()
+	out := filepath.Join(t.TempDir(), "out.json")
+	if code, _, errs := exportCmd(t, s.root, "--out", out); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if fi, err := os.Stat(out); err != nil || fi.Mode().Perm() != 0o600 {
+		t.Fatalf("new file: %v, %v", fi, err)
+	}
+	if err := os.Chmod(out, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := exportCmd(t, s.root, "--out", out); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	if fi, _ := os.Stat(out); fi.Mode().Perm() != 0o600 {
+		t.Errorf("replaced file mode = %o, want 600", fi.Mode().Perm())
+	}
+}
+
+func TestRecordingsDirectoryAndDatabaseArePrivate(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	s := newSession(t)
+	s.edit()
+	dir := filepath.Dir(dbPath(s.root))
+	for path, want := range map[string]os.FileMode{dir: 0o700, dbPath(s.root): 0o600} {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != want {
+			t.Errorf("%s: %v, %v; want %o", path, fi, err, want)
 		}
 	}
 }

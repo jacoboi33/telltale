@@ -58,7 +58,7 @@ func runExport(args []string, stdout, stderr io.Writer, projectDir string) int {
 }
 
 // writeFileAtomic writes data to a temp file beside path, then renames it
-// over path, so a reader never sees a half-written file.
+// over path, so a reader never sees a half-written file. The file is 0600: it holds the session.
 func writeFileAtomic(path string, data []byte) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), ".telltale-export-*")
 	if err != nil {
@@ -72,7 +72,7 @@ func writeFileAtomic(path string, data []byte) error {
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp.Name(), 0o644); err != nil {
+	if err := os.Chmod(tmp.Name(), 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp.Name(), path)

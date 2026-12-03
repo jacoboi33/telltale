@@ -294,6 +294,11 @@
   - Then add the patterns (a table of pattern and replacement template) and the key check in the JSON walk, and update the README.
   - **Done when:** `go test ./...` passes.
 
+- [x] 51. Private files: the export, the recordings directory and the database (G6)
+  - Tests first (skipped on Windows): `export --out` writes mode 0600 for a new file and for one it replaces; `store.Open` creates the directory 0700 and the database 0600, the `-wal` and `-shm` files too, and makes an existing database 0600.
+  - Then change the modes in `writeFileAtomic` and `store.Open` (the file is created before SQLite opens it, so the side files inherit its mode).
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

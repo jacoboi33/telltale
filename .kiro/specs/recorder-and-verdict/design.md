@@ -1000,3 +1000,7 @@ The server listens on 127.0.0.1 only, but answered any Host header, so a page us
 ### 50. More forms of secret (task 50)
 
 Redaction knew `KEY=value`, `ghp_`, `sk-` and `Bearer`. It now also replaces: the JSON form `"password": "x"` and the YAML form `token: x` for `password`, `passwd`, `secret`, `token`, `api_key`, `private_key` and `access_key` with any prefix and letter case; AWS access key ids; PEM private key blocks (to the end of the text when the END line was cut off); `user:password@` in a URL, keeping scheme and host; `github_pat_` and Slack tokens. The bare word `key` is not a key name, and the unquoted YAML form must start a line or follow `{` or `,`, so a sentence that says "token" or "password" is not touched. A member of a JSON object whose name is a secret name and whose value is a string is redacted by its name, in tool input and payload. A line such as `password: see the docs` that starts a line is redacted: pattern matching cannot tell it from a setting, and the README still says to read an export before sharing.
+
+### 51. Private files (task 51)
+
+`telltale export --out` made a 0644 file, `.telltale/` was created 0755 and the database took the umask's mode. Recordings hold prompts, commands and output, so the export is written 0600, the directory is created 0700, and `store.Open` creates the database file 0600 before SQLite opens it (SQLite gives `-wal` and `-shm` the main file's mode) and sets an existing one to 0600. An existing `.telltale/` directory keeps its mode: the files inside are private anyway.

@@ -26,8 +26,18 @@ type Store struct {
 // Open opens (creating if needed) the database at dbPath, creating its parent
 // directory and applying the schema.
 func Open(dbPath string) (*Store, error) {
-	if err := os.MkdirAll(filepath.Dir(dbPath), 0o755); err != nil {
+	// Recordings hold prompts, commands and output: owner only. SQLite gives the -wal and -shm
+	// files the mode of the main file, so making that one private covers all three.
+	if err := os.MkdirAll(filepath.Dir(dbPath), 0o700); err != nil {
 		return nil, fmt.Errorf("create database directory: %w", err)
+	}
+	f, err := os.OpenFile(dbPath, os.O_CREATE|os.O_RDONLY, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("create database file: %w", err)
+	}
+	f.Close()
+	if err := os.Chmod(dbPath, 0o600); err != nil {
+		return nil, fmt.Errorf("restrict database file: %w", err)
 	}
 	q := url.Values{}
 	q.Add("_pragma", "busy_timeout(5000)")

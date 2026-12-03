@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -253,5 +254,58 @@ func TestOpenFailsWhenPathIsUnusable(t *testing.T) {
 	if s, err := Open(filepath.Join(file, "telltale.db")); err == nil {
 		s.Close()
 		t.Error("Open succeeded under a regular file, want error")
+	}
+}
+
+func TestOpenCreatesPrivateDirectoryAndFiles(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	dir := filepath.Join(t.TempDir(), ".telltale")
+	path := filepath.Join(dir, "telltale.db")
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if _, err := s.RecordEvent(hook.Payload{SessionID: "a", HookEventName: "Stop"}, []byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	check := func(p string, want os.FileMode) {
+		t.Helper()
+		fi, err := os.Stat(p)
+		if err != nil {
+			t.Errorf("%s: %v", p, err)
+			return
+		}
+		if got := fi.Mode().Perm(); got != want {
+			t.Errorf("%s mode = %o, want %o", filepath.Base(p), got, want)
+		}
+	}
+	check(dir, 0o700)
+	check(path, 0o600)
+	for _, side := range []string{"-wal", "-shm"} {
+		if _, err := os.Stat(path + side); err == nil {
+			check(path+side, 0o600)
+		}
+	}
+}
+
+// A database an older version created with the default mode is made private on the next open.
+func TestOpenTightensAnExistingDatabase(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permission bits")
+	}
+	path := filepath.Join(t.TempDir(), "telltale.db")
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if fi, _ := os.Stat(path); fi.Mode().Perm() != 0o600 {
+		t.Errorf("mode = %o, want 600", fi.Mode().Perm())
 	}
 }
