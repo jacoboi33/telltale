@@ -89,10 +89,14 @@ function selectEvidence(n, stepIndex) {
   select(stepIndex);
 }
 
-// "Follow the story": the finding form also marks finding 1, the failing-test form just selects.
-function followStory(start) {
-  if (start.form === 'finding') selectFinding(1);
-  else select(start.index);
+// The Copy button beside the session id.
+async function copySessionId(id) {
+  try {
+    await navigator.clipboard.writeText(id);
+    el('announce').textContent = 'Session id copied';
+  } catch {
+    el('announce').textContent = 'Could not copy the session id';
+  }
 }
 
 // Step controls and keys: both paths call this, so they share one disable rule.
@@ -149,7 +153,7 @@ async function openFiles(files) {
 }
 
 async function start() {
-  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStory: followStory }, {
+  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId }, {
     warning: el('warning'),
     footerNote: el('footer-note'),
   });

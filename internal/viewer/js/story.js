@@ -62,3 +62,15 @@ export function storySteps(session) {
   const rerun = firstAfter(steps, edit, isPassingTest);
   return rerun === null ? null : [start.index, edit, rerun];
 }
+
+const STEPPER_LABELS = ['1 The failing test', '2 The edit', '3 The passing rerun'];
+
+/**
+ * The stepper parts `[{ label, index, current }]`, `current` for the part whose step is
+ * selected, or null when there is no stepper.
+ */
+export function stepperModel(session, selection) {
+  const indexes = storySteps(session);
+  if (indexes === null) return null;
+  return indexes.map((index, i) => ({ label: STEPPER_LABELS[i], index, current: index === selection }));
+}

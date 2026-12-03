@@ -2,7 +2,7 @@
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
 import { formatTimestamp, durationWords } from './format.js';
 import { field } from './steps.js';
-import { storyStart } from './story.js';
+import { stepperModel } from './story.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
@@ -241,12 +241,12 @@ function iconSvg(name) {
 
 let root = null;
 let notices = { warning: null, footerNote: null };
-let handlers = { onEvidence: () => {}, onFinding: () => {}, onStory: () => {} };
+let handlers = { onEvidence: () => {}, onFinding: () => {}, onStoryStep: () => {}, onCopy: () => {} };
 
 /** `extra` holds the `warning` and `footerNote` elements that `render` fills. */
 export function mount(el, h, extra = {}) {
   root = el;
-  handlers = h;
+  handlers = { ...handlers, ...h };
   notices = { warning: extra.warning ?? null, footerNote: extra.footerNote ?? null };
 }
 
@@ -266,31 +266,41 @@ function h(tag, className, content) {
   return e;
 }
 
-function row(dl, term, value) {
-  dl.append(h('dt', null, term));
-  const dd = h('dd', value === null ? 'unavailable' : 'mono-inline', value === null ? 'unavailable' : String(value));
-  dl.append(dd);
+function button(className, text, onClick) {
+  const b = h('button', className, text);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function factNode(f) {
+  const div = h('div', `fact fact--${f.key}`);
+  div.append(h('dt', null, f.label));
+  const dd = h('dd', f.value === null ? 'unavailable' : 'mono-inline', f.value === null ? 'unavailable' : f.value);
+  if (f.title !== null) dd.title = f.title;
+  if (f.copy !== null && navigator.clipboard) {
+    dd.append(' ', button('copy-id', 'Copy', () => handlers.onCopy(f.copy)));
+  }
+  div.append(dd);
+  return div;
 }
 
 function evidenceNode(findingNumber, ev) {
   if (ev.stepIndex === null) {
     return h('span', 'evidence-missing', `seq ${ev.seq}: ${ev.missing}`);
   }
-  const b = h('button', 'evidence-link', `seq ${ev.seq}`);
-  b.type = 'button';
-  b.addEventListener('click', () => handlers.onEvidence(findingNumber, ev.stepIndex));
-  return b;
+  return button('evidence-link', `seq ${ev.seq}`, () => handlers.onEvidence(findingNumber, ev.stepIndex));
 }
 
 function findingItem(f) {
-  const li = h('li', `finding${f.active ? ' finding--active' : ''}`);
+  const li = h('li', `finding finding--${f.severityClass}${f.active ? ' finding--active' : ''}`);
   li.dataset.finding = String(f.number);
   const head = h('div', 'finding-head');
-  const open = h('button', 'finding-open', `Finding ${f.number}`);
-  open.type = 'button';
-  open.setAttribute('aria-pressed', f.active ? 'true' : 'false');
-  open.addEventListener('click', () => handlers.onFinding(f.number));
-  head.append(open, h('span', 'finding-rule mono-inline', f.ruleId ?? 'unavailable'), h('span', 'finding-severity', f.severity ?? 'unavailable'));
+  head.append(
+    h('strong', null, `Finding ${f.number}`),
+    h('span', 'finding-rule mono-inline', f.ruleId ?? 'unavailable'),
+    h('span', `chip chip--severity chip--${f.severityClass}`, f.severity ?? 'unavailable'),
+  );
   li.append(head, h('p', 'finding-explanation', f.explanation ?? 'unavailable'));
   if (f.evidence.length > 0) {
     const ev = h('p', 'finding-evidence', 'Evidence: ');
@@ -300,7 +310,41 @@ function findingItem(f) {
     });
     li.append(ev);
   }
+  const open = button('finding-open', 'Show the evidence', () => handlers.onFinding(f.number));
+  open.setAttribute('aria-pressed', f.active ? 'true' : 'false');
+  li.append(open);
+  if (f.active) li.append(button('finding-clear', 'Clear finding', () => handlers.onFinding(null)));
   return li;
+}
+
+function noFindingsNode(line) {
+  const p = h('p', 'no-findings');
+  if (line.links === null) {
+    p.textContent = line.text;
+    return p;
+  }
+  const { edit, test } = line.links;
+  p.append(
+    'No findings. The last change (',
+    button('step-link', `step ${edit.number}`, () => handlers.onStoryStep(edit.index)),
+    ') was followed by a passing test run (',
+    button('step-link', `step ${test.number}`, () => handlers.onStoryStep(test.index)),
+    ').',
+  );
+  return p;
+}
+
+function stepperNode(parts) {
+  const ol = h('ol', 'story-stepper');
+  ol.setAttribute('aria-label', 'The story');
+  for (const part of parts) {
+    const b = button('stepper-part', part.label, () => handlers.onStoryStep(part.index));
+    if (part.current) b.setAttribute('aria-current', 'step');
+    const li = h('li');
+    li.append(b);
+    ol.append(li);
+  }
+  return ol;
 }
 
 export function render(state, { hostname = '' } = {}) {
@@ -311,44 +355,31 @@ export function render(state, { hostname = '' } = {}) {
     return;
   }
   const m = verdictModel(session, state.activeFindingIndex);
-  const frag = document.createDocumentFragment();
+  const selection = state.selection ?? null;
+  const main = h('div', 'band-main');
 
-  const head = h('div', `verdict-head verdict-head--${m.known ? m.label.toLowerCase() : 'unknown'}`);
-  head.append(iconSvg(m.icon), h('strong', 'verdict-label', m.label));
-  if (m.phrase) head.append(h('span', 'verdict-phrase', m.phrase));
-  frag.append(head);
-  if (m.unknownNote) frag.append(h('p', 'note', m.unknownNote));
-  if (m.summary !== null) frag.append(h('p', 'verdict-summary', m.summary));
+  const stamp = h('div', `stamp stamp--${m.known ? m.label.toLowerCase() : 'unknown'}`);
+  stamp.append(iconSvg(m.icon), h('strong', 'stamp-word', m.stampWord));
+  main.append(stamp);
+  if (m.phrase) main.append(h('p', 'verdict-phrase', m.phrase));
+  if (m.summary !== null) main.append(h('p', 'verdict-summary', m.summary));
+  if (m.unknownNote) main.append(h('p', 'note', m.unknownNote));
 
-  const dl = h('dl', 'session-details');
-  row(dl, 'session id', m.sessionId);
-  row(dl, 'project', m.project);
-  row(dl, 'first seen', m.firstSeen);
-  row(dl, 'last seen', m.lastSeen);
-  frag.append(dl);
+  const parts = stepperModel(session, selection);
+  if (parts) main.append(stepperNode(parts));
 
-  const story = storyStart(session);
-  if (story) {
-    const b = h('button', 'story-start', 'Follow the story');
-    b.type = 'button';
-    b.addEventListener('click', () => handlers.onStory(story));
-    frag.append(b);
-  }
-
-  if (m.noFindings) {
-    frag.append(h('p', 'no-findings', m.noFindings));
+  if (m.noFindingsLine) {
+    main.append(noFindingsNode(m.label === 'VERIFIED' ? m.noFindingsLine : { ...m.noFindingsLine, links: null }));
   } else {
     const ol = h('ol', 'findings');
     m.findings.forEach((f) => ol.append(findingItem(f)));
-    frag.append(ol);
-    if (state.activeFindingIndex !== null) {
-      const clear = h('button', null, 'Clear finding');
-      clear.type = 'button';
-      clear.addEventListener('click', () => handlers.onFinding(null));
-      frag.append(clear);
-    }
+    main.append(ol);
   }
+
+  const dl = h('dl', 'facts');
+  m.facts.forEach((f) => dl.append(factNode(f)));
+
   const focused = root.contains(document.activeElement) ? document.activeElement.closest('[data-finding]')?.dataset.finding : undefined;
-  root.replaceChildren(frag);
+  root.replaceChildren(main, dl);
   if (focused !== undefined) root.querySelector(`[data-finding="${CSS.escape(focused)}"] .finding-open`)?.focus({ preventScroll: true });
 }

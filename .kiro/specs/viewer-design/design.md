@@ -531,7 +531,7 @@ The title line is `titleFor(step, projectDir)`: `Step N · Kind · subject`, whe
 ### `app.js` wiring
 
 - `render()` shows or hides `#band` (`hidden`) and the epigraph with it, depending on whether a session exists, and calls `verdict.render(state, { hostname: location.hostname })` before `trace.render(state)`.
-- The verdict handlers gain `onStoryStep(index)`, which calls `select(index)`, and `onCopy`, which writes `session.session_id` with `navigator.clipboard.writeText` and puts "Session id copied" in `#announce`. `followStory` stays as is for the finding form.
+- The verdict handlers gain `onStoryStep(index)`, which calls `select(index)`, and `onCopy`, which writes `session.session_id` with `navigator.clipboard.writeText` and puts "Session id copied" in `#announce`. There is no `followStory`: the VERIFIED story is the stepper (`onStoryStep`) and the UNVERIFIED form is the first Finding_Card's "Show the evidence" button (`selectFinding`). `story.js` also exports `stepperModel(session, selection)`, the pure model behind the stepper buttons (label, step index, `current`).
 - `picker.mount(el('picker'), handlers, el('empty'))` passes the empty-state container, so the "No session loaded" text sits in `main` and not in the header.
 - The footer note and the top warning are filled by `verdict.render`.
 

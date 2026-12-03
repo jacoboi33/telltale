@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { foldSteps, evidenceIndex } from '../js/steps.js';
-import { storyStart, nextEditLink, nextRerunLink, storySteps } from '../js/story.js';
+import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel } from '../js/story.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
 const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
@@ -146,4 +146,21 @@ test('Property 11: the story stepper is ordered (seeded)', () => {
     assert.equal(exit(steps[got[2]]), 0, `seed ${seed} passing`);
   }
   assert.ok(found > 20, `the generator reaches the non-null case (${found})`);
+});
+
+test('stepperModel gives the three labelled parts and marks the selected one current', () => {
+  const s = sessionOf(sample);
+  const none = stepperModel(s, null);
+  assert.deepEqual(none.map((p) => p.label), ['1 The failing test', '2 The edit', '3 The passing rerun']);
+  assert.deepEqual(none.map((p) => s.steps[p.index].seqs.includes(5) || s.steps[p.index].seqs.includes(10) || s.steps[p.index].seqs.includes(13)), [true, true, true]);
+  assert.deepEqual(none.map((p) => p.current), [false, false, false]);
+  const second = stepperModel(s, none[1].index);
+  assert.deepEqual(second.map((p) => p.current), [false, true, false]);
+  const elsewhere = stepperModel(s, 0);
+  assert.ok(elsewhere.every((p) => !p.current));
+});
+
+test('stepperModel is null when there is no stepper', () => {
+  assert.equal(stepperModel(sessionOf(withEvents({ 5: { exit_code: 0 } })), null), null);
+  assert.equal(stepperModel(null, null), null);
 });

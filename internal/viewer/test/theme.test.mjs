@@ -86,3 +86,27 @@ test('index.html has exactly one epigraph with the exact text and no inline styl
   assert.equal(html.match(/class="epigraph"[^>]*>([^<]*)</)[1].trim(), 'It is the beating of his hideous heart!');
   assert.doesNotMatch(html, /\sstyle=|<style\b/);
 });
+
+test('the verdict band is styled: stamp, facts, findings, stepper and epigraph', () => {
+  for (const sel of ['.band-grid', '.stamp', '.stamp-word', '.facts', '.fact', '.finding', '.chip--severity', '.story-stepper', '.stepper-part', '.step-link', '.epigraph-block', '.epigraph-by', '.copy-id']) {
+    assert.ok(css.includes(sel), `${sel} missing`);
+  }
+  assert.match(css, /\.stamp\s*\{[^}]*rotate\(-2deg\)/);
+  assert.match(css, /\.stamp\s*\{[^}]*border:\s*[^;]*double/);
+  assert.match(css, /\.stamp--no_changes/);
+  assert.match(css, /\.stamp-word\s*\{[^}]*font-size:\s*56px/);
+  assert.match(css, /\.stepper-part\[aria-current="step"\]/);
+});
+
+test('the UNVERIFIED glow keyframes are declared before the reduced-motion block', () => {
+  const at = css.indexOf('@keyframes stamp-glow');
+  assert.ok(at > 0, 'stamp-glow keyframes missing');
+  assert.ok(at < css.search(/@media\s*\(prefers-reduced-motion:\s*reduce\)/));
+  assert.match(css, /\.stamp--unverified\s*\{[^}]*animation:\s*stamp-glow/);
+});
+
+test('narrow band: one column, facts in two columns', () => {
+  const narrow = css.match(/@media \(max-width: 699px\) \{([\s\S]*?)\n\}/)[1];
+  assert.match(narrow, /\.band-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
+  assert.match(narrow, /\.facts\s*\{[^}]*repeat\(2/);
+});
