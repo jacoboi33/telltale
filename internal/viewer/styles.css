@@ -213,7 +213,7 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 /* Detail panel */
 .detail { max-height: min(72vh, 760px); overflow: auto; }
 .detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin-bottom: var(--s2); }
-.detail-title { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
+.detail-title { margin: 0; font-size: 18px; line-height: 1.3; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .detail-placeholder { margin: 0; color: var(--muted); }
 .detail-main { display: grid; gap: var(--s1); min-width: 0; }
 .detail-main > * { margin: 0; }
@@ -226,6 +226,10 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .diff-row--meta { color: var(--muted); font-style: italic; }
 .terminal { background: var(--glass); border: 1px solid var(--border); border-radius: 4px; padding: var(--s1) var(--s2); min-width: 0; }
 .terminal-command { margin: 0 0 var(--s1); color: var(--amber); }
+/* The command keeps its line breaks and indentation, scrolls inside 220 px and can be opened in full. */
+.command-text { margin: 0; white-space: pre; overflow: auto; max-height: 220px; line-height: 20px; overflow-wrap: normal; }
+.command-block--all .command-text { max-height: none; }
+.show-all { margin: 0 0 var(--s1); min-height: 28px; font-size: 13px; }
 .terminal-prompt { color: var(--green); }
 .terminal-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
 .terminal--command .terminal-command { margin: 0; }
@@ -233,11 +237,11 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .masked-failure { padding: var(--s1) var(--s2); border: 1px solid var(--red); border-left-width: 4px; border-radius: 4px; background: var(--diff-remove-bg); color: var(--diff-remove); }
 .changed-files { border-left: 4px solid var(--amber); padding: 4px var(--s2); background: var(--panel-raised); border-radius: 0 4px 4px 0; }
 .changed-files-title { margin: 0 0 4px; font-size: 14px; color: var(--amber); font-weight: normal; letter-spacing: 0.04em; }
-.changed-files-list { margin: 0; padding-left: var(--s3); }
+.changed-files-list { margin: 0; padding-left: var(--s3); max-height: 160px; overflow: auto; }
 .changed-files p { margin: 0; }
 .guard-note { margin: var(--s1) 0 0; color: var(--muted); font-size: 14px; }
 .truncation-note { margin: var(--s1) 0; color: var(--muted); font-size: 14px; }
-.quote { margin: 0; padding: var(--s1) var(--s2); border-left: 4px solid var(--control); background: var(--panel-raised); white-space: pre-wrap; overflow-wrap: anywhere; }
+.quote { max-height: 420px; overflow: auto; margin: 0; padding: var(--s1) var(--s2); border-left: 4px solid var(--control); background: var(--panel-raised); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote--heart { border-left-color: var(--red); font-style: italic; box-shadow: inset 0 0 24px rgba(255, 92, 77, 0.12); }
 .named-findings { list-style: none; margin: var(--s1) 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s1); }
 .detail-reason { overflow-wrap: anywhere; }
@@ -248,7 +252,7 @@ details.raw { margin-top: var(--s2); border-top: 1px solid var(--border); paddin
 details.raw summary { cursor: pointer; color: var(--muted); }
 details.raw dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px var(--s2); margin: var(--s1) 0; }
 details.raw dd { margin: 0; overflow-wrap: anywhere; }
-details.raw pre { margin: 0 0 var(--s1); }
+details.raw pre { margin: 0 0 var(--s1); max-height: 320px; overflow: auto; }
 
 /* Drop veil and warning bar */
 .drop-veil {

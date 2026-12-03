@@ -140,3 +140,18 @@ test('Property 10: durationWords is exact to its unit', () => {
     assert.equal(durationWords(new Date(Date.parse(T0) + secs * 1000).toISOString(), T0), null, `seed ${seed} reversed`);
   }
 });
+
+// ---- truncateTail: a test run's result is at the end of its output ----
+import { truncateTail } from '../js/format.js';
+
+test('truncateTail keeps the end and says how much was left out', () => {
+  assert.deepEqual(truncateTail('abcdef', 3), { shown: 'def', head: 'abc', truncated: true, length: 6 });
+  assert.deepEqual(truncateTail('abc', 3), { shown: 'abc', head: '', truncated: false, length: 3 });
+  assert.deepEqual(truncateTail(null), { shown: '', head: '', truncated: false, length: 0 });
+});
+
+test('truncateTail never cuts a surrogate pair', () => {
+  const t = truncateTail('a😀b😀c', 3);
+  assert.equal(Array.from(t.shown).length, 3);
+  assert.equal(t.head + t.shown, 'a😀b😀c');
+});

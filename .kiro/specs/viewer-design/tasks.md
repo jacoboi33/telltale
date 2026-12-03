@@ -196,7 +196,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: the row model uses `event.label` for a command or test row (the old shortening without it), the first line of a prompt for a prompt row; text clamped to two lines by the stylesheet; rows 34 to 52 px by the stylesheet's own numbers.
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 27. Detail panel for long commands and outputs (V3)
+- [x] 27. Detail panel for long commands and outputs (V3)
   - Tests first: title "Step 108 · Test run · <label>" in 18 px on at most two lines; the command in a `white-space: pre` block of at most 220 px with a "Show all" toggle when cut; the output block at most 420 px, opened at its end for a test run; a prompt in full in a quotation block with the same limit.
   - **Done when:** `node --test internal/viewer/` passes.
 

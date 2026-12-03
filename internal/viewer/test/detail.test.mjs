@@ -208,7 +208,8 @@ test('detailModel: a read keeps its response as it is; a command without the wra
   assert.equal(read.output, null, 'read output is shown from tool_response as recorded');
   const s = fx('sanitized');
   const m = detailModel(s.steps[2], s.export.events);
-  assert.deepEqual(m.output, { text: 'ls output with no wrapper', wrapped: false });
+  assert.equal(m.output.text, 'ls output with no wrapper');
+  assert.equal(m.output.wrapped, false);
 });
 
 test('detailModel: masked failure, changed files and the change chip', () => {
@@ -232,4 +233,59 @@ test('guard: the title says Tell-Tale spoke, and the note explains the hook', ()
   assert.equal(detailModel(guard, s.export.events).guardNote, GUARD_NOTE);
   assert.equal(GUARD_NOTE, 'Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent.');
   assert.equal(detailModel(bySeq(5), sample.events).guardNote, null);
+});
+
+// ---- Long commands and outputs (viewer-design task 27) ----
+import { commandModel, COMMAND_LINES } from '../js/detail.js';
+import { prop, rule } from './cssrules.mjs';
+
+test('commandModel counts lines and says when the block is cut', () => {
+  assert.deepEqual(commandModel('go test ./...'), { lines: 1, cut: false });
+  const ten = Array.from({ length: COMMAND_LINES }, (_, i) => `line ${i}`).join('\n');
+  assert.deepEqual(commandModel(ten), { lines: COMMAND_LINES, cut: false });
+  assert.deepEqual(commandModel(ten + '\nmore'), { lines: COMMAND_LINES + 1, cut: true });
+  assert.deepEqual(commandModel('a\nb\n'), { lines: 2, cut: false }, 'a closing newline is not a line');
+  assert.deepEqual(commandModel(''), { lines: 0, cut: false });
+  assert.deepEqual(commandModel(null), { lines: 0, cut: false });
+});
+
+test('a command step carries its command block, and only a test run opens its output at the end', () => {
+  const script = "python3 - <<'EOF'\n" + 'print(1)\n'.repeat(30) + 'EOF';
+  const run = (kind) => post(ev(1, { kind, command: script, tool_response: 'Output:\nok\n\nExit Code: 0', exit_code: 0 }));
+  const t = model(run('test_run'));
+  assert.deepEqual(t.commandBlock, { lines: 32, cut: true });
+  assert.equal(t.output.opensAtEnd, true);
+  const c = model(run('command'));
+  assert.equal(c.output.opensAtEnd, false);
+  assert.equal(model(post(ev(1, { kind: 'edit', path: 'a.go', applied: true }))).commandBlock, null);
+});
+
+test('a long test output is cut at its start, so the result stays in view', () => {
+  const body = Array.from({ length: 6000 }, (_, i) => `line ${i}`).join('\n') + '\n--- FAIL: TestLast';
+  const t = model(post(ev(1, { kind: 'test_run', command: 'go test ./...', tool_response: `Output:\n${body}\n\nExit Code: 1`, exit_code: 1 })));
+  assert.equal(t.output.opensAtEnd, true);
+  assert.equal(t.output.tail.truncated, true);
+  assert.match(t.output.tail.shown, /--- FAIL: TestLast$/);
+  assert.equal(t.output.tail.head + t.output.tail.shown, body);
+  const c = model(post(ev(1, { kind: 'command', command: 'cat big', tool_response: `Output:\n${body}\n\nExit Code: 0`, exit_code: 0 })));
+  assert.equal(c.output.tail, null, 'a plain command still shows its start');
+});
+
+test('the title is 18 px on at most two lines; the command, output and quotation have height limits', () => {
+  assert.equal(prop('.detail-title', 'font-size'), '18px');
+  assert.equal(prop('.detail-title', '-webkit-line-clamp'), '2');
+  assert.match(prop('.command-text', 'white-space'), /^pre$/);
+  assert.match(prop('.command-text', 'overflow'), /auto/);
+  assert.equal(prop('.command-text', 'max-height'), '220px');
+  assert.equal(prop('.command-block--all .command-text', 'max-height'), 'none');
+  assert.equal(prop('.terminal-body', 'max-height'), '420px');
+  assert.match(prop('.terminal-body', 'overflow'), /auto/);
+  assert.equal(prop('.quote', 'max-height'), '420px');
+  assert.match(prop('.quote', 'overflow'), /auto/);
+  assert.match(rule('.quote'), /white-space:\s*pre-wrap/, 'a prompt keeps its line breaks');
+});
+
+test('the detail panel scrolls back to its top when another step is selected', () => {
+  const src = readFileSync(fileURLToPath(new URL('../js/detail.js', import.meta.url)), 'utf8');
+  assert.match(src, /root\.scrollTop\s*=\s*0/);
 });

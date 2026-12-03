@@ -38,6 +38,16 @@ export function truncateText(text, limit = TRUNCATE_AT) {
   };
 }
 
+// The end of the text: the last `limit` characters (code points), and the `head` left out. A test
+// run's result is at the end of its output.
+export function truncateTail(text, limit = TRUNCATE_AT) {
+  if (text === null || text === undefined) return { shown: '', head: '', truncated: false, length: 0 };
+  const chars = Array.from(String(text));
+  if (chars.length <= limit) return { shown: chars.join(''), head: '', truncated: false, length: chars.length };
+  const cut = chars.length - limit;
+  return { shown: chars.slice(cut).join(''), head: chars.slice(0, cut).join(''), truncated: true, length: chars.length };
+}
+
 const DURATION_UNITS = [
   ['day', 86400],
   ['hour', 3600],

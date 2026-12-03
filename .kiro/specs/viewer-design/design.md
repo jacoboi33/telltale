@@ -901,3 +901,13 @@ Checked in Chrome (headless, over the DevTools protocol) on the recorded session
 ### 26. Evidence rows are one or two lines (task 26)
 
 A command or test row shows `event.label` (`primaryText`): no "cd ... &&" prefix and no old shortening. A missing, null, empty or non-string label falls back to the old reading of `command` (`splitCd`), so an export from before recorder-and-verdict task 40 reads as before. The detail title uses the same text. A prompt row shows the first line of the prompt. The row's text takes the width the number, the tag and the chips leave and is clamped to two lines with an ellipsis (`-webkit-line-clamp: 2`). The chips do not wrap and sit at the right of the first line (`flex: none`, `align-items: flex-start`). A row is `min-height: 34px` and `max-height: 52px` with its overflow hidden, so it is never taller; measured in Chrome on the recorded session, 111 rows were 34 to 50 px. The sample test accepts a sample without `label` (the three samples are re-exported outside the recorder's tests), and checks the label of any event that has one.
+
+### 27. Detail panel for long commands and outputs (task 27)
+
+- Title: "Step 108 · Test run · <label>" (the label from task 26), 18 px, clamped to two lines.
+- The command is a `pre` (`.command-text`) that keeps line breaks and indentation (`white-space: pre`), scrolls inside 220 px, and has a "Show all" / "Show less" toggle when `commandModel` says it is cut (more than `COMMAND_LINES` = 10 lines). The model is `detailModel(...).commandBlock`, `{lines, cut}`, null for other kinds.
+- The masked-failure line, the changed files (list scrolls inside 160 px) and the output follow. The output block is at most 420 px with its own scroll. For a test run it opens at its end (`output.opensAtEnd`; the DOM sets `scrollTop` after the panel is attached). A test run's output longer than 20,000 characters shows its last 20,000 (`truncateTail`, `output.tail`) with "Show all", because the result is at the end; other outputs keep showing their start with "Show the rest".
+- A prompt (and a guard message) is a quotation block with the same 420 px limit and keeps its line breaks. "Record details" blocks scroll inside 320 px.
+- The panel scrolls back to its top when another step or session is shown.
+
+Measured in Chrome on the recorded session: step 12 (66-line command) command block 220 px, output 420 px opened at its end, title 23 px (one line), window scrollY 0.

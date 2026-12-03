@@ -2,7 +2,7 @@
 // build the DOM, putting every recorded value in with textContent.
 import { field } from './steps.js';
 import { parseDiff } from './diff.js';
-import { formatTimestamp, truncateText } from './format.js';
+import { formatTimestamp, truncateText, truncateTail } from './format.js';
 import { nextEditLink, nextRerunLink, guardNextLink } from './story.js';
 import { isMaskedFailure, isCommandChange, changedFiles } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
@@ -23,6 +23,16 @@ export function parseOutput(text) {
   if (!m) return { output: text, exitCode: null, wrapped: false };
   return { output: m[1].replace(/\n+$/, ''), exitCode: Number(m[2]), wrapped: true };
 }
+// A command block shows this many lines before it is cut at 220 px and offers "Show all".
+export const COMMAND_LINES = 10;
+
+/** How long a command is, in lines (a closing newline is no line), and whether its block is cut. */
+export function commandModel(command) {
+  if (typeof command !== 'string' || command === '') return { lines: 0, cut: false };
+  const lines = command.replace(/\n$/, '').split('\n').length;
+  return { lines, cut: lines > COMMAND_LINES };
+}
+
 const SYMBOLS = { remove: '-', add: '+', context: ' ' };
 
 const text = (v) => (v === null ? null : String(v));
@@ -99,12 +109,16 @@ export function detailModel(step, events) {
   const isCommand = step.kind === 'command' || step.kind === 'test_run';
   const response = field(step, 'tool_response');
   const parsed = isCommand && response !== null ? parseOutput(String(response)) : null;
+  const command = field(step, 'command');
+  // A test run's result is at the end of its output: the output opens there, and a long one is cut at its start.
+  const testRun = step.kind === 'test_run';
 
   return {
     kind: step.kind,
     stepNumber: step.stepNumber,
     fields,
-    output: parsed === null ? null : { text: parsed.output, wrapped: parsed.wrapped },
+    commandBlock: isCommand && command !== null ? commandModel(String(command)) : null,
+    output: parsed === null ? null : { text: parsed.output, wrapped: parsed.wrapped, opensAtEnd: testRun, tail: testRun && typeof parsed.output === 'string' ? truncateTail(parsed.output) : null },
     maskedFailure: isMaskedFailure(step) ? MASKED_FAILURE : null,
     changedFiles: isCommandChange(step) ? { files: (changedFiles(step) ?? []).length > 0 ? changedFiles(step) : null } : null,
     guardNote: step.kind === 'guard' ? GUARD_NOTE : null,
@@ -121,6 +135,8 @@ export function detailModel(step, events) {
 }
 
 let root = null;
+let shownStep = null;
+let shownSession = null;
 let handlers = { onSelect: () => {}, onFinding: () => {} };
 
 export function mount(el, h) {
@@ -167,11 +183,46 @@ function showRest(f) {
 function commandLine(step, m) {
   const command = m.fields.find((f) => f.label === 'command');
   if (!command) return null;
-  const line = h('p', 'terminal-command mono-inline');
-  line.append(h('span', 'terminal-prompt', '$ '));
-  if (command.value !== null) line.append(document.createTextNode(command.value));
-  else if (isExpected(step, 'command')) line.append(unavailableSpan());
-  return line;
+  const block = h('div', 'command-block');
+  const pre = h('pre', 'command-text terminal-command');
+  pre.append(h('span', 'terminal-prompt', '$ '));
+  if (command.value !== null) pre.append(document.createTextNode(command.value));
+  else if (isExpected(step, 'command')) pre.append(unavailableSpan());
+  block.append(pre);
+  if (m.commandBlock?.cut) {
+    const b = h('button', 'show-all', 'Show all');
+    b.type = 'button';
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => {
+      const all = block.classList.toggle('command-block--all');
+      b.textContent = all ? 'Show less' : 'Show all';
+      b.setAttribute('aria-expanded', all ? 'true' : 'false');
+    });
+    block.append(b);
+  }
+  return block;
+}
+
+// An output that opens at its end: a test run's result is there. A long one shows its last
+// characters, and "Show all" puts the rest in front.
+function showTail(output) {
+  const t = output.tail;
+  const pre = h('pre', 'terminal-body', t.shown);
+  pre.dataset.openAtEnd = '';
+  const wrap = h('div', 'terminal-response');
+  wrap.append(pre);
+  if (t.truncated) {
+    wrap.append(h('p', 'truncation-note', `Showing the last ${Array.from(t.shown).length.toLocaleString('en-US')} of ${t.length.toLocaleString('en-US')} characters.`));
+    const b = h('button', null, 'Show all');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      pre.textContent = output.text;
+      pre.scrollTop = pre.scrollHeight;
+      b.remove();
+    });
+    wrap.append(b);
+  }
+  return wrap;
 }
 
 // The terminal block: the command line (unless `withCommand` is false) and the output.
@@ -181,6 +232,7 @@ function terminal(step, m, withCommand = true) {
   if (line) t.append(line);
   if (m.output) {
     if (m.output.text === '') t.append(h('p', 'terminal-empty unavailable', 'No output.'));
+    else if (m.output.tail) t.append(showTail(m.output));
     else t.append(showRest({ ...truncateText(m.output.text), value: m.output.text }));
     return t;
   }
@@ -374,4 +426,9 @@ export function render(state) {
 
   frag.append(recordDetails(m));
   root.replaceChildren(frag);
+  // The panel is a scroll box: another step starts at the top, and a test run's output opens at its end.
+  if (state.selection !== shownStep || session !== shownSession) root.scrollTop = 0;
+  shownStep = state.selection;
+  shownSession = session;
+  for (const pre of root.querySelectorAll('[data-open-at-end]')) pre.scrollTop = pre.scrollHeight;
 }
