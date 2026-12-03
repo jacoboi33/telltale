@@ -121,11 +121,17 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 	if err := st.UpsertStopGuard(sessionID, maxEdit); err != nil {
 		return nil, err
 	}
+	// The message is the first error finding's sentence, not the summary: once the guard has
+	// spoken, the summary also says "Tell-Tale said so ...", which is not news to the agent.
 	var ids []string
+	first := ""
 	for _, f := range v.Findings {
 		if f.Severity == rules.SeverityError {
+			if first == "" {
+				first = f.Explanation
+			}
 			ids = append(ids, f.RuleID)
 		}
 	}
-	return &guardWarning{Message: "telltale: " + v.Summary + " Run the tests before you finish.", Findings: ids}, nil
+	return &guardWarning{Message: "telltale: " + first + " Run the tests before you finish.", Findings: ids}, nil
 }

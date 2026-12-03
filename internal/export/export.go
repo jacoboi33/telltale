@@ -81,6 +81,13 @@ func ConvertVerdict(v rules.Verdict) Verdict {
 			EvidenceSteps: append([]int{}, f.EvidenceSteps...),
 		})
 	}
+	if g := v.Guard; g != nil {
+		out.Guard = &Guard{SpokeAtStep: g.SpokeAtStep, Times: g.Times, ChangeStep: g.ChangeStep}
+		if g.AnsweredByStep != nil {
+			n := *g.AnsweredByStep
+			out.Guard.AnsweredByStep = &n
+		}
+	}
 	return out
 }
 

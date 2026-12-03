@@ -496,3 +496,32 @@ func TestExportFindingsCarryEvidenceSteps(t *testing.T) {
 		t.Errorf("evidence_steps is not a JSON member: %s", b)
 	}
 }
+
+func TestConvertVerdictGuardMember(t *testing.T) {
+	none := export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Verified})
+	b, _ := json.Marshal(none)
+	if !strings.Contains(string(b), `"guard":null`) {
+		t.Errorf("a session without a guard event must carry \"guard\": null: %s", b)
+	}
+	n := 7
+	v := export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Verified,
+		Guard: &rules.Guard{SpokeAtStep: 5, Times: 2, ChangeStep: 3, AnsweredByStep: &n}})
+	b, _ = json.Marshal(v.Guard)
+	if string(b) != `{"spoke_at_step":5,"times":2,"change_step":3,"answered_by_step":7}` {
+		t.Errorf("guard = %s", b)
+	}
+	v = export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Unverified, Guard: &rules.Guard{SpokeAtStep: 5, Times: 1, ChangeStep: 3}})
+	b, _ = json.Marshal(v.Guard)
+	if string(b) != `{"spoke_at_step":5,"times":1,"change_step":3,"answered_by_step":null}` {
+		t.Errorf("unanswered guard = %s", b)
+	}
+}
+
+func TestGuardSurvivesSanitize(t *testing.T) {
+	n := 4
+	e := export.Export{Verdict: export.Verdict{Guard: &export.Guard{SpokeAtStep: 3, Times: 1, ChangeStep: 1, AnsweredByStep: &n}}}
+	got, _ := export.Sanitize(e, "/home/u", "/home/u/p")
+	if got.Verdict.Guard == nil || *got.Verdict.Guard.AnsweredByStep != 4 || got.Verdict.Guard.SpokeAtStep != 3 {
+		t.Errorf("guard after Sanitize = %+v", got.Verdict.Guard)
+	}
+}

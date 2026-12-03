@@ -414,3 +414,20 @@ func TestGoldenExportEventsHaveTheNewMembers(t *testing.T) {
 		}
 	}
 }
+
+// The golden export has no guard event, so its verdict says "guard": null.
+func TestGoldenVerdictHasGuardMember(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/export/median-fix.export.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e struct {
+		Verdict map[string]json.RawMessage `json:"verdict"`
+	}
+	if err := json.Unmarshal(raw, &e); err != nil {
+		t.Fatal(err)
+	}
+	if g, ok := e.Verdict["guard"]; !ok || string(g) != "null" {
+		t.Errorf("verdict.guard = %s (present %v), want null", g, ok)
+	}
+}

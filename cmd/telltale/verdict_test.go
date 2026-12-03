@@ -165,8 +165,8 @@ func TestVerdictJSONHasTheShapeOfTheExportVerdict(t *testing.T) {
 			}
 			var raw map[string]json.RawMessage
 			json.Unmarshal([]byte(out), &raw)
-			if len(raw) != 4 {
-				t.Errorf("want members verdict, session_id, summary, findings; got %v", raw)
+			if len(raw) != 5 {
+				t.Errorf("want members verdict, session_id, summary, findings, guard; got %v", raw)
 			}
 			_, eout, _ := exportCmd(t, s.root, "--session", s.sid)
 			var e export.Export

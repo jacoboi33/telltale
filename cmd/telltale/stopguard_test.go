@@ -214,6 +214,8 @@ func TestStopGuardSilentStopRecordsOnlyTheStopEvent(t *testing.T) {
 	}
 }
 
+// The guard event adds the story (the verdict's Guard and the end of its summary), and nothing
+// else: the label and the findings stay.
 func TestGuardEventDoesNotChangeTheVerdict(t *testing.T) {
 	s := newSession(t)
 	s.edit()
@@ -227,7 +229,7 @@ func TestGuardEventDoesNotChangeTheVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !reflect.DeepEqual(pre.verdict, post.verdict) || !reflect.DeepEqual(pre.pairings, post.pairings) {
+	if pre.verdict.Label != post.verdict.Label || !reflect.DeepEqual(pre.verdict.Findings, post.verdict.Findings) || !reflect.DeepEqual(pre.pairings, post.pairings) {
 		t.Fatalf("verdict changed:\nbefore %+v\nafter  %+v", pre.verdict, post.verdict)
 	}
 	if len(post.events) != len(pre.events)+1 {

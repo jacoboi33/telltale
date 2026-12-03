@@ -897,3 +897,16 @@ The CLI said "passing test run: go test ./... (step 10)" where 10 was the seq, w
 
 `export.ExportEvent` gains `step` (integer, every event). `export.Finding` gains `evidence_steps`, the steps of `evidence`, sorted and without repeats; `evidence` stays a list of seq numbers. Both are written for a sanitized export too. `rules.Finding` carries `EvidenceSteps`. The sentences a person reads name steps: the verified summary ("(step N)", from `facts.step`), the `TEST_ORDER_UNKNOWN` explanation ("Step N changed files ..."), the stop-guard message (it is the verdict summary) and `telltale verdict`, whose finding lines end with " (step 4)" or " (steps 4, 7)" and carry nothing when the finding has no evidence (it printed "(events: )" for those). The golden file `testdata/export/median-fix.export.json` carries the new members: its summary reads "(step 6)", where it said 13. Without pairings (a rules test, an export built by hand) every event is its own step.
 
+### 37. The `guard` member (task 37)
+
+`verdict.guard` is `null`, or `{"spoke_at_step": N, "times": K, "change_step": C, "answered_by_step": T}` (`export.Guard`, built from `rules.Guard`). It is always present. All numbers are step numbers (task 36).
+
+- It is `null` when no event of the session is a guard event (`TelltaleGuard`), and also when the session has no change: there is nothing the guard could have spoken about.
+- `spoke_at_step` is the step of the first guard event. `times` counts the guard events (the guard may speak up to three times).
+- `change_step` is the step of the last change made before the guard first spoke.
+- `answered_by_step` is the step of the first test run after the first guard event that passed (`test_outcome` passed) and covers the last change of the session (the same ordering the rules use: a change made by a command that ran its tests first is not covered by that command's own run). It is `null` when there is none, and also when the verdict is UNVERIFIED: a session that ends with an open error was not answered, whatever ran in between.
+
+Summary. A VERIFIED session whose guard was answered says "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step T)." instead of the generic line. An UNVERIFIED session with a guard keeps the first error finding's sentence and appends " Tell-Tale said so at step N; the agent finished anyway." A VERIFIED session whose guard was not answered cannot occur (VERIFIED needs a passing run after the last change, which is after the guard). The label and the findings do not depend on the guard event.
+
+The stop-guard message is "telltale: " plus the first error finding's sentence, not the summary, so a second warning does not tell the agent "the agent finished anyway". The golden file has `"guard": null`.
+

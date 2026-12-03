@@ -89,6 +89,8 @@ jq -e '[.events[] | select(.kind == "guard" and (.message | type == "string" and
 jq -e '[.events[] | select(.kind != "guard") | .message] | all(. == null)' "$work/export.json" >/dev/null \
   || fail "a non-guard event has a message"
 jq -e '.verdict.verdict == "UNVERIFIED"' "$work/export.json" >/dev/null || fail "export verdict is not UNVERIFIED"
+jq -e '.verdict.guard.times == 1 and .verdict.guard.answered_by_step == null and .verdict.guard.spoke_at_step == (.events[] | select(.kind == "guard") | .step)' "$work/export.json" >/dev/null \
+  || fail "the verdict's guard member does not match the guard event: $(jq -c .verdict.guard "$work/export.json")"
 if grep -qF "$proj" "$work/export.json"; then fail "sanitized export still contains the project path"; fi
 ok "export --sanitize: sanitized true, guard event with message"
 

@@ -113,6 +113,20 @@ type Verdict struct {
 	SessionID    string    `json:"session_id"`
 	Summary      string    `json:"summary"`
 	Findings     []Finding `json:"findings"`
+	// Guard tells the story of a session in which the stop guard spoke. null: the guard never
+	// spoke, or there was no change to speak about.
+	Guard *Guard `json:"guard"`
+}
+
+// Guard is the story of a session in which `telltale stop-guard` spoke. Every number is a
+// step number (norm.Steps), the one the viewer shows.
+type Guard struct {
+	SpokeAtStep int `json:"spoke_at_step"` // the first time the guard spoke
+	Times       int `json:"times"`         // how many times it spoke
+	ChangeStep  int `json:"change_step"`   // the last change made before it first spoke
+	// AnsweredByStep is the first passing test run after the guard that covers the last
+	// change. null: the agent finished without one, or the session is UNVERIFIED.
+	AnsweredByStep *int `json:"answered_by_step"`
 }
 
 // Finding is one rule that fired during the verdict computation.

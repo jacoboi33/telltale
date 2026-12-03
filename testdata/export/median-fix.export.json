@@ -362,6 +362,7 @@
         "evidence": [],
         "evidence_steps": []
       }
-    ]
+    ],
+    "guard": null
   }
 }

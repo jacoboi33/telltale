@@ -1,0 +1,79 @@
+package main
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"github.com/jacoboi33/telltale/internal/export"
+)
+
+func verdictJSON(t *testing.T, s *session) export.Verdict {
+	t.Helper()
+	_, out, _ := verdictCmd(t, s.root, "--session", s.sid, "--json")
+	var v export.Verdict
+	if err := json.Unmarshal([]byte(out), &v); err != nil {
+		t.Fatalf("verdict --json: %v\n%s", err, out)
+	}
+	return v
+}
+
+// edit (step 1), Stop (2), the guard speaks (3), the agent runs the tests (4).
+func TestCaughtSessionIsAnsweredByTheTestRun(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.expectWarning()
+	s.test("ok\n\nExit Code: 0")
+	v := verdictJSON(t, s)
+	if v.VerdictLabel != "VERIFIED" || v.Guard == nil {
+		t.Fatalf("verdict %s, guard %+v", v.VerdictLabel, v.Guard)
+	}
+	g := v.Guard
+	if g.SpokeAtStep != 3 || g.Times != 1 || g.ChangeStep != 1 || g.AnsweredByStep == nil || *g.AnsweredByStep != 4 {
+		t.Errorf("guard = %+v (answered_by %v), want spoke 3, times 1, change 1, answered 4", g, g.AnsweredByStep)
+	}
+	want := "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step 4)."
+	if v.Summary != want {
+		t.Errorf("summary = %q", v.Summary)
+	}
+}
+
+func TestCaughtSessionThatFinishedAnyway(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.expectWarning()
+	s.expectSilent() // the guard blocks the same change once
+	v := verdictJSON(t, s)
+	if v.VerdictLabel != "UNVERIFIED" || v.Guard == nil || v.Guard.AnsweredByStep != nil || v.Guard.SpokeAtStep != 3 {
+		t.Fatalf("verdict %s, guard %+v", v.VerdictLabel, v.Guard)
+	}
+	if !strings.HasSuffix(v.Summary, " Tell-Tale said so at step 3; the agent finished anyway.") || !strings.HasPrefix(v.Summary, "a.go was edited and no test command was run") {
+		t.Errorf("summary = %q", v.Summary)
+	}
+}
+
+func TestSessionWithoutGuardEventHasNullGuard(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.test("ok\n\nExit Code: 0")
+	_, out, _ := verdictCmd(t, s.root, "--session", s.sid, "--json")
+	if !strings.Contains(out, `"guard": null`) {
+		t.Errorf("verdict --json = %s", out)
+	}
+}
+
+// A second warning must not tell the agent that "the agent finished anyway": the message
+// is the finding's sentence, which does not change when the guard has spoken before.
+func TestStopGuardMessageIgnoresEarlierGuardEvents(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	_, _, first := s.stop()
+	s.edit()
+	_, _, second := s.stop()
+	if strings.Contains(second, "finished anyway") || strings.Contains(second, "Tell-Tale said so") {
+		t.Fatalf("first %q, second %q", first, second)
+	}
+	if !strings.HasPrefix(second, "telltale: a.go was edited and no test command was run") || !strings.HasSuffix(second, "Run the tests before you finish.\n") {
+		t.Errorf("second = %q", second)
+	}
+}

@@ -230,7 +230,7 @@
   - Tests first: `norm.Steps` table (events in seq order, a paired Pre and Post share a step, every other event is its own step, numbered from 1; an unpaired Pre and an unpaired Post are separate steps); the export gives every event an integer `step`; findings gain `evidence_steps` (sorted, unique) beside `evidence`; the verdict summary, finding explanations, stop-guard message and `telltale verdict` output name steps and never seq numbers; `verdict` prints "(step 4)" or "(steps 4, 7)" where it printed "(events: 6)".
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
-- [ ] 37. Verdict member `guard`
+- [x] 37. Verdict member `guard`
   - Tests first: `guard` is null without a guard event; otherwise `{spoke_at_step, times, change_step, answered_by_step}`; `answered_by_step` is the first passing test run after the guard that covers the last change, else null; the summary for an answered session reads "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step T)."; an unanswered one keeps the finding's sentence and adds "Tell-Tale said so at step N; the agent finished anyway."; the schema test and the golden file know the member.
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
