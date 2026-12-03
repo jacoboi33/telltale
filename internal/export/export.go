@@ -1,0 +1,143 @@
+package export
+
+import (
+	"encoding/json"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/jacoboi33/telltale/internal/hook"
+	"github.com/jacoboi33/telltale/internal/norm"
+	"github.com/jacoboi33/telltale/internal/rules"
+	"github.com/jacoboi33/telltale/internal/store"
+)
+
+// SchemaVersion is the export format version.
+const SchemaVersion = 1
+
+// ToolVersion is the version written to the export's tool field.
+const ToolVersion = "0.1.0"
+
+// BuildExport assembles the export for one session from already normalised
+// events. ExportedAt is set to the current time; callers that need a fixed
+// value overwrite it. Events are sorted by seq. Fields Kiro did not send are
+// nil, never defaulted.
+func BuildExport(session store.SessionRow, events []norm.NormEvent, pairings []norm.Pairing, verdict rules.Verdict) Export {
+	sorted := make([]norm.NormEvent, len(events))
+	copy(sorted, events)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
+
+	out := Export{
+		SchemaVersion: SchemaVersion,
+		ExportedAt:    time.Now().UTC().Truncate(time.Microsecond),
+		Tool:          ToolInfo{Name: "telltale", Version: ToolVersion},
+		Session: SessionSummary{
+			SessionID:  session.SessionID,
+			Cwd:        session.Cwd,
+			FirstSeen:  session.FirstSeen,
+			LastSeen:   session.FirstSeen,
+			EventCount: len(sorted),
+		},
+		Events:   make([]ExportEvent, 0, len(sorted)),
+		Pairings: make([]Pairing, 0, len(pairings)),
+		Verdict:  convertVerdict(verdict),
+	}
+	if n := len(sorted); n > 0 {
+		out.Session.LastSeen = sorted[n-1].ArrivedAt
+	}
+	for _, n := range sorted {
+		out.Events = append(out.Events, convertEvent(n, session.Cwd))
+	}
+	for _, p := range pairings {
+		out.Pairings = append(out.Pairings, Pairing{PreSeq: p.PreSeq, PostSeq: p.PostSeq})
+	}
+	return out
+}
+
+func convertVerdict(v rules.Verdict) Verdict {
+	out := Verdict{
+		VerdictLabel: string(v.Label),
+		SessionID:    v.SessionID,
+		Summary:      v.Summary,
+		Findings:     make([]Finding, 0, len(v.Findings)),
+	}
+	for _, f := range v.Findings {
+		out.Findings = append(out.Findings, Finding{
+			RuleID:      f.RuleID,
+			Explanation: f.Explanation,
+			Severity:    string(f.Severity),
+			Evidence:    append([]int{}, f.Evidence...),
+		})
+	}
+	return out
+}
+
+func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
+	ev := ExportEvent{
+		Seq:            n.Seq,
+		ArrivedAt:      n.ArrivedAt,
+		HookEventName:  n.HookEventName,
+		Kind:           EventKind(n.Kind),
+		ToolName:       n.ToolName,
+		ToolResponse:   n.ToolResponse,
+		Classification: string(n.Classification),
+		Applied:        n.Applied,
+		IsTestRun:      n.IsTestRun,
+		ExitCode:       n.ExitCode,
+		IsCached:       n.IsCached,
+		Path:           n.Path,
+		Command:        n.Command,
+	}
+	if n.ToolInputJSON != nil {
+		ev.ToolInput = canonicalRaw([]byte(*n.ToolInputJSON))
+	}
+	if len(n.RawPayload) > 0 {
+		ev.Payload = canonicalRaw(n.RawPayload)
+		var p hook.Payload
+		if json.Unmarshal(n.RawPayload, &p) == nil {
+			ev.Prompt, ev.Reason = p.Prompt, p.Reason
+		}
+	}
+	if n.Applied {
+		ev.Diff = editDiff(n, cwd)
+	}
+	return ev
+}
+
+// editDiff returns a unified diff when the edit's input carries both oldStr
+// and newStr. Edits that only carry new content (fs_write) have no "before"
+// to diff against, so they get nil rather than a guessed diff.
+func editDiff(n norm.NormEvent, cwd string) *string {
+	if n.ToolInputJSON == nil {
+		return nil
+	}
+	var in struct {
+		Path   string  `json:"path"`
+		OldStr *string `json:"oldStr"`
+		NewStr *string `json:"newStr"`
+	}
+	if json.Unmarshal([]byte(*n.ToolInputJSON), &in) != nil || in.OldStr == nil || in.NewStr == nil {
+		return nil
+	}
+	path := in.Path
+	if cwd != "" {
+		path = strings.TrimPrefix(path, strings.TrimSuffix(cwd, "/")+"/")
+	}
+	d := UnifiedDiff(path, *in.OldStr, *in.NewStr)
+	if d == "" {
+		return nil
+	}
+	return &d
+}
+
+// canonicalRaw returns b in the form json.Marshal would write it (compact,
+// HTML-escaped), so marshalling an Export and reading it back is lossless.
+// Input that is not valid JSON is kept as a JSON string of its text.
+func canonicalRaw(b []byte) *json.RawMessage {
+	c, err := json.Marshal(json.RawMessage(b))
+	if err != nil {
+		c, _ = json.Marshal(string(b))
+	}
+	r := json.RawMessage(c)
+	return &r
+}

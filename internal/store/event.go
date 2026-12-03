@@ -15,3 +15,11 @@ type Event struct {
 	ToolResponse  *string
 	RawPayload    []byte
 }
+
+// SessionRow is one session as read back from the database.
+type SessionRow struct {
+	SessionID  string
+	FirstSeen  time.Time
+	Cwd        string
+	EventCount int
+}

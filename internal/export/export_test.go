@@ -1,0 +1,243 @@
+package export_test
+
+import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"math"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/jacoboi33/telltale/internal/export"
+	"github.com/jacoboi33/telltale/internal/norm"
+	"github.com/jacoboi33/telltale/internal/rules"
+	"github.com/jacoboi33/telltale/internal/store"
+)
+
+// loadFixture turns a captured .hooks.jsonl file into stored events the way
+// the recorder would: seq by line order, payload kept verbatim.
+func loadFixture(t testing.TB, path string) (store.SessionRow, []store.Event) {
+	t.Helper()
+	f, err := os.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	var events []store.Event
+	var row store.SessionRow
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 1<<20), 1<<24)
+	for sc.Scan() {
+		var line struct {
+			ReceivedAt float64         `json:"received_at"`
+			Payload    json.RawMessage `json:"payload"`
+		}
+		if err := json.Unmarshal(sc.Bytes(), &line); err != nil {
+			t.Fatal(err)
+		}
+		var p struct {
+			SessionID     string          `json:"session_id"`
+			HookEventName string          `json:"hook_event_name"`
+			Cwd           string          `json:"cwd"`
+			ToolName      *string         `json:"tool_name"`
+			ToolInput     json.RawMessage `json:"tool_input"`
+			ToolResponse  *string         `json:"tool_response"`
+		}
+		if err := json.Unmarshal(line.Payload, &p); err != nil {
+			t.Fatal(err)
+		}
+		at := time.UnixMicro(int64(math.Round(line.ReceivedAt * 1e6))).UTC()
+		e := store.Event{
+			SessionID: p.SessionID, Seq: len(events) + 1, ArrivedAt: at,
+			HookEventName: p.HookEventName, ToolName: p.ToolName,
+			ToolResponse: p.ToolResponse, RawPayload: []byte(line.Payload),
+		}
+		if len(p.ToolInput) > 0 {
+			s := string(p.ToolInput)
+			e.ToolInputJSON = &s
+		}
+		if len(events) == 0 {
+			row = store.SessionRow{SessionID: p.SessionID, FirstSeen: at, Cwd: p.Cwd}
+		}
+		events = append(events, e)
+	}
+	if err := sc.Err(); err != nil {
+		t.Fatal(err)
+	}
+	row.EventCount = len(events)
+	return row, events
+}
+
+func buildFrom(row store.SessionRow, events []store.Event) export.Export {
+	norms := make([]norm.NormEvent, len(events))
+	for i, e := range events {
+		norms[i] = norm.ClassifyEvent(e)
+	}
+	pairs := norm.PairEvents(events)
+	v := rules.RunVerdict(row.SessionID, norms, pairs)
+	return export.BuildExport(row, norms, pairs, v)
+}
+
+func TestBuildExportMatchesGolden(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/median-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+
+	raw, err := os.ReadFile("../../testdata/export/median-fix.export.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want export.Export
+	if err := json.Unmarshal(raw, &want); err != nil {
+		t.Fatal(err)
+	}
+
+	if got.ExportedAt.IsZero() || time.Since(got.ExportedAt) > time.Minute {
+		t.Errorf("ExportedAt should be stamped at build time, got %v", got.ExportedAt)
+	}
+	got.ExportedAt = want.ExportedAt
+
+	gb, _ := json.MarshalIndent(got, "", " ")
+	wb, _ := json.MarshalIndent(want, "", " ")
+	if !bytes.Equal(gb, wb) {
+		t.Errorf("export differs from golden.\n got: %s\nwant: %s", gb, wb)
+	}
+}
+
+func TestBuildExportEmptySessionHasEmptyArrays(t *testing.T) {
+	row := store.SessionRow{SessionID: "s", FirstSeen: time.Unix(0, 0).UTC(), Cwd: "/w"}
+	e := export.BuildExport(row, nil, nil, rules.Verdict{SessionID: "s", Label: rules.NoChanges})
+	b, _ := json.Marshal(e)
+	for _, k := range []string{`"events":[]`, `"pairings":[]`, `"findings":[]`} {
+		if !strings.Contains(string(b), k) {
+			t.Errorf("want %s in %s", k, b)
+		}
+	}
+}
+
+func TestBuildExportDiffOnlyForAppliedEdits(t *testing.T) {
+	in := `{"path":"/w/a.go","oldStr":"x","newStr":"y"}`
+	mk := func(seq int, hook string, resp *string) store.Event {
+		name := "str_replace"
+		return store.Event{SessionID: "s", Seq: seq, HookEventName: hook, ToolName: &name,
+			ToolInputJSON: &in, ToolResponse: resp, RawPayload: []byte(`{}`)}
+	}
+	cancelled, done := "The tool call was cancelled", "Replaced text in /w/a.go"
+	events := []store.Event{
+		mk(1, "PreToolUse", nil),
+		mk(2, "PostToolUse", &cancelled),
+		mk(3, "PostToolUse", &done),
+	}
+	got := buildFrom(store.SessionRow{SessionID: "s", Cwd: "/w"}, events)
+	for i, wantDiff := range []bool{false, false, true} {
+		if (got.Events[i].Diff != nil) != wantDiff {
+			t.Errorf("event %d: diff present = %v, want %v", i+1, got.Events[i].Diff != nil, wantDiff)
+		}
+	}
+	if d := got.Events[2].Diff; d != nil && !strings.HasPrefix(*d, "--- a/a.go\n+++ b/a.go\n") {
+		t.Errorf("diff path should be relative to cwd: %q", *d)
+	}
+}
+
+func TestBuildExportPromptAndReasonFromPayload(t *testing.T) {
+	events := []store.Event{
+		{SessionID: "s", Seq: 1, HookEventName: "UserPromptSubmit", RawPayload: []byte(`{"prompt":"hi"}`)},
+		{SessionID: "s", Seq: 2, HookEventName: "SessionEnd", RawPayload: []byte(`{"reason":"exit"}`)},
+		{SessionID: "s", Seq: 3, HookEventName: "Stop", RawPayload: []byte(`not json`)},
+	}
+	got := buildFrom(store.SessionRow{SessionID: "s"}, events)
+	if p := got.Events[0].Prompt; p == nil || *p != "hi" {
+		t.Errorf("prompt = %v", p)
+	}
+	if r := got.Events[1].Reason; r == nil || *r != "exit" {
+		t.Errorf("reason = %v", r)
+	}
+	if got.Events[2].Prompt != nil || got.Events[2].Reason != nil {
+		t.Errorf("unparseable payload: prompt and reason must be nil: %+v", got.Events[2])
+	}
+	if _, err := json.Marshal(got); err != nil {
+		t.Errorf("export with a non-JSON payload must still marshal: %v", err)
+	}
+}
+
+func TestSanitizeReplacesHomeAndProject(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/median-fix.hooks.jsonl")
+	e := buildFrom(row, events)
+	got, n := export.Sanitize(e, "/opt/homebrew", "/work/toy-go")
+	b, _ := json.Marshal(got)
+	if bytes.Contains(b, []byte("/work/toy-go")) || bytes.Contains(b, []byte("/opt/homebrew")) {
+		t.Errorf("paths survived sanitising")
+	}
+	if !bytes.Contains(b, []byte("$PROJECT/mathx/median.go")) || !bytes.Contains(b, []byte("$HOME/Cellar")) {
+		t.Errorf("placeholders missing: %s", b)
+	}
+	if !got.Sanitized || got.Redactions != n {
+		t.Errorf("Sanitized=%v Redactions=%d n=%d", got.Sanitized, got.Redactions, n)
+	}
+	if e.Sanitized || strings.Contains(*e.Events[2].Command, "$PROJECT") {
+		t.Errorf("Sanitize modified its input")
+	}
+}
+
+func TestSanitizeReplacesHomeDirectory(t *testing.T) {
+	cmd := "ls /Users/jacob/src"
+	e := export.Export{Session: export.SessionSummary{Cwd: "/Users/jacob/src/app"},
+		Events: []export.ExportEvent{{Command: &cmd}}}
+	got, _ := export.Sanitize(e, "/Users/jacob", "/Users/jacob/src/app")
+	if got.Session.Cwd != "$PROJECT" {
+		t.Errorf("cwd = %q", got.Session.Cwd)
+	}
+	if *got.Events[0].Command != "ls $HOME/src" {
+		t.Errorf("command = %q", *got.Events[0].Command)
+	}
+}
+
+func TestSanitizeRedactsSecrets(t *testing.T) {
+	tests := []struct{ name, in, notWant string }{
+		{"bearer", "curl -H 'Authorization: Bearer abc.def-123' x", "abc.def-123"},
+		{"github", "echo ghp_AbC123xyz", "ghp_AbC123xyz"},
+		{"openai", "export K=sk-live0123", "sk-live0123"},
+		{"password", "mysql password = hunter2", "hunter2"},
+		{"token", "run --token=zzz999", "zzz999"},
+		{"key", "aws key = AKIA0000", "AKIA0000"},
+		{"env", "DB_URL=postgres://u:p@h/db go test", "postgres://u:p@h/db"},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			in := tc.in
+			e := export.Export{Events: []export.ExportEvent{{Command: &in}}}
+			got, n := export.Sanitize(e, "", "")
+			out := *got.Events[0].Command
+			if n < 1 || got.Redactions != n {
+				t.Errorf("redactions = %d (field %d)", n, got.Redactions)
+			}
+			if strings.Contains(out, tc.notWant) || !strings.Contains(out, "[REDACTED]") {
+				t.Errorf("out = %q", out)
+			}
+		})
+	}
+}
+
+func TestSanitizeReachesInsideJSONFields(t *testing.T) {
+	in := json.RawMessage(`{"command":"TOKEN=abc /home/u/p/run.sh","nested":["/home/u/p/x"]}`)
+	payload := json.RawMessage(`{"cwd":"/home/u/p"}`)
+	e := export.Export{Events: []export.ExportEvent{{ToolInput: &in, Payload: &payload}}}
+	got, n := export.Sanitize(e, "/home/u", "/home/u/p")
+	b, _ := json.Marshal(got)
+	if strings.Contains(string(b), "/home/u") || strings.Contains(string(b), "abc") {
+		t.Errorf("leak: %s", b)
+	}
+	if n < 1 {
+		t.Errorf("redactions = %d", n)
+	}
+}
+
+func TestSanitizeNoOpWithoutPatterns(t *testing.T) {
+	s := "plain text"
+	got, n := export.Sanitize(export.Export{Events: []export.ExportEvent{{Prompt: &s}}}, "", "")
+	if n != 0 || *got.Events[0].Prompt != s {
+		t.Errorf("n=%d prompt=%q", n, *got.Events[0].Prompt)
+	}
+}

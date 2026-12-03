@@ -48,7 +48,7 @@
   - **Requirements:** REQ-3 (AC 15–17, 17a), Design properties P5, P6, P9, P11
   - **Done when:** `go test ./internal/rules/` passes.
 
-- [ ] 7. Export builder, diff, sanitize, and round-trip property tests (P2, P3, P4)
+- [x] 7. Export builder, diff, sanitize, and round-trip property tests (P2, P3, P4)
   - Write `internal/export/export.go` (`BuildExport`), `internal/export/diff.go` (`UnifiedDiff` using stdlib `strings` — no external diff library), `internal/export/sanitize.go` (`Sanitize`).
   - Write tests in `internal/export/export_test.go`: `BuildExport` on median-fix events produces JSON equal to `testdata/export/median-fix.export.json` (golden file); `Sanitize` replaces home dir with `$HOME`; Bearer token is redacted with count ≥ 1.
   - Write `internal/export/export_prop_test.go` with `rapid` tests for P2 (round-trip), P3 (home dir absent), P4 (project root absent).

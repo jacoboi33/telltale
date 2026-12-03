@@ -143,6 +143,13 @@ func IsCached(toolResponse string) bool {
 func ClassifyEvent(e store.Event) NormEvent {
 	n := NormEvent{Event: e, Classification: ClassOther}
 
+	// A permission request asks to run a tool; it is not the tool run, so it
+	// carries no tool classification.
+	if e.HookEventName == "PermissionRequest" {
+		n.Kind = KindPermission
+		return n
+	}
+
 	var input map[string]any
 	if e.ToolInputJSON != nil {
 		_ = json.Unmarshal([]byte(*e.ToolInputJSON), &input)

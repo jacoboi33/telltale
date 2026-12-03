@@ -111,7 +111,7 @@ func TestClassifyEvent(t *testing.T) {
 		{
 			name:  "permission request",
 			event: store.Event{HookEventName: "PermissionRequest", ToolName: sp("str_replace")},
-			class: ClassEdit, kind: KindPermission,
+			class: ClassOther, kind: KindPermission,
 		},
 		{
 			name:  "malformed tool input leaves path and command unavailable",
@@ -199,4 +199,22 @@ func eqStr(a, b *string) bool {
 		return a == b
 	}
 	return *a == *b
+}
+
+// A PermissionRequest asks to run a tool; it is not the tool run. It must not
+// count as a command, test run or edit, whatever tool it names.
+func TestClassifyPermissionRequestIsOther(t *testing.T) {
+	for _, tc := range []struct{ tool, input string }{
+		{"execute_bash", `{"command":"go test ./..."}`},
+		{"str_replace", `{"path":"a.go","oldStr":"a","newStr":"b"}`},
+		{"read_file", `{"path":"a.go"}`},
+	} {
+		n := ClassifyEvent(store.Event{HookEventName: "PermissionRequest", ToolName: sp(tc.tool), ToolInputJSON: sp(tc.input)})
+		if n.Classification != ClassOther || n.Kind != KindPermission {
+			t.Errorf("%s: class=%q kind=%q, want other/permission", tc.tool, n.Classification, n.Kind)
+		}
+		if n.IsTestRun || n.Applied || n.Command != nil || n.Path != nil || n.ExitCode != nil {
+			t.Errorf("%s: derived fields set on a permission request: %+v", tc.tool, n)
+		}
+	}
 }
