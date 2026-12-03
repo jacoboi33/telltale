@@ -25,3 +25,19 @@ What this run shows, and nothing more:
 - `Stop` does not carry the agent's final message.
 - UserPromptSubmit arrived before SessionStart in this run.
 - PermissionRequest fired even with `--trust-all-tools`, and not for `read_file`.
+
+## More runs (same day, same version)
+
+| File | What happened |
+|------|---------------|
+| `stop-exit1-continues.hooks.jsonl` | Kiro was told to edit and not test. A lab `Stop` hook exited 1 with a message on stderr. Kiro carried on in the same turn and ran `go test` twice (the second time after `go clean -testcache`, because the first result said `(cached)`). Seen in 3 of 3 headless runs. |
+| `stop-exit2-ignored.hooks.jsonl` | Same setup, the hook exited 2. Kiro did not continue. One run. |
+| `edit-cancelled.hooks.jsonl` | An interactive session killed while the edit waited for approval. `PostToolUse` still fired for `str_replace`, with `tool_response` = `The tool call was cancelled before it was approved.` The file was not changed. |
+
+So:
+
+- A `PostToolUse` for an edit does not prove the edit happened. Read `tool_response`.
+- After a `Stop` hook sent Kiro back to work, no second `Stop` arrived in these headless runs, and
+  `SessionEnd` did not arrive either. Do not rely on either being the last event.
+- `SessionEnd.reason` values seen: `client_disconnect`, `shutdown`.
+- The lab hooks are not part of these files; they only show what Kiro sent.
