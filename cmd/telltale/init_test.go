@@ -109,3 +109,87 @@ func TestInitForceOverwrites(t *testing.T) {
 		t.Fatalf("hook file not overwritten: %q", b)
 	}
 }
+
+func readHooks(t *testing.T, root string) map[string][]struct {
+	Command string `json:"command"`
+} {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var f struct {
+		Hooks map[string][]struct {
+			Command string `json:"command"`
+		} `json:"hooks"`
+	}
+	if err := json.Unmarshal(b, &f); err != nil {
+		t.Fatalf("hook file is not JSON: %v\n%s", err, b)
+	}
+	return f.Hooks
+}
+
+func TestInitNoGuardWritesRecordOnlyHooks(t *testing.T) {
+	root := t.TempDir()
+	if code, _, errs := initCmd(root, "--no-guard"); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	hooks := readHooks(t, root)
+	if _, ok := hooks["Stop"]; ok {
+		t.Fatalf("--no-guard still has a Stop entry: %v", hooks["Stop"])
+	}
+	if len(hooks) != 5 {
+		t.Fatalf("hooks = %v, want the five recording events", hooks)
+	}
+	for ev, h := range hooks {
+		if len(h) != 1 || h[0].Command != "telltale record" {
+			t.Errorf("%s: %v", ev, h)
+		}
+	}
+	b, _ := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
+	if strings.Contains(string(b), "stop-guard") {
+		t.Errorf("--no-guard hook file mentions stop-guard:\n%s", b)
+	}
+}
+
+func TestInitDefaultStillHasTheStopGuard(t *testing.T) {
+	root := t.TempDir()
+	initCmd(root)
+	if h := readHooks(t, root)["Stop"]; len(h) != 1 || h[0].Command != "telltale stop-guard" {
+		t.Fatalf("Stop = %v", h)
+	}
+}
+
+func TestInitPrintsTwoLines(t *testing.T) {
+	for _, tc := range []struct {
+		name      string
+		args      []string
+		gitignore string // existing content, "" for none
+		wantFirst string
+	}{
+		{"fresh project", nil, "", "wrote .kiro/hooks/telltale.json and updated .gitignore"},
+		{"gitignore already right", nil, ".telltale/\n", "wrote .kiro/hooks/telltale.json"},
+		{"no guard", []string{"--no-guard"}, "", "wrote .kiro/hooks/telltale.json and updated .gitignore"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			if tc.gitignore != "" {
+				os.WriteFile(filepath.Join(root, ".gitignore"), []byte(tc.gitignore), 0o644)
+			}
+			code, out, errs := initCmd(root, tc.args...)
+			if code != 0 || errs != "" {
+				t.Fatalf("code=%d stderr=%q", code, errs)
+			}
+			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+			if len(lines) != 2 {
+				t.Fatalf("want two lines, got %d: %q", len(lines), out)
+			}
+			if lines[0] != tc.wantFirst {
+				t.Errorf("line 1 = %q, want %q", lines[0], tc.wantFirst)
+			}
+			if !strings.Contains(lines[1], "telltale open") {
+				t.Errorf("line 2 = %q, want it to say how to open the viewer", lines[1])
+			}
+		})
+	}
+}

@@ -9,30 +9,38 @@ import (
 	"strings"
 )
 
-// hookFile is the .kiro/hooks/telltale.json content: every event goes to
-// `telltale record`, except Stop, which goes to `telltale stop-guard`.
-const hookFile = `{
+// hookFile returns the .kiro/hooks/telltale.json content: every event goes to
+// `telltale record`, except Stop, which goes to `telltale stop-guard`. Without
+// the guard there is no Stop entry at all.
+func hookFile(guard bool) string {
+	stop := ""
+	if guard {
+		stop = `    "Stop": [{"command": "telltale stop-guard"}],
+`
+	}
+	return `{
   "name": "telltale",
   "hooks": {
     "SessionStart": [{"command": "telltale record"}],
     "UserPromptSubmit": [{"command": "telltale record"}],
     "PreToolUse": [{"command": "telltale record"}],
     "PostToolUse": [{"command": "telltale record"}],
-    "Stop": [{"command": "telltale stop-guard"}],
-    "SessionEnd": [{"command": "telltale record"}]
+` + stop + `    "SessionEnd": [{"command": "telltale record"}]
   }
 }
 `
+}
 
 const ignoreLine = ".telltale/"
 
-// runInit implements `telltale init [--force]` for the project at projectDir.
-// It prints each path it created or modified and returns 0, or 1 when the
-// hook file exists and --force is not set.
+// runInit implements `telltale init [--force] [--no-guard]` for the project at
+// projectDir. It prints two lines (what it wrote, how to open the viewer) and
+// returns 0, or 1 when the hook file exists and --force is not set.
 func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	force := fs.Bool("force", false, "overwrite an existing hook file")
+	noGuard := fs.Bool("no-guard", false, "record only: leave the Stop hook out so the agent is never told")
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
@@ -46,19 +54,21 @@ func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
 	}
-	if err := os.WriteFile(hookPath, []byte(hookFile), 0o644); err != nil {
+	if err := os.WriteFile(hookPath, []byte(hookFile(!*noGuard)), 0o644); err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
 	}
-	fmt.Fprintf(stdout, "wrote %s\n", rel)
 	changed, err := ensureIgnored(filepath.Join(projectDir, ".gitignore"))
 	if err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
 	}
+	wrote := "wrote " + rel
 	if changed {
-		fmt.Fprintf(stdout, "updated .gitignore\n")
+		wrote += " and updated .gitignore"
 	}
+	fmt.Fprintln(stdout, wrote)
+	fmt.Fprintln(stdout, "view a session with: telltale open")
 	return 0
 }
 

@@ -114,7 +114,7 @@
   - **Requirements:** REQ-10 (AC 55–58), REQ-5 (AC 29)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 16. `telltale init --no-guard` and the two-line output
+- [x] 16. `telltale init --no-guard` and the two-line output
   - Tests first, in `cmd/telltale/init_test.go`: `--no-guard` writes valid JSON with five hooks and no `Stop` key; the default still has `Stop`; stdout is exactly two lines (with and without a `.gitignore` change), the second naming `telltale open`.
   - **Requirements:** REQ-11 (AC 59–60), REQ-6 (AC 34, 38)
   - **Done when:** `go test ./...` passes.
