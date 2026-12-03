@@ -287,6 +287,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then write `js/tour.js`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 46. `?tour=1` in the address, and the keys stay out of the card
+  - Tests first (`test/tourlink.test.mjs`): `parseLink` reads `tour` for `?tour=1` alone, with a sample, a step and other parameters, and gives false for `0`, empty, no value, `true`, `11` and upper case; `withoutTour` removes only `tour=1`, keeps the order of the rest and gives `''` when nothing is left; `linkUpdate` keeps `tour=1` until it is removed; `actionFor` gives `null` for every key of the map when the target is inside `[data-tour-card]` and an action when it is not. The two whole-result assertions of `link.test.mjs` gain `tour: false`.
+  - Then add `tour` and `withoutTour` to `js/link.js` and the card check to `actionFor`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

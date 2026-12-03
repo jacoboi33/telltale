@@ -1,10 +1,11 @@
 // Pure: the parts of the page address the viewer reads and writes. No DOM, no I/O.
-// `?sample=NAME` opens a bundled sample, `#step=N` selects a step, `?motion=off` stops animation.
+// `?sample=NAME` opens a bundled sample, `#step=N` selects a step, `?motion=off` stops animation,
+// `?tour=1` starts the guided tour.
 
 const STEP_HASH = /^#step=([1-9][0-9]*)$/;
 const SAMPLE_SUFFIX = '.export.json';
 
-/** @returns {{ sample: string|null, step: number|null, motionOff: boolean }} */
+/** @returns {{ sample: string|null, step: number|null, motionOff: boolean, tour: boolean }} */
 export function parseLink(search, hash) {
   const params = new URLSearchParams(search);
   const sample = params.get('sample');
@@ -13,7 +14,17 @@ export function parseLink(search, hash) {
     sample: sample ? sample : null,
     step: m ? Number(m[1]) : null,
     motionOff: params.get('motion') === 'off',
+    tour: params.get('tour') === '1',
   };
+}
+
+/** The query without the tour request (`tour=1`), other parameters kept in order; '' when none is left. */
+export function withoutTour(search) {
+  const params = new URLSearchParams(search);
+  if (params.get('tour') !== '1') return search;
+  params.delete('tour');
+  const query = params.toString();
+  return query ? `?${query}` : '';
 }
 
 /** Index of the entry whose file is NAME.export.json; 0 for any other name; null for no entries. */

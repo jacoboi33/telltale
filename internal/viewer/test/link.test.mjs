@@ -7,11 +7,11 @@ import { parseLink, prefersLessMotion, sampleIndex, sampleName, stepIndex, viewL
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 
 test('parseLink reads sample, step and motion', () => {
-  assert.deepEqual(parseLink('?sample=caught&motion=off', '#step=7'), { sample: 'caught', step: 7, motionOff: true });
+  assert.deepEqual(parseLink('?sample=caught&motion=off', '#step=7'), { sample: 'caught', step: 7, motionOff: true, tour: false });
 });
 
 test('parseLink with nothing in the address', () => {
-  assert.deepEqual(parseLink('', ''), { sample: null, step: null, motionOff: false });
+  assert.deepEqual(parseLink('', ''), { sample: null, step: null, motionOff: false, tour: false });
 });
 
 test('parseLink ignores a bad step, an empty sample and any other motion value', () => {
