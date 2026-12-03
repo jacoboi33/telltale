@@ -190,6 +190,12 @@
   - **Requirements:** REQ-12 (AC 67-74), extended
   - **Done when:** `go test ./...` passes.
 
+- [x] 30. `telltale verdict --json` prints the export verdict object
+  - Tests first: for UNVERIFIED, VERIFIED and NO_CHANGES sessions stdout decodes into `export.Verdict` with unknown fields rejected, holds exactly the members `verdict`, `session_id`, `summary`, `findings`, equals the `verdict` member of `telltale export` for the same session, and the exit codes are 3, 0 and 0; an unknown session prints nothing on stdout and exits 1.
+  - The old `exit_code` member is dropped; the process exit code carries it. `TestE2E` and `scripts/smoke.sh` stop reading it.
+  - **Requirements:** REQ-5, extended
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -244,6 +250,11 @@
       "id": 10,
       "tasks": ["23", "24", "25", "26", "27"],
       "description": "Fourth round (evidence quality): snapshots (23), then test outcome (24), then order inside a command (25, needs 23 and 24), wording (26), export, golden and smoke (27)"
+    },
+    {
+      "id": 11,
+      "tasks": ["28", "29", "30"],
+      "description": "Fifth round (viewer data): counts_as_change (28), project_name (29), verdict --json shape (30); independent of each other"
     }
   ]
 }

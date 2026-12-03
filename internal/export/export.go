@@ -43,7 +43,7 @@ func BuildExport(session store.SessionRow, events []norm.NormEvent, pairings []n
 		},
 		Events:   make([]ExportEvent, 0, len(sorted)),
 		Pairings: make([]Pairing, 0, len(pairings)),
-		Verdict:  convertVerdict(verdict),
+		Verdict:  ConvertVerdict(verdict),
 	}
 	if name := path.Base(strings.TrimRight(session.Cwd, "/")); session.Cwd != "" && name != "/" && name != "." {
 		out.Session.ProjectName = &name
@@ -60,7 +60,9 @@ func BuildExport(session store.SessionRow, events []norm.NormEvent, pairings []n
 	return out
 }
 
-func convertVerdict(v rules.Verdict) Verdict {
+// ConvertVerdict gives the export form of a verdict. `telltale verdict --json`
+// prints it as is, so it has the shape of the export's "verdict" member.
+func ConvertVerdict(v rules.Verdict) Verdict {
 	out := Verdict{
 		VerdictLabel: string(v.Label),
 		SessionID:    v.SessionID,

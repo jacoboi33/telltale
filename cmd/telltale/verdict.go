@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/jacoboi33/telltale/internal/export"
 	"github.com/jacoboi33/telltale/internal/norm"
 	"github.com/jacoboi33/telltale/internal/rules"
 	"github.com/jacoboi33/telltale/internal/store"
@@ -15,24 +16,9 @@ import (
 // exitUnverified is the exit code for an UNVERIFIED session.
 const exitUnverified = 3
 
-// verdictFinding and verdictOutput are the --json shape.
-type verdictFinding struct {
-	RuleID      string `json:"rule_id"`
-	Explanation string `json:"explanation"`
-	Severity    string `json:"severity"`
-	Evidence    []int  `json:"evidence"`
-}
-
-type verdictOutput struct {
-	Verdict   string           `json:"verdict"`
-	SessionID string           `json:"session_id"`
-	Summary   string           `json:"summary"`
-	Findings  []verdictFinding `json:"findings"`
-	ExitCode  int              `json:"exit_code"`
-}
-
 // runVerdict implements `telltale verdict [--session ID] [--json]`. The
-// project is the one at projectDir. It returns 0 for VERIFIED and NO_CHANGES,
+// project is the one at projectDir. With --json, stdout is the verdict object
+// of the export (see export.ConvertVerdict) and nothing else. It returns 0 for VERIFIED and NO_CHANGES,
 // 3 for UNVERIFIED, and 1 for an unknown session or any other error.
 func runVerdict(args []string, stdout, stderr io.Writer, projectDir string) int {
 	fs := flag.NewFlagSet("verdict", flag.ContinueOnError)
@@ -52,16 +38,7 @@ func runVerdict(args []string, stdout, stderr io.Writer, projectDir string) int 
 		code = exitUnverified
 	}
 	if *asJSON {
-		out := verdictOutput{Verdict: string(v.Label), SessionID: v.SessionID, Summary: v.Summary,
-			Findings: []verdictFinding{}, ExitCode: code}
-		for _, f := range v.Findings {
-			ev := f.Evidence
-			if ev == nil {
-				ev = []int{}
-			}
-			out.Findings = append(out.Findings, verdictFinding{f.RuleID, f.Explanation, string(f.Severity), ev})
-		}
-		b, err := json.MarshalIndent(out, "", "  ")
+		b, err := json.MarshalIndent(export.ConvertVerdict(v), "", "  ")
 		if err != nil {
 			fmt.Fprintf(stderr, "telltale: %v\n", err)
 			return 1

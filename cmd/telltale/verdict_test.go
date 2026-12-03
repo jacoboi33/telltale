@@ -3,8 +3,11 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/jacoboi33/telltale/internal/export"
 )
 
 func verdictCmd(t *testing.T, root string, args ...string) (int, string, string) {
@@ -53,7 +56,6 @@ func TestVerdictJSON(t *testing.T) {
 		Verdict   string `json:"verdict"`
 		SessionID string `json:"session_id"`
 		Summary   string `json:"summary"`
-		ExitCode  *int   `json:"exit_code"`
 		Findings  []struct {
 			RuleID   string `json:"rule_id"`
 			Severity string `json:"severity"`
@@ -63,7 +65,7 @@ func TestVerdictJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &got); err != nil {
 		t.Fatalf("stdout is not JSON: %v\n%s", err, out)
 	}
-	if code != 3 || got.Verdict != "UNVERIFIED" || got.SessionID != s.sid || got.ExitCode == nil || *got.ExitCode != 3 ||
+	if code != 3 || got.Verdict != "UNVERIFIED" || got.SessionID != s.sid ||
 		got.Summary == "" || len(got.Findings) == 0 || got.Findings[0].RuleID != "NO_TEST_RUN" {
 		t.Fatalf("code=%d got=%+v", code, got)
 	}
@@ -125,5 +127,64 @@ func TestVerdictShowsPathRelativeToTheProject(t *testing.T) {
 	}
 	if strings.Contains(out.String(), s.root) || strings.Count(out.String(), "mathx/median.go was edited and no test command") != 2 {
 		t.Fatalf("output = %q", out.String())
+	}
+}
+
+// verdict --json prints the same object as the export's "verdict" member, and
+// nothing else, with the exit codes of the text form.
+func TestVerdictJSONHasTheShapeOfTheExportVerdict(t *testing.T) {
+	cases := []struct {
+		name  string
+		setup func(s *session)
+		code  int
+		label string
+	}{
+		{"unverified", func(s *session) { s.edit() }, 3, "UNVERIFIED"},
+		{"verified", func(s *session) { s.edit(); s.test("ok\n\nExit Code: 0") }, 0, "VERIFIED"},
+		{"no changes", func(s *session) { s.record(event(t, s.sid, s.root, "SessionStart", nil)) }, 0, "NO_CHANGES"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			s := newSession(t)
+			c.setup(s)
+			code, out, errs := verdictCmd(t, s.root, "--session", s.sid, "--json")
+			if code != c.code {
+				t.Fatalf("code = %d, want %d (stderr %q)", code, c.code, errs)
+			}
+			var got export.Verdict
+			dec := json.NewDecoder(strings.NewReader(out))
+			dec.DisallowUnknownFields()
+			if err := dec.Decode(&got); err != nil {
+				t.Fatalf("stdout is not an export verdict: %v\n%s", err, out)
+			}
+			if dec.More() {
+				t.Fatalf("stdout holds more than one JSON value:\n%s", out)
+			}
+			if got.VerdictLabel != c.label {
+				t.Fatalf("verdict = %q, want %q", got.VerdictLabel, c.label)
+			}
+			var raw map[string]json.RawMessage
+			json.Unmarshal([]byte(out), &raw)
+			if len(raw) != 4 {
+				t.Errorf("want members verdict, session_id, summary, findings; got %v", raw)
+			}
+			_, eout, _ := exportCmd(t, s.root, "--session", s.sid)
+			var e export.Export
+			if err := json.Unmarshal([]byte(eout), &e); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got, e.Verdict) {
+				t.Errorf("verdict --json differs from the export's verdict:\n got %+v\nwant %+v", got, e.Verdict)
+			}
+		})
+	}
+}
+
+func TestVerdictJSONErrorKeepsStdoutEmptyAndExits1(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	code, out, errs := verdictCmd(t, s.root, "--session", "nope", "--json")
+	if code != 1 || out != "" || errs == "" {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errs)
 	}
 }

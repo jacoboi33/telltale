@@ -9,6 +9,8 @@ import (
 	"sort"
 	"strings"
 	"testing"
+
+	"github.com/jacoboi33/telltale/internal/export"
 )
 
 const fixtureDir = "../../testdata/kiro-3.8.1"
@@ -96,12 +98,12 @@ func TestE2E(t *testing.T) {
 
 			var out, errb bytes.Buffer
 			code := runVerdict([]string{"--json"}, &out, &errb, dir)
-			var v verdictOutput
+			var v export.Verdict
 			if err := json.Unmarshal(out.Bytes(), &v); err != nil {
 				t.Fatalf("verdict output %q: %v", out.String(), err)
 			}
-			if v.Verdict != c.verdict {
-				t.Errorf("verdict = %s, want %s (%+v)", v.Verdict, c.verdict, v.Findings)
+			if v.VerdictLabel != c.verdict {
+				t.Errorf("verdict = %s, want %s (%+v)", v.VerdictLabel, c.verdict, v.Findings)
 			}
 			if c.summary != "" && v.Summary != c.summary {
 				t.Errorf("summary = %q, want %q", v.Summary, c.summary)
@@ -110,8 +112,8 @@ func TestE2E(t *testing.T) {
 			if c.verdict == "UNVERIFIED" {
 				wantCode = exitUnverified
 			}
-			if code != wantCode || v.ExitCode != wantCode {
-				t.Errorf("exit code = %d (json %d), want %d", code, v.ExitCode, wantCode)
+			if code != wantCode {
+				t.Errorf("exit code = %d, want %d", code, wantCode)
 			}
 			var got []string
 			for _, f := range v.Findings {

@@ -177,7 +177,7 @@ done < <(jq -c --arg cwd "$live" '.payload | (.. | strings) |= sub("^/work/mathx
 [ "$live_count" -eq "$(wc -l <"$live_fixture" | tr -d ' ')" ] || fail "replayed $live_count payloads, fixture has more"
 
 expect_exit 0 "$bin" verdict --session "$live_sid" --json
-echo "$out" | jq -e '.verdict == "VERIFIED" and .exit_code == 0' >/dev/null || fail "live-sed-fix is not VERIFIED: $out"
+echo "$out" | jq -e '.verdict == "VERIFIED"' >/dev/null || fail "live-sed-fix is not VERIFIED: $out"
 echo "$out" | jq -e '.summary == "The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."' >/dev/null \
   || fail "live-sed-fix summary does not name the passing test run: $out"
 echo "$out" | jq -e '[.findings[] | select(.severity == "error")] | length == 0' >/dev/null || fail "live-sed-fix has an error finding: $out"
@@ -188,6 +188,8 @@ jq -e '.events[5].test_outcome == "passed" and .events[5].changed_files == ["mat
   || fail "seq 6 is not a passing test run that changed mathx/median.go"
 jq -e '[.events[] | select(.changed_files == null) | .seq] == [1, 3, 5, 8]' "$work/live-export.json" >/dev/null \
   || fail "changed_files must be null exactly on the first snapshot, the two PreToolUse events and SessionEnd"
+jq -e '[.events[] | select(.counts_as_change) | .seq] == [6] and .session.project_name == "livegit"' "$work/live-export.json" >/dev/null \
+  || fail "counts_as_change must be true on seq 6 only, and project_name must be the last segment of cwd"
 ok "live-sed-fix replay: VERIFIED, seq 4 failed (exit code 0), seq 6 changed mathx/median.go and passed"
 
 # 11. the same story with real snapshots: real git, a real failing test, a real shell edit, a real passing test

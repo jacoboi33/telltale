@@ -844,3 +844,7 @@ Tasks 28-30. The viewer needs three things without redoing the rules or showing 
 ### 29. `project_name` (task 29)
 
 `SessionSummary` gains `project_name` (`*string`): the last path segment of `cwd` with trailing slashes ignored, for example `mathx-demo`. It is null when `cwd` is empty or has no segment (`/`), because nothing is guessed. `BuildExport` sets it, so sanitized and unsanitized exports carry the same value. `--sanitize` still replaces the project directory with `$PROJECT`; the home directory and everything above the last segment disappear with it, which is what keeps the user name and the client directory out of the file. One case needs care: when the project is the home directory, the last segment is the user name, so `Sanitize` writes `$HOME` instead. Other values pass through the normal secret redaction. `schema_version` stays 1.
+
+### 30. `verdict --json` (task 30)
+
+`telltale verdict --json` prints `export.ConvertVerdict(verdict)` as indented JSON: `verdict`, `session_id`, `summary` and `findings` (each with `rule_id`, `explanation`, `severity`, `evidence`), the same object as the export's `verdict` member, and nothing else on stdout. The exit codes are those of the text form: 0 for `VERIFIED` and `NO_CHANGES`, 3 for `UNVERIFIED`, 1 for an error, in which case stdout stays empty and the message goes to stderr. This replaces the earlier private `--json` struct, which also carried `exit_code`. That member is gone; a script reads the process exit code. One shape in the code means the viewer and a CI script parse the same object.
