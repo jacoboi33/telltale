@@ -412,3 +412,23 @@ test('a sanitized project ($PROJECT) is "hidden in this export", a path with it 
   const none = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: null } }))[0];
   assert.deepEqual([none.value, none.hidden], [null, false], 'a missing project is "unavailable", not "hidden"');
 });
+
+test('the project fact prefers session.project_name, then the last segment of cwd, then "hidden"', () => {
+  const withSession = (extra) => factsModel(sessionOf({ ...sample, session: { ...sample.session, ...extra } }))[0];
+  const named = withSession({ project_name: 'mathx-demo' });
+  assert.deepEqual([named.value, named.hidden, named.title], ['mathx-demo', false, '/work/toy-go']);
+  // A sanitized export hides the directory but keeps the name.
+  const sanitized = withSession({ cwd: '$PROJECT', project_name: 'app' });
+  assert.deepEqual([sanitized.value, sanitized.hidden, sanitized.title], ['app', false, null]);
+  // No name: the last segment of cwd, as before.
+  assert.equal(withSession({ project_name: null }).value, 'toy-go');
+  assert.equal(withSession({ project_name: '' }).value, 'toy-go');
+  assert.equal(withSession({ project_name: 7 }).value, 'toy-go');
+  // Neither gives a name.
+  const hidden = withSession({ cwd: '$PROJECT', project_name: null });
+  assert.deepEqual([hidden.value, hidden.hidden], ['hidden in this export', true]);
+  const none = withSession({ cwd: null, project_name: null });
+  assert.deepEqual([none.value, none.hidden], [null, false]);
+  // A name without a cwd still shows.
+  assert.equal(withSession({ cwd: null, project_name: 'x' }).value, 'x');
+});

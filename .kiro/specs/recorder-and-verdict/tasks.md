@@ -215,6 +215,11 @@
   - **Requirements:** REQ-4, extended
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
+- [x] 34. Viewer: the project fact uses `session.project_name`
+  - Tests first (`verdict.test.mjs`): `project_name` wins over cwd and the title stays the cwd; a sanitized export (`cwd` `$PROJECT`) with a `project_name` shows the name, not "hidden in this export"; null, empty or non-string `project_name` falls back to the last segment of cwd; "hidden in this export" appears only when cwd is `$PROJECT` and there is no name; no cwd and no name stays unavailable.
+  - **Requirements:** REQ-12, extended
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Task Dependency Graph
 
 ```json

@@ -107,10 +107,18 @@ export function factsModel(session) {
   const byTool = steps.filter(isEditChange).length;
   const byCommand = steps.filter(isCommandChange).length;
   const fact = (key, label, value, title = null, copy = null, hidden = false) => ({ key, label, value, title, copy, hidden });
-  // A sanitized export replaces the project directory with this placeholder.
+  // A sanitized export replaces the project directory with this placeholder but keeps
+  // session.project_name. The name comes from project_name, else from cwd; "hidden" is for
+  // a hidden directory that gave no name.
   const projectHidden = cwd === HIDDEN_PROJECT;
+  const given = typeof exp.session.project_name === 'string' && exp.session.project_name !== '' ? exp.session.project_name : null;
+  const name = given ?? (projectHidden ? null : lastSegment(cwd));
+  const project =
+    name === null && projectHidden
+      ? fact('project', 'project', 'hidden in this export', null, null, true)
+      : fact('project', 'project', name, projectHidden ? null : cwd);
   return [
-    projectHidden ? fact('project', 'project', 'hidden in this export', null, null, true) : fact('project', 'project', lastSegment(cwd), cwd),
+    project,
     fact('session', 'session', id === null ? null : id.slice(0, 13), id, id),
     fact('started', 'started', formatTimestamp(exp.session.first_seen)),
     fact('duration', 'duration', durationWords(exp.session.first_seen, exp.session.last_seen)),
