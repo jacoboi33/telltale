@@ -179,3 +179,26 @@ func TestStaticIndexNeedsAHead(t *testing.T) {
 		t.Error("an index.html without </head> must be refused, not written without the marker")
 	}
 }
+
+// The guided tour is three modules and two cards. A copy without them would have a "Take the tour"
+// button that does nothing, so the copy must carry every one.
+func TestSiteCarriesTheGuidedTour(t *testing.T) {
+	out := t.TempDir()
+	if code, _, errs := runSite(t, "--out", out); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	for _, f := range []string{"js/tour.js", "js/tourflow.js", "js/tourview.js"} {
+		if b, err := os.ReadFile(filepath.Join(out, filepath.FromSlash(f))); err != nil || len(b) == 0 {
+			t.Errorf("%s was not written: %v", f, err)
+		}
+	}
+	html, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`id="tour-card"`, `id="tour-invite"`, `aria-modal="false"`} {
+		if !strings.Contains(string(html), want) {
+			t.Errorf("index.html lacks %s", want)
+		}
+	}
+}

@@ -421,7 +421,7 @@ A judge opens the public demo with no context and has about a minute. The viewer
 
 #### Acceptance Criteria
 
-1. THE Viewer SHALL show a "Take the tour" button in the header next to "Open export" WHEN at least one of the samples `caught.export.json` and `untested.export.json` is listed for the page (the static demo, and `telltale open` when the project has no recording and the bundled samples are shown). THE Viewer SHALL hide the button everywhere else, including `telltale open` with a recording, which lists no sample.
+1. THE Viewer SHALL show a "Take the tour" button in the header next to "Open export" WHEN at least one of the samples `caught.export.json` and `untested.export.json` is listed for the page (the static demo, and `telltale open` whenever the page lists the bundled samples). THE Viewer SHALL hide the button everywhere else, including `telltale open` with a recording, which lists no sample.
 2. WHEN "Take the tour" is pressed, THE Viewer SHALL start the tour at its first step, also while a tour is running.
 3. WHEN the page is the static demo, a tour can be started, and no answer is stored, THE Viewer SHALL show a small invitation card that does not cover the verdict: "New here? Take the one-minute tour." with the buttons "Start the tour" and "Not now". THE Viewer SHALL NOT start a tour by itself.
 4. THE Viewer SHALL remember the answer (a finished tour, or a dismissed invitation or tour) under one `localStorage` key and show no invitation after it. IF `localStorage` is unavailable or throws, THEN THE Viewer SHALL carry on without remembering.

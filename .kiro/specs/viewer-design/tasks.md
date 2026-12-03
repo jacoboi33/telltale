@@ -302,6 +302,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then add the markup, the styles, `js/tourview.js`, the picker button and the wiring in `app.js`, and look at it in a browser.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 49. README, checklist and what ships
+  - Tests first: the README line under "Try it without installing"; checklist section 11 with its topics; `telltale site` writes the three tour modules and a page with both cards; `telltale open` serves the three modules and both tour samples.
+  - Then write the README line and the checklist section, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -335,7 +340,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
     { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" },
     { "id": 19, "tasks": ["34"], "description": "Fix round: boot check" },
     { "id": 20, "tasks": ["35"], "description": "Fix round: no-findings spacing" },
-    { "id": 21, "tasks": ["36", "37", "38", "39", "40", "41", "42", "43", "44"], "description": "Review round: independent of each other; 44 measures after the rest" }
+    { "id": 21, "tasks": ["36", "37", "38", "39", "40", "41", "42", "43", "44"], "description": "Review round: independent of each other; 44 measures after the rest" },
+    { "id": 22, "tasks": ["45", "46"], "description": "Guided tour: the pure model and the link and key rules" },
+    { "id": 23, "tasks": ["47"], "description": "Needs 45" },
+    { "id": 24, "tasks": ["48"], "description": "Needs 46 and 47" },
+    { "id": 25, "tasks": ["49"], "description": "Needs 48" }
   ]
 }
 ```

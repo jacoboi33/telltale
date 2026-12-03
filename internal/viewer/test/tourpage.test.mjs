@@ -169,3 +169,21 @@ test('the tour steps are shown through the functions a click uses', () => {
   assert.match(app, /export async function showSample\(/);
   assert.match(app, /const chooseSample = guarded\(\(file\) => showSample\(file\), showFailure\)/);
 });
+
+// --- the documents ---
+
+const doc = (p) => readFileSync(fileURLToPath(new URL(`../../../${p}`, import.meta.url)), 'utf8');
+
+test('the README invites to the tour under "Try it without installing", before the next section', () => {
+  const readme = doc('README.md');
+  const section = readme.slice(readme.indexOf('## Try it without installing'), readme.indexOf('## Install'));
+  assert.ok(section.includes('New here? Take the one-minute tour: https://jacoboi33.github.io/telltale/?tour=1'));
+});
+
+test('the viewer checklist lists the tour', () => {
+  const checklist = doc('docs/viewer-checklist.md');
+  assert.match(checklist, /## 11\. Guided tour/);
+  for (const re of [/Take the tour/, /\?tour=1/, /Not now/, /Escape/, /prefers-reduced-motion|reduce motion/, /localStorage/, /Finish/, /telltale open/, /two cards|one card/]) {
+    assert.match(checklist.slice(checklist.indexOf('## 11.')), re);
+  }
+});

@@ -147,6 +147,26 @@ Browsers differ on loading ES modules from `file:`. Chrome and Safari block it b
 - [ ] Opened over `http://`: works.
 - [ ] Opened from `file:`: result noted (works / blocked by the browser).
 
+## 11. Guided tour
+
+Serve the static copy (`telltale site --out DIR`, then any static server) and, for the last two boxes, `telltale open`. Clear the site's `localStorage` between runs.
+
+- [ ] First visit to the demo: a small card says "New here? Take the one-minute tour." with "Start the tour" and "Not now". It does not cover the stamp, the summary or the findings, at 1280 px and at 390 px. The tour does not start by itself.
+- [ ] "Not now" hides the card, and a reload does not show it again. Clear `localStorage`, start the tour from the card, press End tour: no card after a reload either. With `localStorage` blocked (a private window with site data blocked), the page works and the card shows on every load.
+- [ ] "Take the tour" is in the header next to "Open export". Pressing it opens step 1 of 9 ("What you are looking at") on "Caught at the door". Pressing it again, also twice quickly, or while a step is open, gives one card showing "1 of 9".
+- [ ] `?tour=1`, with and without `?sample=untested`, starts the tour after the page has loaded, with no invitation. When the tour ends, `tour=1` is gone from the address (other parameters and `#step=N` stay), and a reload does not start it again.
+- [ ] Walk the nine steps. Each shows its counter, title and text; the outline sits on the verdict band (2), the monitor (3), the detail panel (4 to 7) and the band with the first finding (8). The detail panel shows the edit's diff (4), the stop (5), the guard message (6) and the passing test run (7). Step 8 shows "Said done, never tested", UNVERIFIED. Step 9 shows `telltale init` and `telltale verdict` as text, and its Next button reads "Finish".
+- [ ] The card is fixed at the bottom, full width at 390 px, and nothing outside it is blocked: scroll the page, click a slot, use the sample switch.
+- [ ] Each step moves focus to the card's title, and a screen reader reads the step text once (the title comes from the focus move, the text from the live region). Tab reaches Back, Next, Restart and End tour in that order. The buttons are 44 px tall.
+- [ ] With focus on a card button, the arrow keys, `j`, `k`, `t` and `e` do nothing to the selection. With focus on the page (click empty space first), they work.
+- [ ] Escape ends the tour and puts focus on "Take the tour". End tour does the same. Back is disabled on step 1. Restart goes to "1 of 9".
+- [ ] Finish loads "Caught at the door", with its guard step selected, no outline, the page scrolled to the top, focus on "Take the tour". A reload does not start the tour or show the card.
+- [ ] Choosing another sample, or opening an export, during the tour ends it without moving focus and leaves no card.
+- [ ] With reduce motion on, or `?motion=off`, scrolling to a target is instant and the outline does not pulse. With motion allowed it pulses slowly and scrolls smoothly.
+- [ ] With the Network tab open: no request leaves the page's own origin, and the Console shows no Content-Security-Policy violation.
+- [ ] Remove `untested.export.json` from `sample/index.json`: the tour has 8 steps, and the last counter reads "8 of 8".
+- [ ] `telltale open` in a project with a recording: no "Take the tour" button and no card (the sample list is empty there). With no `.telltale/telltale.db` the command stops before serving, so the samples only show in `telltale open` when the database has no session to serve; there the button is shown and the tour works.
+
 ## Run record
 
 | Date | Browser and version | Tester | Result |
