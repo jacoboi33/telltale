@@ -2,6 +2,7 @@ package export
 
 import (
 	"encoding/json"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -43,6 +44,9 @@ func BuildExport(session store.SessionRow, events []norm.NormEvent, pairings []n
 		Events:   make([]ExportEvent, 0, len(sorted)),
 		Pairings: make([]Pairing, 0, len(pairings)),
 		Verdict:  convertVerdict(verdict),
+	}
+	if name := path.Base(strings.TrimRight(session.Cwd, "/")); session.Cwd != "" && name != "/" && name != "." {
+		out.Session.ProjectName = &name
 	}
 	if n := len(sorted); n > 0 {
 		out.Session.LastSeen = sorted[n-1].ArrivedAt

@@ -840,3 +840,7 @@ Tasks 28-30. The viewer needs three things without redoing the rules or showing 
 ### 28. `counts_as_change` (task 28)
 
 `ExportEvent` gains `counts_as_change` (`bool`, never null). It is `norm.NormEvent.CountsAsChange`: true for a command or test run that `norm` counted as a change (task 23), false for everything else. An edit-tool edit keeps `applied` true and `counts_as_change` false, so the viewer tests `applied || counts_as_change`, the same expression as `norm.IsChange`. `schema_version` stays 1: the member is added, none is removed or renamed. `Sanitize` copies it unchanged. The golden gained `"counts_as_change":false` on every event, since `median-fix` has no snapshots and so no shell changes.
+
+### 29. `project_name` (task 29)
+
+`SessionSummary` gains `project_name` (`*string`): the last path segment of `cwd` with trailing slashes ignored, for example `mathx-demo`. It is null when `cwd` is empty or has no segment (`/`), because nothing is guessed. `BuildExport` sets it, so sanitized and unsanitized exports carry the same value. `--sanitize` still replaces the project directory with `$PROJECT`; the home directory and everything above the last segment disappear with it, which is what keeps the user name and the client directory out of the file. One case needs care: when the project is the home directory, the last segment is the user name, so `Sanitize` writes `$HOME` instead. Other values pass through the normal secret redaction. `schema_version` stays 1.

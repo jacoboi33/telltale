@@ -31,11 +31,15 @@ type ToolInfo struct {
 
 // SessionSummary holds the session-level metadata included in an export.
 type SessionSummary struct {
-	SessionID  string    `json:"session_id"`
-	Cwd        string    `json:"cwd"`
-	FirstSeen  time.Time `json:"first_seen"`
-	LastSeen   time.Time `json:"last_seen"`
-	EventCount int       `json:"event_count"`
+	SessionID string `json:"session_id"`
+	Cwd       string `json:"cwd"`
+	// ProjectName is the last path segment of Cwd. It stays in a sanitized
+	// export, so the viewer can name the project without showing where it
+	// lives. null: Cwd is empty or has no last segment.
+	ProjectName *string   `json:"project_name"`
+	FirstSeen   time.Time `json:"first_seen"`
+	LastSeen    time.Time `json:"last_seen"`
+	EventCount  int       `json:"event_count"`
 }
 
 // EventKind is the viewer-facing classification of one event.

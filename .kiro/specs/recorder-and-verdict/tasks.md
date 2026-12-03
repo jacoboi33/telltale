@@ -185,6 +185,11 @@
   - **Requirements:** REQ-12 (AC 67-74), extended
   - **Done when:** `go test ./...` passes.
 
+- [x] 29. Export session member `project_name`
+  - Tests first: `project_name` is the last segment of `cwd` (trailing slash ignored) and null when `cwd` is empty; a session recorded under `/Users/somebody/Projects/secret-client/app`, exported with `--sanitize` (`HOME=/Users/somebody`), contains neither "somebody" nor "secret-client" and has `project_name` "app"; the unsanitized export has the same `project_name`; a project that is the home directory gets "$HOME" instead of the user name; the golden has the member.
+  - **Requirements:** REQ-12 (AC 67-74), extended
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

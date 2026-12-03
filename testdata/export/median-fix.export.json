@@ -7,6 +7,7 @@
   "session": {
     "session_id": "sess_bb0504ed-2ad3-411d-8b1f-5a0d25ba9221",
     "cwd": "/work/toy-go",
+    "project_name": "toy-go",
     "first_seen": "2026-12-03T04:15:08.291000Z",
     "last_seen": "2026-12-03T04:15:18.858000Z",
     "event_count": 15

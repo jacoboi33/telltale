@@ -37,6 +37,16 @@ func Sanitize(e Export, homeDir, projectRoot string) (Export, int) {
 	out := e
 	out.Session.SessionID = s.str(e.Session.SessionID)
 	out.Session.Cwd = s.str(e.Session.Cwd)
+	// project_name is a single path segment and stays, unless the project is
+	// the home directory itself, where the segment is the user name.
+	if e.Session.ProjectName != nil {
+		if homeDir != "" && strings.TrimRight(projectRoot, "/") == strings.TrimRight(homeDir, "/") {
+			name := "$HOME"
+			out.Session.ProjectName = &name
+		} else {
+			out.Session.ProjectName = s.ptr(e.Session.ProjectName)
+		}
+	}
 
 	out.Events = make([]ExportEvent, len(e.Events))
 	for i, ev := range e.Events {

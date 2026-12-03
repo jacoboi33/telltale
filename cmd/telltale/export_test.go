@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jacoboi33/telltale/internal/export"
+	"github.com/jacoboi33/telltale/internal/hook"
 )
 
 func exportCmd(t *testing.T, root string, args ...string) (int, string, string) {
@@ -167,5 +168,48 @@ func TestExportWithoutOutWritesToStdout(t *testing.T) {
 	var e export.Export
 	if code != 0 || json.Unmarshal([]byte(out), &e) != nil || e.SchemaVersion != 1 {
 		t.Fatalf("code=%d stdout=%q", code, out)
+	}
+}
+
+// A session recorded under a deep path in the home directory: the sanitized
+// export names the project but shows neither the user nor the client.
+func TestExportSanitizeHidesUserAndClientButKeepsProjectName(t *testing.T) {
+	t.Setenv("HOME", "/Users/somebody")
+	cwd := "/Users/somebody/Projects/secret-client/app"
+	root := t.TempDir()
+	st := openStore(t, root)
+	for _, name := range []string{"SessionStart", "Stop"} {
+		raw := event(t, "s1", cwd, name, nil)
+		p, err := hook.ParsePayload([]byte(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.RecordEventWithTree(p, []byte(raw), nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, sanitize := range []bool{true, false} {
+		args := []string{"--session", "s1"}
+		if sanitize {
+			args = append(args, "--sanitize")
+		}
+		code, out, errs := exportCmd(t, root, args...)
+		if code != 0 {
+			t.Fatalf("sanitize=%v code=%d stderr=%q", sanitize, code, errs)
+		}
+		var e export.Export
+		if err := json.Unmarshal([]byte(out), &e); err != nil {
+			t.Fatal(err)
+		}
+		if e.Session.ProjectName == nil || *e.Session.ProjectName != "app" {
+			t.Errorf("sanitize=%v: project_name = %v, want app", sanitize, e.Session.ProjectName)
+		}
+		leaks := strings.Contains(out, "somebody") || strings.Contains(out, "secret-client")
+		if sanitize && leaks {
+			t.Errorf("sanitized export leaks the user or client:\n%s", out)
+		}
+		if !sanitize && !leaks {
+			t.Errorf("unsanitized export should keep the path:\n%s", out)
+		}
 	}
 }

@@ -383,3 +383,56 @@ func TestSanitizeKeepsCountsAsChange(t *testing.T) {
 		t.Errorf("counts_as_change changed by Sanitize: %+v", got.Events)
 	}
 }
+
+func TestBuildExportProjectName(t *testing.T) {
+	tests := []struct{ cwd, want string }{
+		{"/work/mathx-demo", "mathx-demo"},
+		{"/work/mathx-demo/", "mathx-demo"},
+		{"/Users/somebody/Projects/secret-client/app", "app"},
+		{"/", ""},
+		{"", ""},
+	}
+	for _, tc := range tests {
+		got := export.BuildExport(store.SessionRow{SessionID: "s", Cwd: tc.cwd}, nil, nil, rules.Verdict{}).Session.ProjectName
+		if tc.want == "" {
+			if got != nil {
+				t.Errorf("cwd %q: project_name = %q, want null", tc.cwd, *got)
+			}
+			continue
+		}
+		if got == nil || *got != tc.want {
+			t.Errorf("cwd %q: project_name = %v, want %q", tc.cwd, got, tc.want)
+		}
+	}
+}
+
+func TestSanitizeKeepsProjectNameAndHidesHomeAndClient(t *testing.T) {
+	cwd := "/Users/somebody/Projects/secret-client/app"
+	row := store.SessionRow{SessionID: "s", Cwd: cwd}
+	cmd := "ls " + cwd + " /Users/somebody/.ssh"
+	e := export.BuildExport(row, nil, nil, rules.Verdict{})
+	e.Events = []export.ExportEvent{{Seq: 1, Command: &cmd}}
+	got, _ := export.Sanitize(e, "/Users/somebody", cwd)
+	b, _ := json.Marshal(got)
+	for _, bad := range []string{"somebody", "secret-client"} {
+		if bytes.Contains(b, []byte(bad)) {
+			t.Errorf("%q survived sanitising: %s", bad, b)
+		}
+	}
+	if got.Session.ProjectName == nil || *got.Session.ProjectName != "app" {
+		t.Errorf("project_name = %v, want app", got.Session.ProjectName)
+	}
+	if e.Session.ProjectName == nil || *e.Session.ProjectName != "app" {
+		t.Error("Sanitize modified its input")
+	}
+}
+
+// A project that is the home directory would otherwise leak the user name
+// through project_name.
+func TestSanitizeProjectNameWhenProjectIsHome(t *testing.T) {
+	e := export.BuildExport(store.SessionRow{SessionID: "s", Cwd: "/Users/somebody"}, nil, nil, rules.Verdict{})
+	got, _ := export.Sanitize(e, "/Users/somebody", "/Users/somebody")
+	if b, _ := json.Marshal(got); bytes.Contains(b, []byte("somebody")) {
+		t.Errorf("user name survived: %s", b)
+	}
+}
