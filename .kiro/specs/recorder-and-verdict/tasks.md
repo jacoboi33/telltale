@@ -27,7 +27,7 @@
   - **Requirements:** REQ-1 (AC 1), Design property P1
   - **Done when:** `go test -race ./internal/store/` passes.
 
-- [ ] 4. Event normalisation — classify, exit code, test pattern, cached
+- [x] 4. Event normalisation — classify, exit code, test pattern, cached
   - Write `internal/norm/classify.go` implementing `ClassifyEvent`, `IsEdit`, `IsApplied`, `IsCommand`, `ExitCode`, `IsTestRun`, `IsCached`, `EventKind`.
   - Write `internal/norm/testpatterns.go` with the default pattern list.
   - Write table-driven tests in `internal/norm/classify_test.go` covering: str_replace PostToolUse "Replaced text in…" → edit, applied; str_replace PostToolUse "The tool call was cancelled before it was approved." → edit, not applied; execute_bash response "Exit Code: 1" → exit code 1; "Exit Code: 0" → exit code 0; command "cd /work && go test ./..." → is_test_run true; "ls -la" → false; response with "(cached)" → is_cached true; read_file → classification "read"; grep_search with a path key → classification "other" (not edit); list_directory with a path key → classification "other" (not edit); unknown tool "custom_writer" → classification "edit"; unknown tool "custom_lister" → classification "other".

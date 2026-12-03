@@ -119,15 +119,17 @@ var knownNonEditTools = map[string]bool{
     "run_command": true, "shell": true,
 }
 
+type Kind string // prompt, session_start, session_end, stop, permission, command, test_run, edit, read, other
+
 type NormEvent struct {
     store.Event
     Classification Classification
-    Kind           export.EventKind
+    Kind           Kind // same values as export.EventKind; defined here because export imports norm
     Applied        bool
     IsTestRun      bool
     ExitCode       *int
     IsCached       bool
-    Path           *string  // nil when unavailable
+    Path           *string  // edit and read events only; nil when unavailable
     Command        *string  // nil when unavailable
 }
 
@@ -382,6 +384,7 @@ internal/hook/
     parse.go           — ParsePayload([]byte) → (Payload, error)
 
 internal/store/
+    event.go           — Event type (read model)
     store.go           — Store type; Open, Close, RecordEvent, GetEvents,
                          GetSessions, RecordReject, MarkWarned, IsWarned
     schema.go          — CREATE TABLE statements; schema migration sentinel
@@ -390,6 +393,7 @@ internal/store/
 internal/norm/
     classify.go        — ClassifyEvent, IsEdit, IsCommand, IsTestRun,
                          IsApplied, ExitCode, IsCached
+    testpatterns.go    — DefaultTestPatterns
     pair.go            — PairEvents([]store.Event) → []Pairing
 
 internal/rules/
@@ -642,3 +646,9 @@ Six problems were identified in a spec review. All three documents (requirements
 - Module path corrected from `github.com/telltale/telltale` to `github.com/jacoboi33/telltale` in go.mod and all import paths.
 - Task 1 ticked as done in tasks.md.
 - Full spec cross-checked; no further verdict-correctness issues found.
+
+### 6. `norm` owns `Kind`; `store.Event` added in task 4 (task 4)
+
+**Problem:** `norm.NormEvent` used `export.EventKind`, but `export.BuildExport` takes `norm.NormEvent`. That is an import cycle. Also `store.Event`, which `ClassifyEvent` takes, did not exist yet (task 8 adds only the read methods).
+
+**Fix:** `norm` defines its own `Kind` with the same string values; `BuildExport` converts with `export.EventKind(n.Kind)`. The `store.Event` type moved into `internal/store/event.go`, added in task 4. Task 8 adds `GetEvents` and the other read methods. `Path` is now set only for edit and read events, matching the export schema ("the file an edit or read event touched"), so a `grep_search` path is not reported as a touched file.
