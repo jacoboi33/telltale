@@ -21,7 +21,7 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
 
 ## Tasks
 
-- [ ] 1. Row text, chips, unavailable rule and duration in words (pure)
+- [x] 1. Row text, chips, unavailable rule and duration in words (pure)
   - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
   - Write `internal/viewer/test/rows.test.mjs` first. Examples on the `sample/median-fix.export.json` fixture folded with `foldSteps`: the prompt row text is the prompt's first line; the two test runs have prefix `cd ... && ` and text `go test ./...`; the read and the edit show `mathx/median.go` with project dir `/work/toy-go`; start, stop and end rows have empty text; chips are `failed (exit 1)`, `passed`, `applied`, none for prompt, read, start, stop, end. Further examples: a path outside the project dir stays as recorded; a null project dir leaves paths as recorded; `cd "my dir" && make` and `cd a && cd b && x` shorten only the leading `cd`; a guard message `"Edits came after the last test. Run the tests."` gives the first sentence; a command with no exit code and a post event gives the chip `exit unavailable`; an unpaired pre gives `no result recorded`; `is_cached` adds the chip `cached`; `titleFor` gives `Step 5 · Edit · mathx/median.go`; `namedFindings` returns the findings whose `rule_id` appears in a message.
   - **Property 8: Unavailable only where Kiro could have sent a value** (seeded, 100+ iterations): random steps of every kind with random null fields; `unavailableFields` is empty for prompt, start, stop, end and other, and lists exactly the null expected fields for the other kinds; no chip or primary text contains "unavailable" unless the list is not empty.
