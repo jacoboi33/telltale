@@ -1,4 +1,4 @@
-# Necropsy: product brief
+# Tell-Tale: product brief
 
 This is the input handed to Kiro. Kiro's steering files and spec are written from it.
 
@@ -6,7 +6,7 @@ This is the input handed to Kiro. Kiro's steering files and spec are written fro
 
 "The agent said it was done. Here's what actually happened."
 
-Necropsy is a local-first flight recorder and autopsy for AI coding agent sessions, built on Kiro
+Tell-Tale is a local-first flight recorder for AI coding agent sessions, built on Kiro
 hooks. It records what the agent did, rules on whether the work was actually verified, and can tell
 the agent so before it stops.
 
@@ -17,9 +17,9 @@ A developer who lets Kiro change code and wants to know, without rereading the w
 
 ## What it does
 
-1. **Record.** Kiro hooks pipe each event's JSON to `necropsy record` on stdin. Events are stored in a
+1. **Record.** Kiro hooks pipe each event's JSON to `telltale record` on stdin. Events are stored in a
    local SQLite file, per session, in arrival order. The hook is fast and prints nothing on success.
-2. **Verdict.** `necropsy verdict` applies fixed rules to a session and returns findings, each one
+2. **Verdict.** `telltale verdict` applies fixed rules to a session and returns findings, each one
    linked to the events that prove it. No model is involved. Rules for v1:
    - edits were made after the last test run (the change is unverified)
    - files were edited and no test command ever ran
@@ -27,22 +27,22 @@ A developer who lets Kiro change code and wants to know, without rereading the w
    - a command failed and was never run again successfully
    - a Go test result came from the cache (`(cached)`) after an edit
    A session with edits whose last test run passed after the last edit is "verified".
-3. **Stop guard.** Wired to Kiro's `Stop` hook, Necropsy tells the agent about an open finding once
+3. **Stop guard.** Wired to Kiro's `Stop` hook, Tell-Tale tells the agent about an open finding once
    per session (message on stderr, exit 1), so the agent goes back and runs the tests. It never
    blocks a second time.
-4. **Autopsy viewer.** A static page (plain HTML, CSS and JavaScript, no build step) that shows the
-   verdict first, as a toe tag and autopsy report, then the timeline as evidence: each finding links
+4. **Viewer.** A static page (plain HTML, CSS and JavaScript, no build step) that shows the
+   verdict first, then the timeline as evidence, drawn as a heartbeat trace: each finding links
    to the failing test, the exact edit as a diff, and the rerun. Session picker, step controls,
    detail panel. Replay is read-only: it never runs a recorded command or contacts a recorded tool.
-5. **Export.** `necropsy export` writes one sanitized JSON file the viewer can load with no server, so
+5. **Export.** `telltale export` writes one sanitized JSON file the viewer can load with no server, so
    a sample session can be published for people to try in a browser.
-6. **Setup.** `necropsy init` writes the hook file into a project's `.kiro/hooks/`.
-7. **MCP (stretch).** `necropsy mcp` serves the current session's verdict and timeline to Kiro over
+6. **Setup.** `telltale init` writes the hook file into a project's `.kiro/hooks/`.
+7. **MCP (stretch).** `telltale mcp` serves the current session's verdict and timeline to Kiro over
    stdio, so the agent can ask what it actually ran.
 
 ## Rules the product keeps
 
-- Real recordings stay on the machine, in `.necropsy/`, and never go into Git.
+- Real recordings stay on the machine, in `.telltale/`, and never go into Git.
 - Recorded text is shown as text, never as HTML.
 - A field Kiro did not send is stored and shown as "unavailable". Nothing is guessed.
 - Before and after events are paired only when the data supports it.
@@ -62,8 +62,16 @@ run the tests (measured in one run so far).
 Go for the CLI, one binary. SQLite through a pure-Go driver (no cgo), so `go install` works. The
 viewer is static files embedded in the binary and also publishable as they are.
 
-## Look
+## Name and look
 
-Dark, clinical, a pathologist's report crossed with a flight recorder: toe tag, cause of death, time
-of death, findings with exhibit numbers. The theme carries meaning (cause of death is the rule that
-failed); it is not decoration.
+The name and the look come from Poe's "The Tell-Tale Heart" (1843, public domain): the narrator
+swears all is well while a heartbeat under the floorboards gives him away. Here the agent is the
+narrator and the recording is the heart.
+
+- The timeline is a heartbeat trace: every event is a beat, a test run is a tall spike, a failing
+  test a jagged one, an edit a different shape, so the rhythm of a session can be read at a glance.
+- An unverified session ends with the heart still beating. A verified session ends at rest.
+- The stop guard is the beat the agent cannot ignore: it is told once, plainly, what is unproven.
+- Dark, candle-lit, floorboards and old paper; typewriter headings, monospace evidence. The theme
+  carries meaning and stays legible. It is not decoration.
+- Machine values stay plain: VERIFIED, UNVERIFIED, NO_CHANGES.
