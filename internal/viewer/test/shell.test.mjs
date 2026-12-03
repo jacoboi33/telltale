@@ -45,12 +45,6 @@ test('skeleton has every region', () => {
   assert.match(html, /role="alert"/);
 });
 
-test('sample is a byte copy of the Go fixture', () => {
-  const a = readFileSync(fileURLToPath(new URL('sample/median-fix.export.json', root)));
-  const b = readFileSync(fileURLToPath(new URL('../../testdata/export/median-fix.export.json', root)));
-  assert.ok(a.equals(b));
-});
-
 test('sample/index.json lists the three samples, in order, with label, description and file', () => {
   const idx = JSON.parse(read('sample/index.json'));
   assert.deepEqual(idx.map((e) => Object.keys(e).sort()), [['description', 'file', 'label'], ['description', 'file', 'label'], ['description', 'file', 'label']]);
@@ -59,10 +53,7 @@ test('sample/index.json lists the three samples, in order, with label, descripti
     ['Said done, never tested', 'Kiro changed the code and stopped. Nothing shows the change works.'],
     ['Caught at the door', 'Kiro tried to finish without testing. Tell-Tale spoke up.'],
   ]);
-  // Until the recordings are dropped in, the first entry keeps the page loading. Replacing it is
-  // a one-line change: the file becomes proven.export.json.
-  assert.equal(idx[0].file, 'median-fix.export.json');
-  assert.deepEqual(idx.slice(1).map((e) => e.file), ['untested.export.json', 'caught.export.json']);
+  assert.deepEqual(idx.map((e) => e.file), ['proven.export.json', 'untested.export.json', 'caught.export.json']);
 });
 
 test('sample/index.json has one entry per line so that replacing one is a one-line change', () => {

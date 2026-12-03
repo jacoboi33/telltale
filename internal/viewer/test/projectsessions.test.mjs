@@ -6,7 +6,7 @@ import { loadInitial, loadProjectSessions, loadServerSession } from '../js/loade
 import { projectSessionChoice } from '../js/sessions.js';
 import { formatTimestamp } from '../js/format.js';
 
-const exportText = readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8');
+const exportText = readFileSync(fileURLToPath(new URL('./fixtures/legacy-median-fix.export.json', import.meta.url)), 'utf8');
 
 const entry = (id, over = {}) => ({
   session_id: id,

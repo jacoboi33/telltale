@@ -226,6 +226,22 @@
   - **Requirements:** REQ-8, extended
   - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
 
+- [ ] 36. One step numbering, defined in the recorder
+  - Tests first: `norm.Steps` table (events in seq order, a paired Pre and Post share a step, every other event is its own step, numbered from 1; an unpaired Pre and an unpaired Post are separate steps); the export gives every event an integer `step`; findings gain `evidence_steps` (sorted, unique) beside `evidence`; the verdict summary, finding explanations, stop-guard message and `telltale verdict` output name steps and never seq numbers; `verdict` prints "(step 4)" or "(steps 4, 7)" where it printed "(events: 6)".
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
+- [ ] 37. Verdict member `guard`
+  - Tests first: `guard` is null without a guard event; otherwise `{spoke_at_step, times, change_step, answered_by_step}`; `answered_by_step` is the first passing test run after the guard that covers the last change, else null; the summary for an answered session reads "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step T)."; an unanswered one keeps the finding's sentence and adds "Tell-Tale said so at step N; the agent finished anyway."; the schema test and the golden file know the member.
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
+- [ ] 38. `telltale site` marks its copy as static
+  - Tests first: the `index.html` that `site` writes has `<meta name="telltale-mode" content="static">` and is otherwise the embedded file; the embedded `index.html` does not have the meta; `open` still serves the embedded one.
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 39. Test detection: `node --test`, `make test`, `make check`
+  - Tests first (table): `node --test` is a test run, passed by "# fail 0" with "# pass N", N > 0, failed by "# fail N" with N > 0 or a line starting "not ok"; `make test` and `make check` are test runs whose outcome follows the exit code only; `go vet` is not a test run.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -290,6 +306,16 @@
       "id": 12,
       "tasks": ["31", "32", "33", "34", "35"],
       "description": "Sixth round (recorder and viewer together): embed the viewer (31), then the session list (32, needs 31), the rerun rule (33), the project fact (34, needs 29), the static site (35, needs 31); 33 and 34 are independent of the rest"
+    },
+    {
+      "id": 13,
+      "tasks": ["36", "38", "39"],
+      "description": "Seventh round (live recordings): step numbering (36), static marker (38), test detection (39); independent of each other"
+    },
+    {
+      "id": 14,
+      "tasks": ["37"],
+      "description": "Guard member (37, needs 36)"
     }
   ]
 }

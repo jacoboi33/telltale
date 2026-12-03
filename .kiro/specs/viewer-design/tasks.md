@@ -157,6 +157,36 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Run `node --test internal/viewer/`, `gofmt -l .`, `go vet ./...` and `go test ./...`. Walk the checklist once in Chrome with the fixtures at 1400, 1280 and 390 px.
   - _Requirements: 14.6, 16.3, 17.3_
 
+- [x] 18. Samples are exactly the three files `sample/index.json` lists
+  - Tests first: `loader.test.mjs` (no hard-coded sample name: a missing or unparseable index gives no sample and `none: true`; the first readable listed file loads), `shell.test.mjs` (the first entry is `proven.export.json`; the byte-copy test is removed), new `samples.test.mjs` (`sample/` holds only `index.json` and the listed files; each listed file validates, has `sanitized: true` and no `/Users/` or `/home/`; `proven` is VERIFIED, `untested` is UNVERIFIED with `NO_TEST_RUN`, `caught` is VERIFIED with a guard event before a passing test run; one test fails with "sample needs re-export with telltale <version>" while a sample has no `step` or `guard` member).
+  - Remove `sample/median-fix.export.json` and `FALLBACK_SAMPLE` from `loader.js`. `testdata/export/median-fix.export.json` stays as the recorder's golden file; `projectsessions.test.mjs` reads the legacy fixture.
+  - The samples are re-exported by the recorder from the original recordings and are never edited by hand. The "step and guard members" test fails until that is done.
+  - **Done when:** `node --test internal/viewer/` passes except the re-export test, which is named in the final report.
+
+- [ ] 19. Viewer: step numbers come from `event.step`
+  - Tests first: when every event of an export has an integer `step`, `foldSteps` numbers its Steps with it and `evidence_steps` of a finding feed the evidence links; older exports (no `step`) keep the viewer's own numbering; a test that the two agree on all three samples (compared where `step` is present).
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 20. Viewer: the story of a caught session
+  - Tests first: with `verdict.guard` not null the verdict band tells the caught story; the stepper is "1 The change -> 2 Tell-Tale speaks -> 3 The tests run" (two parts when `answered_by_step` is null); "Next: ..." follows it; the guard is selected on load; the badge "caught at the door" shows under the stamp only when the guard is answered; a test over the caught sample (skipped while the sample has no `guard` member).
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 21. Session switcher only for more than one session
+  - Tests first: the "Session" select is hidden when the loaded source has one session (also after switching the sample), shown for two or more.
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 22. Start guard for the page
+  - Tests first: a classic `js/boot.js` loaded with `defer` and no module; after 4 seconds it writes "The viewer did not start. Reload the page." into the main area unless `<html data-telltale-started>` is set; `app.js` sets it at start; "Loading the session..." shows until the first render; CSP unchanged.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
+- [ ] 23. Static mode: the loader skips `/export.json` and `/sessions.json`
+  - Tests first: with `<meta name="telltale-mode" content="static">` present the loader makes neither request and goes to the samples; without it nothing changes.
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 24. Footer wording for the redaction count
+  - Tests first: sanitized gives "Sanitized export: N redactions." (singular for 1); unsanitized on localhost gives "Unsanitized export from this machine."; the warning for unsanitized and not localhost is unchanged.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -181,7 +211,10 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 9, "tasks": ["12"] },
     { "id": 10, "tasks": ["14", "15"] },
     { "id": 11, "tasks": ["16"] },
-    { "id": 12, "tasks": ["17"] }
+    { "id": 12, "tasks": ["17"] },
+    { "id": 13, "tasks": ["18", "21", "22", "24"], "description": "Third round (live recordings): independent of each other" },
+    { "id": 14, "tasks": ["19", "23"], "description": "19 needs recorder-and-verdict task 36, 23 needs task 38" },
+    { "id": 15, "tasks": ["20"], "description": "Needs 19 and recorder-and-verdict task 37" }
   ]
 }
 ```

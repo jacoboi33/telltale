@@ -37,7 +37,7 @@ test('a 404 on /export.json falls through to the first listed sample', async () 
       {
         '/export.json': 404,
         'sample/index.json': indexText,
-        'sample/median-fix.export.json': sampleText,
+        'sample/proven.export.json': sampleText,
       },
       calls,
     ),
@@ -47,9 +47,9 @@ test('a 404 on /export.json falls through to the first listed sample', async () 
   assert.equal(r.localMode, false);
   assert.equal(r.sessions.length, 1);
   assert.equal(r.sessions[0].isSample, true);
-  assert.equal(r.sessions[0].fileName, 'median-fix.export.json');
+  assert.equal(r.sessions[0].fileName, 'proven.export.json');
   // Every listed file is probed, so that a missing one can be skipped (Requirement 17.4).
-  assert.deepEqual(calls, ['/export.json', 'sample/index.json', 'sample/median-fix.export.json', 'sample/untested.export.json', 'sample/caught.export.json']);
+  assert.deepEqual(calls, ['/export.json', 'sample/index.json', 'sample/proven.export.json', 'sample/untested.export.json', 'sample/caught.export.json']);
 });
 
 test('an invalid /export.json falls through to the sample', async () => {
@@ -57,7 +57,7 @@ test('an invalid /export.json falls through to the sample', async () => {
     fakeFetch({
       '/export.json': '{"nope":1}',
       'sample/index.json': indexText,
-      'sample/median-fix.export.json': sampleText,
+      'sample/proven.export.json': sampleText,
     }),
   );
   assert.equal(r.localMode, false);
@@ -75,29 +75,41 @@ test('an empty local export reports no events and does not swap in a sample', as
   assert.deepEqual(calls, ['/export.json']);
 });
 
-test('missing sample/index.json falls back to median-fix alone', async () => {
+test('missing sample/index.json means no sample: there is no hard-coded fallback name', async () => {
+  const calls = [];
   const r = await loadInitial(
-    fakeFetch({ 'sample/median-fix.export.json': sampleText }),
+    fakeFetch({ 'sample/median-fix.export.json': sampleText, 'sample/proven.export.json': sampleText }, calls),
+    () => {},
+    () => {},
   );
-  assert.equal(r.sessions.length, 1);
-  assert.equal(r.sessions[0].isSample, true);
+  assert.deepEqual(r.sessions, []);
+  assert.equal(r.none, true);
+  assert.deepEqual(r.samples, []);
+  assert.deepEqual(calls, ['/export.json', 'sample/index.json']);
 });
 
-test('unparseable sample/index.json falls back to median-fix alone', async () => {
+test('unparseable sample/index.json means no sample', async () => {
+  const calls = [];
   const r = await loadInitial(
-    fakeFetch({ 'sample/index.json': 'not json', 'sample/median-fix.export.json': sampleText }),
+    fakeFetch({ 'sample/index.json': 'not json', 'sample/median-fix.export.json': sampleText }, calls),
+    () => {},
+    () => {},
   );
-  assert.equal(r.sessions.length, 1);
+  assert.deepEqual(r.sessions, []);
+  assert.equal(r.none, true);
+  assert.ok(!calls.some((c) => c.includes('median-fix')));
 });
 
 test('index entries with unsafe file names are not fetched', async () => {
   const calls = [];
   const idx = JSON.stringify([{ label: 'evil', file: '../../etc/passwd' }]);
   const r = await loadInitial(
-    fakeFetch({ 'sample/index.json': idx, 'sample/median-fix.export.json': sampleText }, calls),
+    fakeFetch({ 'sample/index.json': idx }, calls),
+    () => {},
+    () => {},
   );
   assert.ok(!calls.some((c) => c.includes('passwd')));
-  assert.equal(r.sessions.length, 1);
+  assert.deepEqual(r.sessions, []);
 });
 
 test('nothing loads: no sessions, no error, none flag set', async () => {

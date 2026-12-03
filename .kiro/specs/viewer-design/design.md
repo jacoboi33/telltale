@@ -839,3 +839,14 @@ When the recordings arrive, the first line's `file` becomes `proven.export.json`
 - **A25.** The initial selection is silent apart from the polite announcement that every selection already makes.
 - **A26.** Samples are probed with a full fetch of each listed file at load. They are small, and the browser cache answers the second fetch when the user picks one.
 - **A27.** Until `proven.export.json` exists, the first sample is the old `median-fix` export. It has no `test_outcome`, so by A19 its two test runs read "result unavailable" and the page shows VERIFIED with no story. This is a known gap that the replacement of one line of `index.json` closes.
+
+## Amendments (2026-12-04, third round: live recordings)
+
+Three sessions recorded live in Kiro are bundled as `proven`, `untested` and `caught`. Tasks 18-24 follow from trying the merged build in Chrome with them.
+
+### 18. Samples are the three listed files (task 18)
+
+`sample/` holds `index.json` and the three files it lists, nothing else. `sample/median-fix.export.json` is removed; the golden `testdata/export/median-fix.export.json` stays as the recorder's file. `loader.js` has no hard-coded sample name: when `sample/index.json` is missing or not a usable list, no sample is offered and `loadInitial` returns `none: true`. Otherwise the first readable listed file loads, as before. Assumption A27 is closed: the first sample is `proven.export.json`.
+
+`samples.test.mjs` replaces the "byte copy of the Go fixture" test. For every listed file it checks that the file validates, has `sanitized: true` and no `/Users/` or `/home/` in its text, and has the verdict its label promises: `proven` VERIFIED, `untested` UNVERIFIED with a `NO_TEST_RUN` finding, `caught` VERIFIED with a guard event followed by a passing test run. One further test asks that every event has an integer `step` and that `verdict` has a `guard` member; a sample without them fails it with "sample needs re-export with telltale <version>". The samples are re-exported by the recorder from the original recordings and are not edited by hand, so that single test is red until then. Tests that need those members from a sample skip themselves with a pointer to it, so the red test is the only one.
+

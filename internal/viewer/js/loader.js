@@ -7,7 +7,6 @@ import { validateText } from './validate.js';
 const EXPORT_URL = '/export.json';
 const SESSIONS_URL = '/sessions.json';
 const SAMPLE_INDEX_URL = 'sample/index.json';
-const FALLBACK_SAMPLE = 'median-fix.export.json';
 const SAFE_SAMPLE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
 
 async function fetchText(fetchFn, url) {
@@ -51,10 +50,10 @@ async function sampleFiles(fetchFn) {
         }
       }
     } catch {
-      // fall through to the single bundled sample
+      // an unreadable index lists no sample
     }
   }
-  return [{ file: FALLBACK_SAMPLE, label: FALLBACK_SAMPLE, description: null }];
+  return [];
 }
 
 // Reads every listed sample. A file that is missing or not a valid export is skipped with a
