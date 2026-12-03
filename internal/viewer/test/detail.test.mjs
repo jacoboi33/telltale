@@ -289,3 +289,9 @@ test('the detail panel scrolls back to its top when another step is selected', (
   const src = readFileSync(fileURLToPath(new URL('../js/detail.js', import.meta.url)), 'utf8');
   assert.match(src, /root\.scrollTop\s*=\s*0/);
 });
+
+test('detail.js takes header and hunk rows from parseDiff and does not detect them again', () => {
+  const src = readFileSync(new URL('../js/detail.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(src, /startsWith\('@@'\)/);
+  assert.doesNotMatch(src, /startsWith\('--- '\)/);
+});

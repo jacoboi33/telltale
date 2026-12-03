@@ -981,3 +981,7 @@ Choosing a sample, or a project session, twice quickly could show the older choi
 ### 39. Permissions in one pass (task 39)
 
 `foldSteps` searched every step for each permission, and each unpaired Pre rescanned every tool event, which grows with steps times permissions times events. `placePermissions` walks the events once in order. It keeps, per call (tool name plus the tool input with top-level nulls dropped, written with sorted keys), the paired steps that are open and the unpaired Pre that is the latest event of that call. A permission goes to the earliest step among those that match, or, when none does, to the last step that started before it, as before. The results are the same: a test compares 600 random sessions with the earlier version, kept in `test/steps.reference.mjs` as the reference. Events are assumed to be in ascending `seq` order, which `validate.js` already requires.
+
+### 40. One place that reads a diff (task 40)
+
+`detail.js` split the raw diff again to find the hunk and file header rows that `parseDiff` had already found, and had to repeat its CRLF handling. `parseDiff` now marks each row `kind` (header, hunk or line), and `diffRows` sets `meta` from it. The rows the detail model gives are unchanged.

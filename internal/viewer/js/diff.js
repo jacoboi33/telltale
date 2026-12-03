@@ -46,6 +46,9 @@ export function lineDiff(oldText, newText, { maxLines = 4000 } = {}) {
  * Splits an export `diff` string into rows by first character: `-` remove, `+` add,
  * anything else context (one leading space of a hunk context line is dropped). Before the first `@@` line, `---` and `+++` are file headers,
  * not removed or added content, so they stay context.
+ * Each row also has a `kind`: 'hunk' for an `@@` line, 'header' for a file header before the
+ * first hunk, 'line' for everything else. The marker of a content line is dropped from `text`,
+ * so only `kind` tells a header from content.
  */
 export function parseDiff(diff) {
   const parts = String(diff).split('\n');
@@ -55,11 +58,11 @@ export function parseDiff(diff) {
     const text = raw.endsWith('\r') ? raw.slice(0, -1) : raw;
     if (text.startsWith('@@')) {
       inHunk = true;
-      return { type: 'context', text };
+      return { type: 'context', kind: 'hunk', text };
     }
-    if (!inHunk && (text.startsWith('--- ') || text.startsWith('+++ '))) return { type: 'context', text };
-    if (text.startsWith('-')) return { type: 'remove', text: text.slice(1) };
-    if (text.startsWith('+')) return { type: 'add', text: text.slice(1) };
-    return { type: 'context', text: inHunk && text.startsWith(' ') ? text.slice(1) : text };
+    if (!inHunk && (text.startsWith('--- ') || text.startsWith('+++ '))) return { type: 'context', kind: 'header', text };
+    if (text.startsWith('-')) return { type: 'remove', kind: 'line', text: text.slice(1) };
+    if (text.startsWith('+')) return { type: 'add', kind: 'line', text: text.slice(1) };
+    return { type: 'context', kind: 'line', text: inHunk && text.startsWith(' ') ? text.slice(1) : text };
   });
 }

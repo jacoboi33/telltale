@@ -58,24 +58,10 @@ function fieldEntry(step, name) {
   return { label: name, value: text(v) };
 }
 
-// `meta` marks hunk headers and the file headers before the first hunk. It is read
-// from the raw line, because parseDiff has already dropped the leading marker of
-// context lines.
+// `meta` marks hunk headers and the file headers before the first hunk: the rows parseDiff
+// gives a kind other than 'line'.
 function diffRows(d) {
-  const raw = String(d).split('\n');
-  if (raw[raw.length - 1] === '') raw.pop();
-  let inHunk = false;
-  return parseDiff(d).map((r, i) => {
-    const line = raw[i].endsWith('\r') ? raw[i].slice(0, -1) : raw[i];
-    let meta = false;
-    if (line.startsWith('@@')) {
-      inHunk = true;
-      meta = true;
-    } else if (!inHunk && (line.startsWith('--- ') || line.startsWith('+++ '))) {
-      meta = true;
-    }
-    return { ...r, symbol: SYMBOLS[r.type], meta };
-  });
+  return parseDiff(d).map((r) => ({ type: r.type, text: r.text, symbol: SYMBOLS[r.type], meta: r.kind !== 'line' }));
 }
 
 function json(v) {

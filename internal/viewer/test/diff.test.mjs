@@ -66,12 +66,12 @@ const UNIFIED =
 
 test('parseDiff classifies by prefix and keeps header lines as context', () => {
   assert.deepEqual(parseDiff(UNIFIED), [
-    { type: 'context', text: '--- a/mathx/median.go' },
-    { type: 'context', text: '+++ b/mathx/median.go' },
-    { type: 'context', text: '@@ -1 +1 @@' },
-    { type: 'remove', text: '\told' },
-    { type: 'add', text: '\tnew' },
-    { type: 'context', text: 'keep' },
+    { type: 'context', kind: 'header', text: '--- a/mathx/median.go' },
+    { type: 'context', kind: 'header', text: '+++ b/mathx/median.go' },
+    { type: 'context', kind: 'hunk', text: '@@ -1 +1 @@' },
+    { type: 'remove', kind: 'line', text: '\told' },
+    { type: 'add', kind: 'line', text: '\tnew' },
+    { type: 'context', kind: 'line', text: 'keep' },
   ]);
 });
 
@@ -82,9 +82,17 @@ test('parseDiff treats ---/+++ lines after the first @@ as content', () => {
 
 test('parseDiff handles CRLF, a missing final newline, and empty input', () => {
   assert.deepEqual(parseDiff('-a\r\n+b'), [
-    { type: 'remove', text: 'a' },
-    { type: 'add', text: 'b' },
+    { type: 'remove', kind: 'line', text: 'a' },
+    { type: 'add', kind: 'line', text: 'b' },
   ]);
   assert.deepEqual(parseDiff(''), []);
   assert.deepEqual(parseDiff('x\n\ny\n').map((r) => r.text), ['x', '', 'y']);
+});
+
+test('parseDiff marks each row as a file header, a hunk header or a line', () => {
+  const rows = parseDiff('--- a/f\n+++ b/f\n@@ -1,2 +1,2 @@\n--- dashes\n+++ pluses\n@@ -9 +9 @@\n x\n');
+  assert.deepEqual(rows.map((r) => r.kind), ['header', 'header', 'hunk', 'line', 'line', 'hunk', 'line']);
+  // The marker of a content line is dropped, so only the kind can tell a header from content.
+  assert.deepEqual(parseDiff('--- a\n').map((r) => [r.kind, r.text]), [['header', '--- a']]);
+  assert.deepEqual(parseDiff('no hunk yet\n').map((r) => r.kind), ['line']);
 });

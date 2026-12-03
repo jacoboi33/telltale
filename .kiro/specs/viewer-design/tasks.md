@@ -254,6 +254,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then replace the per-permission scan of every step with `placePermissions`, one walk over the events.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 40. `parseDiff` marks each row's kind; `detail.js` uses it (V5)
+  - Tests first: `parseDiff` gives each row `kind` 'header' (a `---` or `+++` line before the first hunk), 'hunk' (an `@@` line) or 'line'; a `---` line inside a hunk is a 'line'; `detail.js` no longer tests for `@@` or `--- `.
+  - Then use `kind` in `diffRows`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
