@@ -299,6 +299,11 @@
   - Then change the modes in `writeFileAtomic` and `store.Open` (the file is created before SQLite opens it, so the side files inherit its mode).
   - **Done when:** `go test ./...` passes.
 
+- [x] 52. A relative cwd names no project (G7)
+  - Tests first: a payload (complete, or incomplete but with a `cwd`) whose cwd is relative is stored under the process's working directory, creates no directory named by the relative cwd, and keeps the cwd as sent in the session row.
+  - Then use the payload's cwd as the project root only when `filepath.IsAbs`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

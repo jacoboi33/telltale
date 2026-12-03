@@ -37,8 +37,8 @@ func dbPath(projectRoot string) string {
 }
 
 // ingest reads one hook payload from stdin and stores it. The project root
-// comes from the payload's cwd; fallbackDir is used only when the payload
-// carries none or cannot be parsed. Bad input becomes a reject row and
+// comes from the payload's cwd when that is an absolute path; fallbackDir is
+// used when the payload carries none, a relative one, or cannot be parsed. Bad input becomes a reject row and
 // (nil, nil) is returned. A non-nil error means the database could not be
 // opened or written. On success the caller must close rec.st.
 func ingest(stdin io.Reader, fallbackDir string) (*recorded, error) {
@@ -48,9 +48,11 @@ func ingest(stdin io.Reader, fallbackDir string) (*recorded, error) {
 	}
 	p, perr := hook.ParsePayload(raw)
 	root := fallbackDir
-	if p.Cwd != "" {
+	// Only an absolute cwd names a project; a relative one would resolve against wherever the hook
+	// runs, so it is treated like a missing one (and stored as sent).
+	if filepath.IsAbs(p.Cwd) {
 		root = p.Cwd
-	} else if perr == nil {
+	} else if p.Cwd == "" && perr == nil {
 		p.Cwd = unavailable
 	}
 	if perr != nil {
@@ -58,7 +60,7 @@ func ingest(stdin io.Reader, fallbackDir string) (*recorded, error) {
 		var partial struct {
 			Cwd string `json:"cwd"`
 		}
-		if json.Unmarshal(raw, &partial) == nil && partial.Cwd != "" {
+		if json.Unmarshal(raw, &partial) == nil && filepath.IsAbs(partial.Cwd) {
 			root = partial.Cwd
 		}
 	}

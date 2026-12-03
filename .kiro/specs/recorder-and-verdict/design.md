@@ -1004,3 +1004,7 @@ Redaction knew `KEY=value`, `ghp_`, `sk-` and `Bearer`. It now also replaces: th
 ### 51. Private files (task 51)
 
 `telltale export --out` made a 0644 file, `.telltale/` was created 0755 and the database took the umask's mode. Recordings hold prompts, commands and output, so the export is written 0600, the directory is created 0700, and `store.Open` creates the database file 0600 before SQLite opens it (SQLite gives `-wal` and `-shm` the main file's mode) and sets an existing one to 0600. An existing `.telltale/` directory keeps its mode: the files inside are private anyway.
+
+### 52. Relative cwd (task 52)
+
+A relative `cwd` in a payload became the database root relative to wherever the hook ran, and with `file:` URIs it failed to open at all (`invalid uri authority`). `ingest` now takes the payload's cwd as the project root only when it is absolute, and otherwise uses the process's working directory, as it does for a missing cwd. The session row still shows the cwd as Kiro sent it; nothing is guessed.

@@ -128,3 +128,34 @@ func TestRunDispatch(t *testing.T) {
 		t.Errorf("no args: code=%d", code)
 	}
 }
+
+// A relative cwd names no project: it would resolve against wherever the hook happens to run.
+func TestRecordRelativeCwdUsesTheProcessDirectory(t *testing.T) {
+	for _, tc := range []struct{ name, payload string }{
+		{"valid payload", event(t, "s1", "reldir-from-payload", "SessionStart", nil)},
+		{"incomplete payload", `{"cwd": "reldir-from-payload", "hook_event_name": "SessionStart"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			process := t.TempDir()
+			if code, _, errs := send(t, "record", process, tc.payload); code != 0 {
+				t.Fatalf("exit %d: %s", code, errs)
+			}
+			if _, err := os.Stat(dbPath(process)); err != nil {
+				t.Errorf("no database under the process directory: %v", err)
+			}
+			if _, err := os.Stat("reldir-from-payload"); err == nil {
+				os.RemoveAll("reldir-from-payload")
+				t.Error("a directory named by the relative cwd was created")
+			}
+		})
+	}
+}
+
+func TestRecordKeepsTheRelativeCwdAsSent(t *testing.T) {
+	process := t.TempDir()
+	send(t, "record", process, event(t, "s1", "reldir-from-payload", "SessionStart", nil))
+	rows, err := openStore(t, process).GetSessions()
+	if err != nil || len(rows) != 1 || rows[0].Cwd != "reldir-from-payload" {
+		t.Errorf("sessions = %+v, err = %v", rows, err)
+	}
+}
