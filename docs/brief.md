@@ -27,9 +27,9 @@ A developer who lets Kiro change code and wants to know, without rereading the w
    - a command failed and was never run again successfully
    - a Go test result came from the cache (`(cached)`) after an edit
    A session with edits whose last test run passed after the last edit is "verified".
-3. **Stop guard.** Wired to Kiro's `Stop` hook, Tell-Tale tells the agent about an open finding once
-   per session (message on stderr, exit 1), so the agent goes back and runs the tests. It never
-   blocks a second time.
+3. **Stop guard.** Wired to Kiro's `Stop` hook, Tell-Tale tells the agent about an open finding
+   (message on stderr, exit 1), so the agent goes back and runs the tests. It speaks once per
+   state of the code, so again only after a new change, and at most three times a session.
 4. **Viewer.** A static page (plain HTML, CSS and JavaScript, no build step) that shows the
    verdict first, then the timeline as evidence, drawn as a heartbeat trace: each finding links
    to the failing test, the exact edit as a diff, and the rerun. Session picker, step controls,

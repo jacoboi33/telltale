@@ -269,6 +269,11 @@
   - Then correct the amendment headings dated after 2026-12-03 in this spec's and viewer-design's design.md to 2026-12-03.
   - **Done when:** `go test ./...` passes.
 
+- [x] 46. Steering agrees with the stop guard (G1)
+  - Tests first: `TestDocumentsDescribeTheStopGuardAsTheCodeDoes` fails when `product.md` or `docs/brief.md` says the guard never blocks a second time, or lacks "at most three times".
+  - Then correct both documents. The code and the guard tests are unchanged.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

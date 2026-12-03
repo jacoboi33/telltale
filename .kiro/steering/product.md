@@ -63,8 +63,9 @@ so the wording is "Tell-Tale saw no file change", never "no file was changed".
 
 ## Stop guard
 
-Tell-Tale blocks the agent once per session (stderr message, exit 1) so it goes
-back and runs the tests. It never blocks a second time for the same session.
+Tell-Tale blocks the agent (stderr message, exit 1) so it goes back and runs the
+tests. It speaks once per state of the code, so again only after a new change,
+and at most three times in a session.
 
 ## Rules the product keeps
 

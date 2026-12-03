@@ -978,3 +978,9 @@ Every rule produces at most one finding (`FAILED_CHECK_NOT_RERUN` was the last t
 ### 45. Dates in the documents (task 45)
 
 The amendment headings of the seventh and eighth rounds here, and of the third and fourth rounds in viewer-design, said a day after the real one (two different later days). Those rounds were all done on 2026-12-03. The headings are corrected, and `TestNoDocumentCarriesAFutureDate` fails on any ISO date later than the day the test runs in `.kiro/`, `docs/` and `README.md`. A date is written only after running `date`.
+
+## Amendments (2026-12-03, review round)
+
+### 46. Steering agrees with the stop guard (task 46)
+
+`.kiro/steering/product.md` (and `docs/brief.md`) said the guard never blocks a second time for a session. The agreed behaviour is in the first amendment and the code: it speaks once per state of the code, so again only after a new change, and at most `maxWarnings` (3) times a session. Both documents now say so, and a test compares them with `maxWarnings`.
