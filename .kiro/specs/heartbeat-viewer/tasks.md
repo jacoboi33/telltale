@@ -45,7 +45,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - **Validates: Property 4**
   - _Requirements: 2.1, 2.2, 2.3, 2.4, 2.5, 2.6, 2.7, 2.8, 2.9, 2.10, 2.11, 2.12, 2.13, 2.14, 7.7, 9.6, 9.7_
 
-- [ ] 5. Line diff and detail panel
+- [x] 5. Line diff and detail panel
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/diff.test.mjs` first: examples for unchanged, add-only, remove-only, mixed hunks, the size-cap fallback, and parsing an export `diff` string into rows by `-`, `+` and other prefixes.
   - **Property 2: Diff reconstructs both sides** (seeded, 100+ iterations).

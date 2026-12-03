@@ -18,3 +18,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
+
+/* Detail panel (task 5; task 10 restyles). */
+.mono { font-family: ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow-x: auto; margin: 0; }
+.unavailable { opacity: 0.7; font-style: italic; }
+.diff-row { display: block; }
+.diff-row--remove .diff-text { text-decoration: line-through; }
+.diff-row--add .diff-text { font-weight: bold; }
+.diff-symbol { display: inline-block; width: 1.5ch; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

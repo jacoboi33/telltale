@@ -345,7 +345,16 @@ function lineDiff(oldText, newText, { maxLines = 4000 } = {}) ->
   old/new text (e.g. if a later schema version adds it); today `detail.js`'s
   only use of the diff path is: take `diff` field → split into lines → map
   `-`/`+`/other prefix to `remove`/`add`/`context` → render with the leading
-  symbol and non-colour style from Requirement 4.3. This keeps one rendering
+  symbol and non-colour style from Requirement 4.3.
+  The prefix parser is `parseDiff(diff)` in `diff.js`. Real export diffs begin
+  with `--- a/…` and `+++ b/…` file headers, which a plain prefix test would
+  show as a removed and an added line. `parseDiff` therefore keeps `---`/`+++`
+  lines as context until the first `@@` line, and after it classifies strictly
+  by first character. It drops the one leading space of hunk context lines
+  and the symbol of removed and added lines (the renderer adds the symbol
+  back). `detail.js` exports a pure `detailModel(step, events)` that holds all
+  per-kind field choices, so `node --test` covers them; only `render` touches
+  the DOM. This keeps one rendering
   function (`renderDiffRows`) shared by both the parsed-schema-diff path and
   any future `lineDiff` output, since both produce the same `DiffRow[]` shape.
 

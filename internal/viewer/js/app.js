@@ -3,6 +3,7 @@
 import { createState } from './state.js';
 import { loadInitial, loadFiles } from './loader.js';
 import * as trace from './trace.js';
+import * as detail from './detail.js';
 import { renderErrors, renderNoSession, renderSourceNote } from './errors.js';
 
 const state = createState();
@@ -42,6 +43,7 @@ function render() {
   renderErrors(el('alert'), state.error ?? []);
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
   trace.render(state);
+  detail.render(state);
   if (state.sessions.length === 0) renderNoSession(el('picker'), openFiles);
   else el('picker').replaceChildren();
 }
@@ -55,6 +57,7 @@ async function openFiles(files) {
 
 async function start() {
   trace.mount(el('trace'), { onSelect: select });
+  detail.mount(el('detail'));
   state.loading = true;
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;
