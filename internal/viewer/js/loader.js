@@ -50,7 +50,8 @@ async function sampleFiles(fetchFn) {
   return [{ file: FALLBACK_SAMPLE, label: FALLBACK_SAMPLE }];
 }
 
-// Returns { localMode, sessions, error, none }.
+// Returns { localMode, sessions, error, none, samples }. `samples` is the list the
+// sample switch offers; it is empty in Local_Mode, where no sample is requested.
 export async function loadInitial(fetchFn, setStatus = () => {}) {
   setStatus('Loading session');
   try {
@@ -58,25 +59,41 @@ export async function loadInitial(fetchFn, setStatus = () => {}) {
     if (local !== null) {
       const r = validateText(local, 'export.json');
       if (r.ok) {
-        return { localMode: true, sessions: [toSession(r, 'export.json', false)], error: null, none: false };
+        return { localMode: true, sessions: [toSession(r, 'export.json', false)], error: null, none: false, samples: [] };
       }
       if (r.kind === 'no_events') {
-        return { localMode: true, sessions: [], error: r, none: false };
+        return { localMode: true, sessions: [], error: r, none: false, samples: [] };
       }
     }
 
-    for (const { file, label } of await sampleFiles(fetchFn)) {
+    const samples = await sampleFiles(fetchFn);
+    for (const { file, label } of samples) {
       const text = await fetchText(fetchFn, `sample/${file}`);
       if (text === null) continue;
       const r = validateText(text, file);
       if (r.ok) {
-        return { localMode: false, sessions: [toSession(r, file, true, label)], error: null, none: false };
+        return { localMode: false, sessions: [toSession(r, file, true, label)], error: null, none: false, samples };
       }
     }
-    return { localMode: false, sessions: [], error: null, none: true };
+    return { localMode: false, sessions: [], error: null, none: true, samples: [] };
   } finally {
     setStatus('');
   }
+}
+
+// Loads one listed sample on request from the sample switch.
+// Returns { ok: true, session } or { ok: false, error }.
+export async function loadSample(fetchFn, { file, label }) {
+  const fail = (message, detail) => ({
+    ok: false,
+    error: { ok: false, kind: 'sample_failed', message, detail, fileName: file },
+  });
+  if (typeof file !== 'string' || !SAFE_SAMPLE_FILE.test(file)) return fail('This sample could not be loaded', 'Unsafe file name');
+  const text = await fetchText(fetchFn, `sample/${file}`);
+  if (text === null) return fail('This sample could not be loaded', 'The file was not found');
+  const r = validateText(text, file);
+  if (!r.ok) return { ok: false, error: r };
+  return { ok: true, session: toSession(r, file, true, label) };
 }
 
 // Reads user-chosen files with the File API only. Returns { sessions, errors }.

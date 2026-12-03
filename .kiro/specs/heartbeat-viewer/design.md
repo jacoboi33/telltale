@@ -116,6 +116,7 @@ harness dependency in scope.
   // state.js
   {
     sessions: [{ export: ExportObject, steps: Step[], fileName, exportedAt }],
+    samples: [],            // [{ file, label }] from sample/index.json; feeds the sample switch
     activeSessionIndex: 0,
     selection: null,        // index into steps[], or null
     activeFindingIndex: null,
@@ -474,6 +475,21 @@ Sequence on start, per Requirement 10.1/10.2 and Assumption A3:
    `validate.js` pass per file; valid files are added as sessions
    (Requirement 6.6), invalid files each produce one error shown by file name
    without discarding the valid ones.
+
+Session list (task 9). `sessions.js` is pure: `sortSessions` orders by the
+`first_seen` instant, oldest first, with a missing or unparseable value last and
+ties broken by `exported_at`, then file name. `mergeSessions` sorts old and new
+sessions together and reports where the first new one landed, which becomes the
+active session. `sessionOptions` lists `session_id`, Verdict_Label and
+`first_seen`, and adds `exported_at` and file name only for entries that share a
+`session_id`. `sampleChoice` hides the sample switch below two samples.
+`picker.js` builds its controls once in `mount` and updates them in `render`, so
+a render caused by choosing an option keeps keyboard focus. The file picker and
+drop area are always present, not only when no session is loaded, so more files
+can be added at any time (Requirement 10.4). The sample switch is offered only
+when the sample path ran: `loadInitial` returns `samples: []` in Local_Mode.
+Choosing a sample loads it with `loader.loadSample` (or shows it if it is
+already loaded) and adds it to the session list.
 
 Error states are objects `{ kind, message, detail, fileName }` rendered by a
 single `errors.js` region with `role="alert"` (Requirement 9.11), one `kind`

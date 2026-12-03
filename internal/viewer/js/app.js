@@ -1,7 +1,9 @@
 // Entry point. Owns the single state object. All mutation goes through the
 // named functions below; later tasks add select, selectFinding and the renderers.
 import { createState } from './state.js';
-import { loadInitial, loadFiles } from './loader.js';
+import { loadInitial, loadFiles, loadSample } from './loader.js';
+import { mergeSessions } from './sessions.js';
+import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
 import * as verdict from './verdict.js';
@@ -9,7 +11,7 @@ import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
 import { target } from './nav.js';
 import { foldSteps, evidenceIndex } from './steps.js';
-import { renderErrors, renderNoSession, renderSourceNote } from './errors.js';
+import { renderErrors, renderSourceNote } from './errors.js';
 
 const state = createState();
 let localMode = false;
@@ -30,11 +32,38 @@ export function addSessions(sessions) {
     s.ignoredPairings = ignoredPairings;
     s.evidence = evidenceIndex(steps);
   }
-  const first = state.sessions.length;
-  state.sessions.push(...sessions);
-  state.activeSessionIndex = first;
+  const merged = mergeSessions(state.sessions, sessions);
+  state.sessions = merged.sessions;
+  setActiveSession(merged.activeIndex);
+}
+
+// Choosing another session resets the selection and the active finding (Requirement 6.3).
+export function setActiveSession(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.sessions.length) return;
+  state.activeSessionIndex = index;
   state.selection = null;
   state.activeFindingIndex = null;
+}
+
+function chooseSession(index) {
+  setActiveSession(index);
+  render();
+}
+
+// The sample switch shows a sample that is already loaded instead of loading it twice.
+async function chooseSample(file) {
+  const loaded = state.sessions.findIndex((s) => s.isSample && s.fileName === file);
+  if (loaded >= 0) return chooseSession(loaded);
+  const entry = state.samples.find((e) => e.file === file);
+  if (!entry) return;
+  const r = await loadSample((u) => fetch(u), entry);
+  if (r.ok) {
+    addSessions([r.session]);
+    setError([]);
+  } else {
+    setError([r.error]);
+  }
+  render();
 }
 
 export function select(index) {
@@ -98,8 +127,7 @@ function render() {
   evidence.render(state);
   detail.render(state);
   announceSelection();
-  if (state.sessions.length === 0) renderNoSession(el('picker'), openFiles);
-  else el('picker').replaceChildren();
+  picker.render(state);
 }
 
 let announced = null;
@@ -123,6 +151,7 @@ async function start() {
   verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStory: followStory });
   trace.mount(el('trace'), { onSelect: select });
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
+  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample });
   keyboard.mount(navigate);
   detail.mount(el('detail'), { onSelect: select });
   state.loading = true;
@@ -131,6 +160,7 @@ async function start() {
   });
   state.loading = false;
   localMode = result.localMode;
+  state.samples = result.samples ?? [];
   document.body.dataset.mode = localMode ? 'local' : 'static';
   addSessions(result.sessions);
   setError(result.error ? [result.error] : []);

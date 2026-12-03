@@ -76,7 +76,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Edit `internal/viewer/js/verdict.js` to add the "Follow the story" control and `internal/viewer/js/detail.js` to add the "Next: the edit" and "Next: the rerun" links. Edit `internal/viewer/js/app.js` only if wiring is missing.
   - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7_
 
-- [ ] 9. Session picker, file picker and drag-and-drop
+- [x] 9. Session picker, file picker and drag-and-drop
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/sessions.test.mjs` first for a pure `sessions.js`: order by `first_seen` oldest first, same `session_id` told apart by `exported_at` and file name, valid files kept when others fail with one error per bad file.
   - Create `internal/viewer/js/sessions.js` (pure) and `internal/viewer/js/picker.js`: session picker (hidden for one session, listing `session_id`, Verdict_Label and `first_seen` otherwise, keyboard operable with an accessible name), the multi-file `.json` picker, the drop area, and the Sample switch built from `sample/index.json`. Choosing a session or sample resets the selection. Files are read with the File API and are never uploaded.

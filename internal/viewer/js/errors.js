@@ -33,33 +33,14 @@ export function renderErrors(root, errors) {
   }
 }
 
-// Shows the "No session loaded" instructions with a file picker and drop area.
-export function renderNoSession(root, onFiles) {
+// Shows the "No session loaded" instructions. The file picker and drop area live in picker.js.
+export function renderNoSession(root) {
   root.replaceChildren();
   const h = document.createElement('h2');
   h.textContent = NO_SESSION.title;
   const p = document.createElement('p');
   p.textContent = NO_SESSION.instructions;
-
-  const label = document.createElement('label');
-  label.className = 'drop-area';
-  const text = document.createElement('span');
-  text.textContent = 'Choose export files or drop them here';
-  const input = document.createElement('input');
-  input.type = 'file';
-  input.accept = '.json,application/json';
-  input.multiple = true;
-  input.addEventListener('change', () => {
-    onFiles(Array.from(input.files ?? []));
-    input.value = '';
-  });
-  label.addEventListener('dragover', (e) => e.preventDefault());
-  label.addEventListener('drop', (e) => {
-    e.preventDefault();
-    onFiles(Array.from(e.dataTransfer?.files ?? []));
-  });
-  label.append(text, input);
-  root.append(h, p, label);
+  root.append(h, p);
 }
 
 // Labels a bundled sample so it is not mistaken for the user's own recording.

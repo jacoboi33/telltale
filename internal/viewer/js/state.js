@@ -3,6 +3,7 @@
 export function createState() {
   return {
     sessions: [],
+    samples: [],
     activeSessionIndex: 0,
     selection: null,
     activeFindingIndex: null,

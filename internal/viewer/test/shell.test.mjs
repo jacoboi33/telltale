@@ -60,6 +60,7 @@ test('state module exports a fresh state with the design shape', async () => {
   const s = createState();
   assert.deepEqual(s, {
     sessions: [],
+    samples: [],
     activeSessionIndex: 0,
     selection: null,
     activeFindingIndex: null,
