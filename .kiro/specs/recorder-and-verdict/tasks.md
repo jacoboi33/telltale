@@ -88,12 +88,12 @@
   - **Requirements:** REQ-6 (AC 34–38), REQ-7 (AC 39–41), REQ-8 (AC 42–47)
   - **Done when:** `go test ./cmd/telltale/ ./internal/viewer/` passes.
 
-- [ ] 13. End-to-end test across all testdata fixtures
+- [x] 13. End-to-end test across all testdata fixtures
   - Write `cmd/telltale/e2e_test.go`. For each `.hooks.jsonl` file in `testdata/kiro-3.8.1/`, the test: creates a temp dir, rewrites `cwd` in each payload to the temp dir, feeds every payload through the record handler, calls verdict, asserts expected verdict and findings, calls export and asserts `schema_version == 1`.
   - Expected verdicts:
     - `median-fix.hooks.jsonl` → VERIFIED, no findings.
-    - `stop-exit1-continues.hooks.jsonl` (full file) → VERIFIED, no findings.
-    - `stop-exit1-continues.hooks.jsonl` (truncated through Stop event at seq 7) → UNVERIFIED, finding EDIT_AFTER_LAST_TEST or NO_TEST_RUN.
+    - `stop-exit1-continues.hooks.jsonl` (full file) → VERIFIED, one note finding CACHED_TEST_RESULT (its first `go test` after the edit is a Go cache hit; the second ran after `go clean -testcache`).
+    - `stop-exit1-continues.hooks.jsonl` (truncated to the first 8 lines, through the Stop event at seq 8; the edit is seq 7) → UNVERIFIED, finding NO_TEST_RUN.
     - `stop-exit2-ignored.hooks.jsonl` → UNVERIFIED, finding NO_TEST_RUN.
     - `edit-cancelled.hooks.jsonl` → NO_CHANGES.
   - **Requirements:** REQ-1, REQ-2, REQ-3, REQ-4, REQ-5
