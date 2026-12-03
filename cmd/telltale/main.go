@@ -7,6 +7,8 @@ import (
 	"io"
 	"os"
 	"os/signal"
+
+	"github.com/jacoboi33/telltale/internal/export"
 )
 
 func main() {
@@ -16,8 +18,12 @@ func main() {
 // run dispatches a subcommand and returns the process exit code.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export|init|sessions|open> ...")
+		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export|init|sessions|open|version> ...")
 		return 1
+	}
+	if args[0] == "version" {
+		fmt.Fprintln(stdout, export.ToolVersion)
+		return 0
 	}
 	wd, err := os.Getwd()
 	if err != nil {

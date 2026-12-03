@@ -15,8 +15,10 @@ import (
 // SchemaVersion is the export format version.
 const SchemaVersion = 1
 
-// ToolVersion is the version written to the export's tool field.
-const ToolVersion = "0.1.0"
+// ToolVersion is the telltale version, printed by `telltale version` and written
+// to the export's tool field. Override it at build time with
+// -ldflags "-X github.com/jacoboi33/telltale/internal/export.ToolVersion=1.2.3".
+var ToolVersion = "0.1.0"
 
 // BuildExport assembles the export for one session from already normalised
 // events. ExportedAt is set to the current time; callers that need a fixed

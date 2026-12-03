@@ -119,7 +119,7 @@
   - **Requirements:** REQ-11 (AC 59–60), REQ-6 (AC 34, 38)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 17. `telltale version`
+- [x] 17. `telltale version`
   - Tests first: `run([]string{"version"}, …)` prints `0.1.0` and exits 0; the export's `tool.version` equals the same variable after it is changed in the test.
   - Change `export.ToolVersion` to a `var`; add the `version` case to `run`.
   - **Requirements:** REQ-11 (AC 61–62)
