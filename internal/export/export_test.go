@@ -559,3 +559,47 @@ func TestSanitizeCoversLabel(t *testing.T) {
 		t.Errorf("label leaks: %q", l)
 	}
 }
+
+// A project that is the home directory: the user name must not survive anywhere, not in the
+// project name, the cwd, a path or a command that mention it.
+func TestSanitizeHidesTheUserNameWhenTheProjectIsTheHomeDirectory(t *testing.T) {
+	cmd, path := "ls /Users/somebody/notes && cat /Users/somebody/.zshrc", "/Users/somebody/notes/a.txt"
+	name := "somebody"
+	e := export.BuildExport(store.SessionRow{SessionID: "s", Cwd: "/Users/somebody/"}, nil, nil, rules.Verdict{
+		Summary: "Edited /Users/somebody/notes/a.txt",
+	})
+	e.Session.ProjectName = &name
+	e.Events = []export.ExportEvent{{Command: &cmd, Path: &path, ChangedFiles: []string{path}}}
+	for _, project := range []string{"/Users/somebody", "/Users/somebody/"} {
+		got, n := export.Sanitize(e, "/Users/somebody", project)
+		b, _ := json.Marshal(got)
+		if bytes.Contains(b, []byte("somebody")) {
+			t.Errorf("project %q: user name survived: %s", project, b)
+		}
+		if got.Redactions != n {
+			t.Errorf("project %q: redactions = %d, field %d", project, n, got.Redactions)
+		}
+	}
+}
+
+// A field that is not JSON is still text a person wrote: it is redacted, as one string.
+func TestSanitizeRedactsAPayloadThatIsNotJSON(t *testing.T) {
+	bad := json.RawMessage(`not json at all: TOKEN=abc123 in /home/u/p`)
+	truncated := json.RawMessage(`{"prompt": "use ghp_SECRET123", "cwd": "/home/u/p`)
+	e := export.Export{Events: []export.ExportEvent{{Payload: &bad, ToolInput: &truncated}}}
+	got, n := export.Sanitize(e, "/home/u", "/home/u/p")
+	for _, field := range []*json.RawMessage{got.Events[0].Payload, got.Events[0].ToolInput} {
+		var s string
+		if err := json.Unmarshal(*field, &s); err != nil {
+			t.Fatalf("the sanitised field is not a JSON string: %s", *field)
+		}
+		for _, leak := range []string{"abc123", "ghp_SECRET123", "/home/u"} {
+			if strings.Contains(s, leak) {
+				t.Errorf("%q survived in %q", leak, s)
+			}
+		}
+	}
+	if n != 2 { // the secrets are counted; replacing a path is not a redaction
+		t.Errorf("redactions = %d, want 2", n)
+	}
+}

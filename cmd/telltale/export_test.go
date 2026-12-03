@@ -253,3 +253,20 @@ func TestRecordingsDirectoryAndDatabaseArePrivate(t *testing.T) {
 		}
 	}
 }
+
+func TestExportToAMissingDirectoryFailsClearlyAndLeavesNothing(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	parent := t.TempDir()
+	missing := filepath.Join(parent, "no", "such")
+	code, out, errs := exportCmd(t, s.root, "--out", filepath.Join(missing, "out.json"))
+	if code != 1 || out != "" {
+		t.Fatalf("code=%d stdout=%q", code, out)
+	}
+	if !strings.Contains(errs, missing) || !strings.Contains(errs, "does not exist") || strings.Contains(errs, ".telltale-export-") {
+		t.Errorf("stderr = %q; want the missing directory named and no temp file name", errs)
+	}
+	if entries, _ := os.ReadDir(parent); len(entries) != 0 {
+		t.Errorf("left behind: %v", entries)
+	}
+}

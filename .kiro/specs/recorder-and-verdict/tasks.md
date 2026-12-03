@@ -314,6 +314,12 @@
   - Then add `ignoresRecordings`.
   - **Done when:** `go test ./...` passes.
 
+- [x] 55. Missing tests for export, diff and sanitiser edges (G10)
+  - Tests first: `export --out` into a directory that does not exist exits 1 naming the directory ("does not exist"), names no temp file, and leaves nothing behind; the diff of two inputs past the LCS cell limit is all removed lines then all added lines, even for a line both sides share; with the project directory equal to the home directory (with and without a trailing slash) the user name is gone from the session, a command, a path, the changed files and the summary; a payload and a tool input that are not valid JSON are redacted and re-encoded as one string.
+  - `export --out -` writing to stdout already had a test (`TestExportOutDashWritesToStdout` in `browser_test.go`), and a bare home-directory session had one; no duplicate was added.
+  - Then wrap the "no such directory" error of `writeFileAtomic` in a sentence that names the directory.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

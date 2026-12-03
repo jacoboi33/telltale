@@ -1016,3 +1016,7 @@ A relative `cwd` in a payload became the database root relative to wherever the 
 ### 54. The ignore line (task 54)
 
 `ensureIgnored` compared each line with `.telltale/` only, so a project that already ignored the directory as `.telltale` or `.telltale/*` got a second line. `ignoresRecordings` accepts the eight forms of a line that ignores the whole directory. A negation, a comment, and a line that names only part of the directory do not count.
+
+### 55. Edge tests (task 55)
+
+Four of the five missing tests were missing: the export into a missing directory, the diff fallback, the home-directory project with real content and the payload that is not JSON. The fifth, `--out -`, was already covered in `browser_test.go`. The missing-directory test showed the error named a temp file (`open …/.telltale-export-123: no such file or directory`), so `writeFileAtomic` now says "cannot write <file>: the directory <dir> does not exist".

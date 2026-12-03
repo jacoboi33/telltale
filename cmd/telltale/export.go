@@ -2,9 +2,11 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -60,9 +62,13 @@ func runExport(args []string, stdout, stderr io.Writer, projectDir string) int {
 // writeFileAtomic writes data to a temp file beside path, then renames it
 // over path, so a reader never sees a half-written file. The file is 0600: it holds the session.
 func writeFileAtomic(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".telltale-export-*")
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, ".telltale-export-*")
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("cannot write %s: the directory %s does not exist", path, dir)
+	}
 	if err != nil {
-		return err
+		return fmt.Errorf("cannot write %s: %w", path, err)
 	}
 	defer os.Remove(tmp.Name())
 	if _, err := tmp.Write(data); err != nil {

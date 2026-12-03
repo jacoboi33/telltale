@@ -1,6 +1,8 @@
 package export_test
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/jacoboi33/telltale/internal/export"
@@ -26,5 +28,38 @@ func TestUnifiedDiff(t *testing.T) {
 				t.Errorf("got:\n%q\nwant:\n%q", got, tc.want)
 			}
 		})
+	}
+}
+
+// Past the LCS table limit the middle is not matched: all removed lines, then all added lines.
+func TestUnifiedDiffLargeInputFallsBack(t *testing.T) {
+	const n = 2100 // n*n is over maxLCSCells
+	var a, b []string
+	for i := 0; i < n; i++ {
+		a = append(a, fmt.Sprintf("old %d", i))
+		b = append(b, fmt.Sprintf("new %d", i))
+	}
+	// A line the two sides share would be matched by the LCS; the fallback must not match it.
+	a[n/2], b[n/2] = "same", "same"
+	got := export.UnifiedDiff("big.go", strings.Join(a, "\n"), strings.Join(b, "\n"))
+	lines := strings.Split(strings.TrimSuffix(got, "\n"), "\n")
+	body := lines[3:] // after ---, +++ and @@
+	if len(body) != 2*n {
+		t.Fatalf("%d body lines, want %d", len(body), 2*n)
+	}
+	for i, l := range body {
+		want := "-"
+		if i >= n {
+			want = "+"
+		}
+		if !strings.HasPrefix(l, want) {
+			t.Fatalf("line %d = %q, want a %q line", i, l, want)
+		}
+	}
+	if body[n/2] != "-same" || body[n+n/2] != "+same" {
+		t.Errorf("the shared line was matched: %q, %q", body[n/2], body[n+n/2])
+	}
+	if lines[2] != fmt.Sprintf("@@ -1,%d +1,%d @@", n, n) {
+		t.Errorf("hunk header = %q", lines[2])
 	}
 }
