@@ -3,6 +3,7 @@
 // Text is handed to validate.js; this module never parses export content itself
 // beyond sample/index.json.
 import { validateText } from './validate.js';
+import { sampleIndex } from './link.js';
 
 const EXPORT_URL = '/export.json';
 const SESSIONS_URL = '/sessions.json';
@@ -88,8 +89,9 @@ export function isStaticMode(doc) {
 }
 
 // Returns { localMode, sessions, error, none, samples }. `samples` is the list the
-// sample switch offers; it is empty in Local_Mode, where no sample is requested.
-export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m), { staticMode = false } = {}) {
+// sample switch offers; it is empty in Local_Mode, where no sample is requested. `sample` is the
+// name from ?sample=; the sample it names is opened first, and an unknown name opens the first.
+export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m), { staticMode = false, sample = null } = {}) {
   setStatus('Loading session');
   try {
     const local = staticMode ? null : await fetchText(fetchFn, EXPORT_URL);
@@ -105,7 +107,7 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
 
     const readable = await readableSamples(fetchFn, warn);
     if (readable.length === 0) return { localMode: false, sessions: [], error: null, none: true, samples: [] };
-    const { entry, result } = readable[0];
+    const { entry, result } = readable[sampleIndex(readable.map((x) => x.entry), sample)];
     return {
       localMode: false,
       sessions: [toSession(result, entry.file, true, entry.label, entry.description)],

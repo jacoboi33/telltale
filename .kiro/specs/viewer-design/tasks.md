@@ -212,7 +212,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: "guard: spoke N times" when the guard spoke; a duration over a minute reads "15 min 9 s".
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 31. Link parsing and sample choice
+- [x] 31. Link parsing and sample choice
   - Tests first (`link.test.mjs`, `loader.test.mjs`): `parseLink` for each parameter, a bad step (`#step=0`, `#step=x`, `#step=1.5`), no query; `sampleIndex` for `proven`, `untested`, `caught`, an unknown name (first), `null` and an empty list; `stepIndex`; `viewLink` keeps other parameters; `loadInitial` with `{ sample: 'caught' }` opens that sample, with an unknown name opens the first, and requests no file other than the listed ones.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 

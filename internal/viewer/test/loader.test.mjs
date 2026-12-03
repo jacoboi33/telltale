@@ -319,3 +319,21 @@ test('the shipped index.html has no static marker; the app passes the marker to 
   const app = read('js/app.js');
   assert.match(app, /isStaticMode\(document\)/);
 });
+
+test('a linked sample name opens that sample, an unknown name opens the first', async () => {
+  const index = JSON.stringify([
+    { label: 'One', file: 'proven.export.json' },
+    { label: 'Two', file: 'caught.export.json' },
+  ]);
+  const table = { '/export.json': 404, 'sample/index.json': index, 'sample/proven.export.json': sampleText, 'sample/caught.export.json': sampleText };
+  const calls = [];
+  const linked = await loadInitial(fakeFetch(table, calls), undefined, undefined, { sample: 'caught' });
+  assert.equal(linked.sessions[0].fileName, 'caught.export.json');
+  assert.equal(linked.sessions[0].label, 'Two');
+  assert.deepEqual(linked.samples.map((s) => s.file), ['proven.export.json', 'caught.export.json']);
+  const unknown = await loadInitial(fakeFetch(table), undefined, undefined, { sample: 'nope' });
+  assert.equal(unknown.sessions[0].fileName, 'proven.export.json');
+  assert.equal(unknown.error, null);
+  const asked = calls.filter((u) => u !== '/export.json');
+  assert.ok(asked.every((u) => u === 'sample/index.json' || /^sample\/(proven|caught)\.export\.json$/.test(u)), asked.join(' '));
+});
