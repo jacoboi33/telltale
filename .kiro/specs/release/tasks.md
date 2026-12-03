@@ -1,0 +1,31 @@
+# Implementation Plan: Release
+
+Each task is test first and is done when `go test ./...` passes after the last edit. The release work also runs gofmt, `go vet ./...`, `node --test internal/viewer/` and `bash scripts/smoke.sh`.
+
+Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, because the README links use them. Then tasks 1 to 3.
+
+- [ ] 1. README test
+  - Write `cmd/telltale/release_test.go` first: tests of `readmeProblems` with a bad subcommand, a bad rule id and a clean text; the test of the real `README.md`.
+  - Then write `readmeProblems` and the source readers in the same file. The real-README test fails until task 3.
+  - _Requirements: 5.1, 5.2, 5.3_
+
+- [ ] 2. Licence and workflows
+  - Test first, in the same file: `LICENSE` has the MIT text and the copyright line; both workflows exist, every `uses:` is pinned to a major version, `ci.yml` has the five checks and Node 22, `pages.yml` has the permissions, the `pages` concurrency group and `telltale site --out _site`.
+  - Then write `LICENSE`, `.github/workflows/ci.yml` and `.github/workflows/pages.yml`.
+  - _Requirements: 2.1, 3.1, 3.2, 4.1, 4.2_
+
+- [ ] 3. README
+  - Build the binary. Run `init`, `verdict`, `sessions`, `site` and `version` in a scratch project and copy real output. Read the rule list from `internal/rules` and the test patterns from `internal/norm`.
+  - Write `README.md`. The README test from task 1 must pass.
+  - _Requirements: 1.1 to 1.8_
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1", "2"] },
+    { "id": 1, "tasks": ["3"] }
+  ]
+}
+```

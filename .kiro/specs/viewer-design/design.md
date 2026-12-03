@@ -933,3 +933,20 @@ Checked in Chrome: on the recorded session the bar is 18 px with 112 marks, a cl
 ### 30. Facts of a long session (task 30)
 
 The test runs fact keeps its form, "test runs: 52 (16 passed, 28 failed, 8 unknown)". When `verdict.guard` has a `times` count, an eighth fact "guard: spoke N times" ("spoke 1 time" for one) follows the seven; without a guard, or without a usable count, there is none. `durationWords` keeps words under a minute ("10 seconds") and is short from a minute on: "15 min 9 s", "1 h 3 min", "1 d 1 h"; a unit with nothing left over is alone ("1 min").
+
+## Amendments (release: links into the viewer)
+
+### 31. Link parsing and sample choice (task 31)
+
+`js/link.js` is pure. `parseLink(search, hash)` returns `{ sample, step, motionOff }`: `sample` is the non-empty `sample` parameter or `null`; `step` is N when the hash is exactly `#step=N` with N a whole number of 1 or more, else `null`; `motionOff` is true when `motion` is `off`. `sampleIndex(entries, name)` is the index of the entry whose `file` is `NAME.export.json`, and 0 for an unknown name or `null`; it is `null` for an empty list. `stepIndex(steps, n)` is the index of the step whose `stepNumber` is n, else `null`. `viewLink(search, { sample, step })` returns the query and hash to show: other parameters are kept, `sample` is set or removed, and the hash is `#step=N` or empty.
+
+`loadInitial` takes `{ sample }` in its options and opens `sampleIndex(readable entries, sample)` instead of always the first; the list the sample switch offers is unchanged.
+
+### 32. The step in the address (task 32)
+
+`app.js` parses the address once in `start`. After the first session is added it selects `stepIndex(session.steps, link.step)` when that is not `null`. `render` ends by calling `history.replaceState(null, '', location.pathname + viewLink(...))` when the link differs from the current one. The code never calls `pushState` and never assigns `location.hash`.
+
+### 33. Motion off (task 33)
+
+`prefersLessMotion(root, matchMediaFn)` in `link.js` is true when `<html>` has `data-motion="off"` or the media query matches; `trace.js` uses it in place of its own check. `app.js` sets `data-motion="off"` on `<html>` before loading when `motionOff`. `styles.css` repeats the reduced-motion declaration under `:root[data-motion="off"]`.
+

@@ -212,6 +212,18 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: "guard: spoke N times" when the guard spoke; a duration over a minute reads "15 min 9 s".
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [ ] 31. Link parsing and sample choice
+  - Tests first (`link.test.mjs`, `loader.test.mjs`): `parseLink` for each parameter, a bad step (`#step=0`, `#step=x`, `#step=1.5`), no query; `sampleIndex` for `proven`, `untested`, `caught`, an unknown name (first), `null` and an empty list; `stepIndex`; `viewLink` keeps other parameters; `loadInitial` with `{ sample: 'caught' }` opens that sample, with an unknown name opens the first, and requests no file other than the listed ones.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
+- [ ] 32. The step in the address
+  - Tests first: `app.js` calls `history.replaceState` and neither `pushState` nor assigns `location.hash` (static scan in `link.test.mjs`); the `stepIndex` cases of task 31 cover the selection.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
+- [ ] 33. Motion off
+  - Tests first: `prefersLessMotion` is true for the attribute alone, for the media query alone and false for neither; `styles.css` has the `:root[data-motion="off"]` rule with `animation: none !important` and `transition: none !important`; `trace.js` calls `prefersLessMotion`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -240,7 +252,9 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 13, "tasks": ["18", "21", "22", "24"], "description": "Third round (live recordings): independent of each other" },
     { "id": 14, "tasks": ["19", "23"], "description": "19 needs recorder-and-verdict task 36, 23 needs task 38" },
     { "id": 15, "tasks": ["20"], "description": "Needs 19 and recorder-and-verdict task 37" },
-    { "id": 16, "tasks": ["25", "26", "27", "28", "29", "30"], "description": "Fourth round (a long real session): 26 needs recorder-and-verdict task 40, 28 needs task 42" }
+    { "id": 16, "tasks": ["25", "26", "27", "28", "29", "30"], "description": "Fourth round (a long real session): 26 needs recorder-and-verdict task 40, 28 needs task 42" },
+    { "id": 17, "tasks": ["31"], "description": "Release round (links into the viewer)" },
+    { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" }
   ]
 }
 ```

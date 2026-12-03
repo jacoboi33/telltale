@@ -396,3 +396,17 @@ This section adds Requirements 11 to 17. Where one of them contradicts an earlie
 3. THE file `sample/index.json` SHALL list "Fixed and proven", "Said done, never tested" and "Caught at the door", in that order, with the descriptions given in `design.md`.
 4. IF a listed sample file is missing or is not a valid export, THEN THE Viewer SHALL skip it, write a console warning, leave it out of the sample switch and SHALL NOT show an error box.
 5. THE Viewer SHALL load the first listed sample that can be read when no `/export.json` is served.
+
+## Amendments (release: links into the viewer)
+
+### Requirement 18: Links
+
+#### Acceptance Criteria
+
+1. WHEN the page address has `?sample=NAME` and no `/export.json` is served, THE Viewer SHALL open the listed sample whose file is `NAME.export.json`. NAME is a file name without `.export.json` (`proven`, `untested`, `caught`).
+2. IF NAME matches no readable sample, THEN THE Viewer SHALL open the first readable sample, as it does without the parameter, and show no error.
+3. WHEN the page address has the fragment `#step=N` and the loaded session has a step numbered N, THE Viewer SHALL select that step after loading. IF there is no such step, THE Viewer SHALL select the step it would select without the fragment.
+4. WHEN a step is selected, THE Viewer SHALL set the fragment to `#step=N` with `history.replaceState`, so no history entry is added. WHEN the shown session is a bundled sample, THE Viewer SHALL also set `?sample=NAME`, and SHALL keep other query parameters.
+5. WHEN the page address has `?motion=off`, THE Viewer SHALL show no animation and no transition, exactly as `prefers-reduced-motion: reduce` does.
+6. THE Viewer SHALL use NAME only to choose among the files `sample/index.json` lists. It SHALL NOT request a file named by the address.
+
