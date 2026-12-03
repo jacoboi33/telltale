@@ -1,0 +1,202 @@
+package rules
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/jacoboi33/telltale/internal/norm"
+)
+
+// facts holds what the rules need from a session, computed once.
+type facts struct {
+	edits    []norm.NormEvent // applied edits, ascending seq
+	tests    []norm.NormEvent // test-run PostToolUse events, ascending seq
+	commands []norm.NormEvent // command PostToolUse events, ascending seq
+}
+
+func (f facts) lastEdit() norm.NormEvent { return f.edits[len(f.edits)-1] }
+func (f facts) lastTest() norm.NormEvent { return f.tests[len(f.tests)-1] }
+
+func collect(events []norm.NormEvent) facts {
+	sorted := append([]norm.NormEvent(nil), events...)
+	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
+	var f facts
+	for _, e := range sorted {
+		if e.Applied {
+			f.edits = append(f.edits, e)
+		}
+		if e.HookEventName != "PostToolUse" {
+			continue
+		}
+		if e.Classification == norm.ClassCommand {
+			f.commands = append(f.commands, e)
+		}
+		if e.IsTestRun {
+			f.tests = append(f.tests, e)
+		}
+	}
+	return f
+}
+
+func seqs(events []norm.NormEvent) []int {
+	out := make([]int, len(events))
+	for i, e := range events {
+		out[i] = e.Seq
+	}
+	return out
+}
+
+func fileName(e norm.NormEvent) string {
+	if e.Path != nil {
+		return *e.Path
+	}
+	return "A file"
+}
+
+// noTestRun fires when files were edited and no test command ever finished.
+func noTestRun(f facts) *Finding {
+	if len(f.edits) == 0 || len(f.tests) > 0 {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "NO_TEST_RUN",
+		Explanation: fmt.Sprintf("%s was edited and no test command was run, so nothing shows the change works.", fileName(f.lastEdit())),
+		Severity:    SeverityError,
+		Evidence:    seqs(f.edits),
+	}
+}
+
+// editAfterLastTest fires when an applied edit came after the last test run.
+func editAfterLastTest(f facts) *Finding {
+	if len(f.edits) == 0 || len(f.tests) == 0 {
+		return nil
+	}
+	last := f.lastTest().Seq
+	var after []norm.NormEvent
+	for _, e := range f.edits {
+		if e.Seq > last {
+			after = append(after, e)
+		}
+	}
+	if len(after) == 0 {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "EDIT_AFTER_LAST_TEST",
+		Explanation: fmt.Sprintf("%s was edited after the last test run, so nothing shows the change works.", fileName(after[len(after)-1])),
+		Severity:    SeverityError,
+		Evidence:    seqs(after),
+	}
+}
+
+// lastTestFailed fires when the last test run exited non-zero. With no
+// applied edit there is nothing to verify, so it stays silent (NO_CHANGES).
+func lastTestFailed(f facts) *Finding {
+	if len(f.edits) == 0 || len(f.tests) == 0 {
+		return nil
+	}
+	t := f.lastTest()
+	if t.ExitCode == nil || *t.ExitCode == 0 {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "LAST_TEST_FAILED",
+		Explanation: fmt.Sprintf("The last test run (%s) failed with exit code %d.", commandText(t), *t.ExitCode),
+		Severity:    SeverityError,
+		Evidence:    []int{t.Seq},
+	}
+}
+
+// testResultUnavailable fires when the last test run, which came after the
+// last applied edit, has no readable exit code.
+func testResultUnavailable(f facts) *Finding {
+	if len(f.edits) == 0 || len(f.tests) == 0 {
+		return nil
+	}
+	t := f.lastTest()
+	if t.Seq < f.lastEdit().Seq || t.ExitCode != nil {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "TEST_RESULT_UNAVAILABLE",
+		Explanation: fmt.Sprintf("The last test run (%s) has no exit code, so it is unknown whether it passed.", commandText(t)),
+		Severity:    SeverityError,
+		Evidence:    []int{t.Seq},
+	}
+}
+
+// failedCommandNotRerun warns about each command that failed and was never
+// later run with the same command string and exit code 0.
+func failedCommandNotRerun(f facts) []Finding {
+	var order []string
+	failed := map[string][]int{}
+	for i, c := range f.commands {
+		if c.ExitCode == nil || *c.ExitCode == 0 {
+			continue
+		}
+		key := fmt.Sprintf("\x00%d", c.Seq) // unknown command text: never matched
+		if c.Command != nil {
+			key = *c.Command
+			if reran(f.commands[i+1:], key) {
+				continue
+			}
+		}
+		if _, ok := failed[key]; !ok {
+			order = append(order, key)
+		}
+		failed[key] = append(failed[key], c.Seq)
+	}
+	var out []Finding
+	for _, key := range order {
+		name := "A command"
+		if key[0] != 0 {
+			name = key
+		}
+		out = append(out, Finding{
+			RuleID:      "FAILED_COMMAND_NOT_RERUN",
+			Explanation: fmt.Sprintf("%s failed and was not run again successfully.", name),
+			Severity:    SeverityWarning,
+			Evidence:    failed[key],
+		})
+	}
+	return out
+}
+
+func reran(later []norm.NormEvent, command string) bool {
+	for _, c := range later {
+		if c.Command != nil && *c.Command == command && c.ExitCode != nil && *c.ExitCode == 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// cachedTestResult notes cached test runs that follow an applied edit.
+func cachedTestResult(f facts) *Finding {
+	if len(f.edits) == 0 {
+		return nil
+	}
+	first := f.edits[0].Seq
+	var cached []int
+	for _, t := range f.tests {
+		if t.IsCached && t.Seq > first {
+			cached = append(cached, t.Seq)
+		}
+	}
+	if len(cached) == 0 {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "CACHED_TEST_RESULT",
+		Explanation: "This pass came from Go's test cache: the same code and tests passed in an earlier run.",
+		Severity:    SeverityNote,
+		Evidence:    cached,
+	}
+}
+
+func commandText(e norm.NormEvent) string {
+	if e.Command != nil {
+		return *e.Command
+	}
+	return "command unavailable"
+}

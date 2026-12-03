@@ -481,7 +481,7 @@ An event with no `tool_name` or no `tool_input` is never paired: equality cannot
 |---|---|---|
 | `EDIT_AFTER_LAST_TEST` | error | `max(seq of applied edits)` > `max(seq of test-run PostToolUse)`, and at least one test run exists. |
 | `NO_TEST_RUN` | error | At least one applied edit exists and no test-run `PostToolUse` exists. |
-| `LAST_TEST_FAILED` | error | The test-run `PostToolUse` with the highest `seq` has exit code ≠ 0. |
+| `LAST_TEST_FAILED` | error | At least one applied edit exists, and the test-run `PostToolUse` with the highest `seq` has exit code ≠ 0. With no applied edit there is nothing to verify, so the session is `NO_CHANGES` and the failure shows only as `FAILED_COMMAND_NOT_RERUN`. |
 | `TEST_RESULT_UNAVAILABLE` | error | The last test-run `PostToolUse` after the last applied edit has no readable exit code (exit code is NULL). |
 | `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` with the same `tool_input.command` has exit code 0. Shown; does not affect the verdict. |
 | `CACHED_TEST_RESULT` | note | A test-run `PostToolUse` contains `(cached)` and at least one applied edit has `seq` < that test run's `seq`. A cached pass is valid evidence the same code passed before. Never changes the verdict; shown with the explanation "This pass came from Go's test cache: the same code and tests passed in an earlier run." |
@@ -498,7 +498,7 @@ The verdict object includes a `summary` string: one plain-English sentence. Defa
 - `NO_CHANGES`: "No file was changed in this session."
 - `UNVERIFIED`: built from the first error finding, naming the file/command if known. Example: "mathx/median.go was edited after the last test run, so nothing shows the change works."
 
-`internal/rules` has no I/O. `RunVerdict(events []store.Event, pairings []norm.Pairing) Verdict` takes pre-fetched data and returns a pure result.
+`internal/rules` has no I/O. `RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict` takes pre-fetched data and returns a pure result.
 
 ## Concurrency and sequence ordering
 
@@ -654,3 +654,9 @@ Six problems were identified in a spec review. All three documents (requirements
 **Problem:** `norm.NormEvent` used `export.EventKind`, but `export.BuildExport` takes `norm.NormEvent`. That is an import cycle. Also `store.Event`, which `ClassifyEvent` takes, did not exist yet (task 8 adds only the read methods).
 
 **Fix:** `norm` defines its own `Kind` with the same string values; `BuildExport` converts with `export.EventKind(n.Kind)`. The `store.Event` type moved into `internal/store/event.go`, added in task 4. Task 8 adds `GetEvents` and the other read methods. `Path` is now set only for edit and read events, matching the export schema ("the file an edit or read event touched"), so a `grep_search` path is not reported as a touched file.
+
+### 7. Task 6: LAST_TEST_FAILED needs an applied edit (issue: P6 and P11 contradicted each other)
+
+**Problem:** P6 says `NO_CHANGES` iff no applied edits. P11 says `UNVERIFIED` iff an error finding exists. A session with no edits and a failing test run satisfied both conditions' premises: `LAST_TEST_FAILED` as written (no edit condition) would be an error, forcing `UNVERIFIED` and breaking P6.
+
+**Fix:** `LAST_TEST_FAILED` fires only when an applied edit exists. A failing test with no edits still appears as the `FAILED_COMMAND_NOT_RERUN` warning. The `RunVerdict` signature in the rules section now matches the interface block (`sessionID`, `[]norm.NormEvent`). `pairings` is accepted but unused by v1 rules. `CACHED_TEST_RESULT` is emitted as one finding listing every cached test run that follows an applied edit.

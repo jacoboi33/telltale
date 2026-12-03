@@ -41,7 +41,7 @@
   - **Requirements:** REQ-2 (AC 13), Design properties P7, P8
   - **Done when:** `go test ./internal/norm/` passes.
 
-- [ ] 6. Verdict rules and property tests (P5, P6, P9, P11)
+- [x] 6. Verdict rules and property tests (P5, P6, P9, P11)
   - Write `internal/rules/findings.go` (one function per rule) and `internal/rules/rules.go` (`RunVerdict`).
   - Write table-driven tests in `internal/rules/rules_test.go`: applied edit + passing test after → VERIFIED; applied edit + no test → UNVERIFIED/NO_TEST_RUN; applied edit + failing test → UNVERIFIED/LAST_TEST_FAILED; applied edit + passing test + another edit → UNVERIFIED/EDIT_AFTER_LAST_TEST; no applied edits → NO_CHANGES; cached test after edit → VERIFIED with one CACHED_TEST_RESULT note (not UNVERIFIED); failed command never rerun → FAILED_COMMAND_NOT_RERUN warning, verdict still VERIFIED if test passed; test run with no exit code after last edit → UNVERIFIED/TEST_RESULT_UNAVAILABLE; VERIFIED verdict includes non-empty Summary; UNVERIFIED verdict Summary names the first error finding.
   - Write `internal/rules/rules_prop_test.go` with `rapid` tests for P5, P6, P9, and P11 (verdict is UNVERIFIED iff ≥1 error finding).

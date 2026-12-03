@@ -1,0 +1,75 @@
+// Package rules applies the fixed verdict rules to a session. It is pure: no I/O.
+package rules
+
+import "github.com/jacoboi33/telltale/internal/norm"
+
+// VerdictLabel is the overall outcome of a session.
+type VerdictLabel string
+
+const (
+	Verified   VerdictLabel = "VERIFIED"
+	NoChanges  VerdictLabel = "NO_CHANGES"
+	Unverified VerdictLabel = "UNVERIFIED"
+)
+
+// Severity ranks a finding. Only errors change the verdict.
+type Severity string
+
+const (
+	SeverityError   Severity = "error"
+	SeverityWarning Severity = "warning"
+	SeverityNote    Severity = "note"
+)
+
+// Finding is one rule that fired.
+type Finding struct {
+	RuleID      string
+	Explanation string
+	Severity    Severity
+	Evidence    []int
+}
+
+// Verdict is the result of RunVerdict.
+type Verdict struct {
+	Label     VerdictLabel
+	SessionID string
+	Summary   string
+	Findings  []Finding
+}
+
+// RunVerdict applies every rule to the session's events. A session with no
+// applied edit is NO_CHANGES; otherwise it is UNVERIFIED if and only if at
+// least one error finding exists. Warnings and notes never change the label.
+// pairings is accepted for the planned API but no rule needs it yet.
+func RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict {
+	f := collect(events)
+	v := Verdict{SessionID: sessionID, Findings: []Finding{}}
+	add := func(x *Finding) {
+		if x != nil {
+			v.Findings = append(v.Findings, *x)
+		}
+	}
+	add(noTestRun(f))
+	add(editAfterLastTest(f))
+	add(lastTestFailed(f))
+	add(testResultUnavailable(f))
+	v.Findings = append(v.Findings, failedCommandNotRerun(f)...)
+	add(cachedTestResult(f))
+
+	switch {
+	case len(f.edits) == 0:
+		v.Label = NoChanges
+		v.Summary = "No file was changed in this session."
+	default:
+		for _, x := range v.Findings {
+			if x.Severity == SeverityError {
+				v.Label = Unverified
+				v.Summary = x.Explanation
+				return v
+			}
+		}
+		v.Label = Verified
+		v.Summary = "The last change was followed by a passing test run."
+	}
+	return v
+}
