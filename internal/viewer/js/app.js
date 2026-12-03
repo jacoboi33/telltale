@@ -2,7 +2,7 @@
 // named functions below; later tasks add select, selectFinding and the renderers.
 import { createState } from './state.js';
 import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession } from './loader.js';
-import { mergeSessions } from './sessions.js';
+import { mergeSessions, switchSample } from './sessions.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
@@ -25,7 +25,8 @@ export function isLocalMode() {
   return localMode;
 }
 
-export function addSessions(sessions) {
+// With `replaceSample` the one session is a sample that takes the place of the loaded sample.
+export function addSessions(sessions, replaceSample = false) {
   if (sessions.length === 0) return;
   for (const s of sessions) {
     const { steps, ignoredPairings } = foldSteps(s.export.events, s.export.pairings);
@@ -33,7 +34,7 @@ export function addSessions(sessions) {
     s.ignoredPairings = ignoredPairings;
     s.evidence = evidenceIndex(steps);
   }
-  const merged = mergeSessions(state.sessions, sessions);
+  const merged = replaceSample ? switchSample(state.sessions, sessions[0]) : mergeSessions(state.sessions, sessions);
   state.sessions = merged.sessions;
   setActiveSession(merged.activeIndex);
 }
@@ -52,15 +53,13 @@ function chooseSession(index) {
   render();
 }
 
-// The sample switch shows a sample that is already loaded instead of loading it twice.
+// The sample switch replaces the loaded sample, so the Session switch does not collect them.
 async function chooseSample(file) {
-  const loaded = state.sessions.findIndex((s) => s.isSample && s.fileName === file);
-  if (loaded >= 0) return chooseSession(loaded);
   const entry = state.samples.find((e) => e.file === file);
   if (!entry) return;
   const r = await loadSample((u) => fetch(u), entry);
   if (r.ok) {
-    addSessions([r.session]);
+    addSessions([r.session], true);
     setError([]);
   } else {
     setError([r.error]);

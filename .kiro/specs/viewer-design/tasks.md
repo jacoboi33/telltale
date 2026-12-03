@@ -171,8 +171,9 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: with `verdict.guard` not null the verdict band tells the caught story; the stepper is "1 The change -> 2 Tell-Tale speaks -> 3 The tests run" (two parts when `answered_by_step` is null); "Next: ..." follows it; the guard is selected on load; the badge "caught at the door" shows under the stamp only when the guard is answered; a test over the caught sample (skipped while the sample has no `guard` member).
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 21. Session switcher only for more than one session
-  - Tests first: the "Session" select is hidden when the loaded source has one session (also after switching the sample), shown for two or more.
+- [x] 21. Session switcher only for more than one session
+  - Tests first (`sessions.test.mjs`): `switchSample` replaces the loaded sample and keeps opened files; after switching samples three times one session is loaded and `showSessionSwitch` is false; with an opened file and a sample it is true.
+  - Edit `sessions.js` and `app.js` (`chooseSample` replaces instead of adding).
   - **Done when:** `node --test internal/viewer/` passes.
 
 - [ ] 22. Start guard for the page

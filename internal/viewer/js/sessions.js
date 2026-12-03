@@ -38,6 +38,13 @@ export function mergeSessions(existing, incoming) {
   return { sessions, activeIndex: incoming.length > 0 ? sessions.indexOf(incoming[0]) : null };
 }
 
+// Shows `incoming`, a sample, in place of the sample that is loaded. A sample is one session
+// from one source, so switching samples must not pile sessions up in the Session switch.
+// Files the visitor opened stay.
+export function switchSample(existing, incoming) {
+  return mergeSessions(existing.filter((s) => !s.isSample), [incoming]);
+}
+
 // One picker entry per session. Sessions that share a session_id also show exported_at
 // and the file name, so the entries can be told apart.
 export function sessionOptions(sessions) {

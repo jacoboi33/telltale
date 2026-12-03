@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortSessions, mergeSessions, sessionOptions, sampleChoice, showSessionSwitch } from '../js/sessions.js';
+import { sortSessions, mergeSessions, switchSample, sessionOptions, sampleChoice, showSessionSwitch } from '../js/sessions.js';
 import { loadFiles, loadSample } from '../js/loader.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -184,4 +184,35 @@ test('the session switch shows for two or more sessions and never for fewer; the
   assert.equal(showSessionSwitch([sess('a', '2026-01-01T00:00:00Z'), sess('b', '2026-01-02T00:00:00Z')]), true);
   const samples = [{ file: 'a.json', label: 'A' }, { file: 'b.json', label: 'B' }];
   assert.notEqual(sampleChoice(samples, 'a.json'), null, 'two samples still offer the sample switch with one session loaded');
+});
+
+// ---- Switching the sample replaces the sample; the Session switch follows the sessions loaded ----
+
+test('switching the sample replaces the loaded sample, so the Session switch stays hidden', () => {
+  const proven = sess('p', '2026-01-01T00:00:00Z', { isSample: true });
+  const untested = sess('u', '2026-01-02T00:00:00Z', { isSample: true });
+  const caught = sess('c', '2026-01-03T00:00:00Z', { isSample: true });
+  let r = switchSample([proven], untested);
+  assert.deepEqual(r.sessions, [untested]);
+  assert.equal(r.activeIndex, 0);
+  assert.equal(showSessionSwitch(r.sessions), false, 'one session: no Session select');
+  r = switchSample(r.sessions, caught);
+  assert.deepEqual(r.sessions, [caught]);
+  r = switchSample(r.sessions, proven);
+  assert.equal(showSessionSwitch(r.sessions), false, 'after three switches still one session');
+});
+
+test('switching the sample keeps the files the visitor opened, and then the switch is shown', () => {
+  const mine = sess('m', '2026-01-02T00:00:00Z');
+  const proven = sess('p', '2026-01-01T00:00:00Z', { isSample: true });
+  const untested = sess('u', '2026-01-03T00:00:00Z', { isSample: true });
+  const r = switchSample([proven, mine], untested);
+  assert.deepEqual(r.sessions, [mine, untested]);
+  assert.equal(r.sessions[r.activeIndex], untested);
+  assert.equal(showSessionSwitch(r.sessions), true, 'two sessions loaded');
+});
+
+test('the Session switch needs more than one session in the loaded source', () => {
+  // The picker renders it from showSessionSwitch(state.sessions) alone.
+  assert.equal(showSessionSwitch([sess('a', '2026-01-01T00:00:00Z', { isSample: true })]), false);
 });
