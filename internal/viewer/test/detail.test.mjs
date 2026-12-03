@@ -137,3 +137,26 @@ test('an empty diff string gives no rows', () => {
   assert.equal(m.diff.kind, 'rows');
   assert.deepEqual(m.diff.rows, []);
 });
+
+test('guard step shows its message', () => {
+  const g = ev(1, { kind: 'guard', hook_event_name: 'TelltaleGuard', message: 'Run the tests.' });
+  const m = model(lone(g), [g]);
+  assert.equal(get(m, 'message').value, 'Run the tests.');
+  const none = model(lone(ev(2, { kind: 'guard' })));
+  assert.equal(get(none, 'message').value, null);
+});
+
+test('diff rows carry meta: hunk headers and file headers before the first hunk only', () => {
+  const diff = '--- a/f.go\n+++ b/f.go\n@@ -1,3 +1,3 @@\n ctx\n--- inside\n+++ inside\n @@ looks like a header\n';
+  const m = model(post(ev(1, { kind: 'edit', diff })));
+  assert.deepEqual(m.diff.rows.map((r) => [r.type, r.meta]), [
+    ['context', true],
+    ['context', true],
+    ['context', true],
+    ['context', false],
+    ['remove', false],
+    ['add', false],
+    ['context', false],
+  ]);
+  assert.ok(m.diff.rows.every((r) => typeof r.meta === 'boolean'));
+});

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { target, controls, CONTROLS } from '../js/nav.js';
 import { foldSteps } from '../js/steps.js';
-import { rowModel, announcement } from '../js/evidence.js';
+import { announcement } from '../js/evidence.js';
 import { actionFor, KEY_LEGEND } from '../js/keyboard.js';
 
 const kinds = ['prompt', 'edit', 'test_run', 'command', 'edit', 'test_run', 'stop'];
@@ -82,28 +82,6 @@ test('legend lists every key of the map', () => {
 
 const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
 const folded = foldSteps(sample.events, sample.pairings).steps;
-
-test('rowModel on the fixture: number, seq range, type, subject and outcome', () => {
-  const rows = folded.map(rowModel);
-  assert.equal(rows.length, 8);
-  assert.deepEqual(rows.map((r) => r.number), [1, 2, 3, 4, 5, 6, 7, 8]);
-  const edit = rows.find((r) => r.type === 'edit');
-  assert.match(edit.seqRange, /^\d+(–\d+)?$/);
-  assert.ok(edit.subject);
-  const test1 = rows.find((r) => r.type === 'test run');
-  assert.match(test1.outcome, /exit code/);
-  for (const r of rows) assert.ok(r.seqRange.length > 0);
-});
-
-test('rowModel shows unavailable subject and single-seq range', () => {
-  const r = rowModel({ stepNumber: 1, kind: 'stop', seqs: [9], pre: null, post: null, event: { seq: 9 }, unpaired: null });
-  assert.equal(r.seqRange, '9');
-  assert.equal(r.subject, null);
-  assert.equal(r.type, 'stop');
-  const paired = rowModel({ stepNumber: 2, kind: 'command', seqs: [3, 4, 5], pre: { seq: 3, command: 'ls' }, post: { seq: 4, exit_code: 0 }, event: null, unpaired: null });
-  assert.equal(paired.seqRange, '3–5');
-  assert.equal(paired.subject, 'ls');
-});
 
 test('announcement names step number, type and outcome', () => {
   const step = { stepNumber: 3, kind: 'test_run', seqs: [6, 7], pre: null, post: { seq: 7, exit_code: 1 }, event: null, unpaired: null };

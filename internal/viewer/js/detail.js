@@ -4,6 +4,7 @@ import { field } from './steps.js';
 import { parseDiff } from './diff.js';
 import { formatTimestamp, truncateText } from './format.js';
 import { nextEditLink, nextRerunLink } from './story.js';
+import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
 
 export const UNAVAILABLE = 'unavailable';
 const CACHE_LABEL = "from Go's test cache";
@@ -19,6 +20,7 @@ const FIELDS = {
   prompt: ['prompt'],
   session_end: ['reason'],
   read: ['path', 'tool_response'],
+  guard: ['message'],
 };
 
 function fieldEntry(step, name) {
@@ -29,6 +31,26 @@ function fieldEntry(step, name) {
   }
   if (name === 'applied') return { label: name, value: v === null ? null : v ? 'applied' : 'not applied' };
   return { label: name, value: text(v) };
+}
+
+// `meta` marks hunk headers and the file headers before the first hunk. It is read
+// from the raw line, because parseDiff has already dropped the leading marker of
+// context lines.
+function diffRows(d) {
+  const raw = String(d).split('\n');
+  if (raw[raw.length - 1] === '') raw.pop();
+  let inHunk = false;
+  return parseDiff(d).map((r, i) => {
+    const line = raw[i].endsWith('\r') ? raw[i].slice(0, -1) : raw[i];
+    let meta = false;
+    if (line.startsWith('@@')) {
+      inHunk = true;
+      meta = true;
+    } else if (!inHunk && (line.startsWith('--- ') || line.startsWith('+++ '))) {
+      meta = true;
+    }
+    return { ...r, symbol: SYMBOLS[r.type], meta };
+  });
 }
 
 function json(v) {
@@ -48,7 +70,7 @@ export function detailModel(step, events) {
   let diff = null;
   if (names.includes('diff')) {
     const d = field(step, 'diff');
-    diff = d === null ? { kind: 'unavailable' } : { kind: 'rows', rows: parseDiff(d).map((r) => ({ ...r, symbol: SYMBOLS[r.type] })) };
+    diff = d === null ? { kind: 'unavailable' } : { kind: 'rows', rows: diffRows(d) };
   }
 
   const notes = [];
@@ -76,11 +98,11 @@ export function detailModel(step, events) {
 }
 
 let root = null;
-let handlers = { onSelect: () => {} };
+let handlers = { onSelect: () => {}, onFinding: () => {} };
 
 export function mount(el, h) {
   root = el;
-  if (h) handlers = h;
+  if (h) handlers = { ...handlers, ...h };
 }
 
 function h(tag, className, content) {
@@ -90,15 +112,21 @@ function h(tag, className, content) {
   return e;
 }
 
-function valueOrUnavailable(value, cls) {
-  if (value === null) return h('span', 'unavailable', UNAVAILABLE);
-  return h('pre', cls, value);
+function unavailableSpan() {
+  return h('span', 'unavailable', UNAVAILABLE);
 }
 
-function responseBlock(f) {
-  if (f.value === null) return valueOrUnavailable(null);
-  const wrap = h('div', 'response');
-  const pre = h('pre', 'mono', f.shown);
+function chipsBlock(step) {
+  const chips = chipsFor(step);
+  if (chips.length === 0) return null;
+  const wrap = h('span', 'chips');
+  for (const c of chips) wrap.append(h('span', `chip chip--${c.tone}${c.unavailable ? ' unavailable' : ''}`, c.text));
+  return wrap;
+}
+
+function showRest(f) {
+  const pre = h('pre', 'terminal-body', f.shown);
+  const wrap = h('div', 'terminal-response');
   wrap.append(pre);
   if (f.rest !== '') {
     wrap.append(h('p', 'truncation-note', `Showing the first ${f.shown.length.toLocaleString('en-US')} of ${f.length.toLocaleString('en-US')} characters.`));
@@ -113,29 +141,133 @@ function responseBlock(f) {
   return wrap;
 }
 
+function terminal(step, m) {
+  const t = h('div', 'terminal');
+  const command = m.fields.find((f) => f.label === 'command');
+  const line = h('p', 'terminal-command mono-inline');
+  line.append(h('span', 'terminal-prompt', '$ '));
+  if (command && command.value !== null) line.append(document.createTextNode(command.value));
+  else if (isExpected(step, 'command')) line.append(unavailableSpan());
+  if (command) t.append(line);
+  const response = m.fields.find((f) => f.label === 'tool_response');
+  if (response && response.value !== null) t.append(showRest(response));
+  return t;
+}
+
 function diffBlock(diff) {
-  if (diff.kind === 'unavailable') return valueOrUnavailable(null);
   const pre = h('pre', 'mono diff');
   for (const r of diff.rows) {
-    const row = h('div', `diff-row diff-row--${r.type}`);
-    const sym = h('span', 'diff-symbol', r.symbol);
-    sym.setAttribute('aria-hidden', 'true');
-    const label = r.type === 'remove' ? 'removed: ' : r.type === 'add' ? 'added: ' : '';
-    row.append(sym, h('span', 'visually-hidden', label), h('span', 'diff-text', r.text));
+    const row = h('div', `diff-row diff-row--${r.meta ? 'meta' : r.type}`);
+    if (!r.meta) {
+      const sym = h('span', 'diff-symbol', r.symbol);
+      sym.setAttribute('aria-hidden', 'true');
+      row.append(sym);
+      const label = r.type === 'remove' ? 'removed: ' : r.type === 'add' ? 'added: ' : '';
+      if (label) row.append(h('span', 'visually-hidden', label));
+    }
+    row.append(h('span', 'diff-text', r.text));
     pre.append(row);
   }
   return pre;
+}
+
+function pathLine(step, m) {
+  const f = m.fields.find((x) => x.label === 'path');
+  if (f && f.value !== null) return h('p', 'detail-path mono-inline', f.value);
+  if (!isExpected(step, 'path')) return null;
+  const p = h('p', 'detail-path');
+  p.append(unavailableSpan());
+  return p;
+}
+
+function guardBlock(m, findings, onFinding) {
+  const wrap = h('div', 'guard-main');
+  const message = m.fields.find((f) => f.label === 'message');
+  const quote = h('blockquote', 'quote quote--heart');
+  if (message.value === null) quote.append(unavailableSpan());
+  else quote.textContent = message.value;
+  wrap.append(quote);
+  const named = message.value === null ? [] : namedFindings(findings, message.value);
+  if (named.length > 0) {
+    const ul = h('ul', 'named-findings');
+    for (const i of named) {
+      const b = h('button', 'finding-open', `Finding ${i + 1}: ${findings[i].rule_id}`);
+      b.type = 'button';
+      b.addEventListener('click', () => onFinding(i + 1));
+      const li = h('li');
+      li.append(b);
+      ul.append(li);
+    }
+    wrap.append(ul);
+  }
+  return wrap;
+}
+
+function mainBlock(step, m, findings, onFinding) {
+  const main = h('div', 'detail-main');
+  switch (step.kind) {
+    case 'edit': {
+      const p = pathLine(step, m);
+      if (p) main.append(p);
+      if (m.diff && m.diff.kind === 'rows') main.append(diffBlock(m.diff));
+      break;
+    }
+    case 'command':
+    case 'test_run':
+      main.append(terminal(step, m));
+      break;
+    case 'prompt': {
+      const p = m.fields.find((f) => f.label === 'prompt');
+      if (p.value !== null) main.append(h('blockquote', 'quote', p.value));
+      break;
+    }
+    case 'guard':
+      main.append(guardBlock(m, findings, onFinding));
+      break;
+    case 'read': {
+      const p = pathLine(step, m);
+      if (p) main.append(p);
+      main.append(terminal(step, m));
+      break;
+    }
+    case 'session_end': {
+      const r = m.fields.find((f) => f.label === 'reason');
+      if (r.value !== null) main.append(h('p', 'detail-reason', r.value));
+      break;
+    }
+    default:
+      break;
+  }
+  return main;
+}
+
+function valueOrUnavailable(value, cls) {
+  if (value === null) return unavailableSpan();
+  return h('pre', cls, value);
 }
 
 function seqLine(label, p) {
   return h('li', null, `${label} seq ${p.seq}, arrived_at ${p.arrivedAt ?? UNAVAILABLE}`);
 }
 
-function rawBlock(raw) {
+function recordDetails(m) {
   const d = h('details', 'raw');
   d.setAttribute('data-raw-disclosure', '');
-  d.append(h('summary', null, 'Raw payload and tool_input'));
-  for (const r of raw) {
+  d.append(h('summary', null, 'Record details'));
+  const when = (p) => `seq ${p.seq}, arrived_at ${p.arrivedAt ?? UNAVAILABLE}`;
+  const dl = h('dl');
+  dl.append(h('dt', null, 'Step_Seqs'), h('dd', null, m.seqs.join(', ')));
+  dl.append(h('dt', null, 'first event'), h('dd', null, when(m.first)));
+  dl.append(h('dt', null, 'last event'), h('dd', null, when(m.last)));
+  d.append(dl);
+  for (const n of m.notes) d.append(h('p', 'note', n));
+  for (const [title, list] of [['permission request', m.permissions], ['unmatched permission request', m.unmatchedPermissions]]) {
+    if (list.length === 0) continue;
+    const ul = h('ul');
+    list.forEach((p) => ul.append(seqLine(title, p)));
+    d.append(ul);
+  }
+  for (const r of m.raw) {
     d.append(h('h4', null, `${r.hookEventName} (seq ${r.seq})`));
     d.append(h('p', null, 'payload'), valueOrUnavailable(r.payload, 'mono'));
     d.append(h('p', null, 'tool_input'), valueOrUnavailable(r.toolInput, 'mono'));
@@ -147,45 +279,33 @@ export function render(state) {
   const session = state.sessions[state.activeSessionIndex];
   const step = session && state.selection !== null ? session.steps[state.selection] : null;
   if (!step) {
-    root.replaceChildren();
+    root.replaceChildren(h('p', 'detail-placeholder', 'Select a step to see what it did.'));
     return;
   }
-  const m = detailModel(step, session.export.events);
+  const exp = session.export;
+  const m = detailModel(step, exp.events);
+  const findings = exp.verdict?.findings ?? [];
   const frag = document.createDocumentFragment();
-  frag.append(h('h2', null, `Step ${m.stepNumber}: ${m.kind}`));
-  if (m.cached) frag.append(h('p', 'cached', m.cached));
-  for (const n of m.notes) frag.append(h('p', 'note', n));
 
-  const dl = h('dl');
-  for (const f of m.fields) {
-    dl.append(h('dt', null, f.label), h('dd', null));
-    dl.lastChild.append(f.label === 'tool_response' ? responseBlock(f) : valueOrUnavailable(f.value, f.label === 'exit_code' || f.label === 'applied' ? null : 'mono'));
-  }
-  if (m.diff) {
-    dl.append(h('dt', null, 'diff'), h('dd', null));
-    dl.lastChild.append(diffBlock(m.diff));
-  }
-  const when = (p) => `seq ${p.seq}, arrived_at ${p.arrivedAt ?? UNAVAILABLE}`;
-  dl.append(h('dt', null, 'Step_Seqs'), h('dd', null, m.seqs.join(', ')));
-  dl.append(h('dt', null, 'first event'), h('dd', null, when(m.first)));
-  dl.append(h('dt', null, 'last event'), h('dd', null, when(m.last)));
-  frag.append(dl);
+  const head = h('div', 'detail-head');
+  head.append(h('h2', 'detail-title', titleFor(step, exp.session?.cwd)));
+  const chips = chipsBlock(step);
+  if (chips) head.append(chips);
+  frag.append(head);
+
+  frag.append(mainBlock(step, m, findings, (n) => handlers.onFinding(n)));
 
   const links = [['Next: the edit', nextEditLink(session.steps, state.selection)], ['Next: the rerun', nextRerunLink(session.steps, state.selection)]];
+  const next = h('div', 'detail-next');
   for (const [label, index] of links) {
     if (index === null) continue;
     const b = h('button', 'story-next', label);
     b.type = 'button';
     b.addEventListener('click', () => handlers.onSelect(index));
-    frag.append(b);
+    next.append(b);
   }
+  if (next.childElementCount > 0) frag.append(next);
 
-  for (const [title, list] of [['permission requests', m.permissions], ['unmatched permission request', m.unmatchedPermissions]]) {
-    if (list.length === 0) continue;
-    const ul = h('ul');
-    list.forEach((p) => ul.append(seqLine(title, p)));
-    frag.append(ul);
-  }
-  frag.append(rawBlock(m.raw));
+  frag.append(recordDetails(m));
   root.replaceChildren(frag);
 }

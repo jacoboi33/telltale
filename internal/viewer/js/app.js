@@ -161,7 +161,7 @@ async function start() {
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
   picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample }, el('empty'));
   keyboard.mount(navigate);
-  detail.mount(el('detail'), { onSelect: select });
+  detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;
