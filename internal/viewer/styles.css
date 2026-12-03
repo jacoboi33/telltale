@@ -192,7 +192,7 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .step-control:disabled { opacity: 0.45; cursor: default; background: transparent; border-color: var(--control); }
 .control-icon { flex: none; }
 .key-hint { margin: var(--s1) 0; color: var(--muted); font-size: 13px; }
-.evidence-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.evidence-list { position: relative; list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; max-height: min(72vh, 760px); overflow-y: auto; }
 .evidence-row { border-left: 4px solid transparent; border-radius: 3px; }
 .evidence-open { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px var(--s1); width: 100%; min-height: 40px; text-align: left; border-color: transparent; border-radius: 0 3px 3px 0; }
 .evidence-row--selected { background: var(--selection); border-left-color: var(--amber); box-shadow: inset 0 0 18px rgba(240, 178, 74, 0.12); }
@@ -210,6 +210,7 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .finding-mark { flex: none; font-family: var(--font-mono); font-size: 12px; color: var(--red); border: 1px solid var(--red); border-radius: 3px; padding: 0 4px; }
 
 /* Detail panel */
+.detail { max-height: min(72vh, 760px); overflow: auto; }
 .detail-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s2); margin-bottom: var(--s2); }
 .detail-title { margin: 0; font-size: 20px; overflow-wrap: anywhere; }
 .detail-placeholder { margin: 0; color: var(--muted); }
@@ -370,10 +371,15 @@ details.raw pre { margin: 0 0 var(--s1); }
   .band-grid { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 
-/* Wide: evidence 42%, detail 58%, detail sticky. */
+/* One column below 1000 px: the list is shorter and the detail follows it at natural height. */
+@media (max-width: 999px) {
+  .evidence-list { max-height: 55vh; }
+  .detail { max-height: none; overflow: visible; }
+}
+
+/* Wide: evidence 42%, detail 58%. Both are scroll boxes of their own. */
 @media (min-width: 1000px) {
   .columns { grid-template-columns: minmax(0, 42fr) minmax(0, 58fr); }
-  .detail { position: sticky; top: var(--s2); max-height: calc(100vh - 32px); overflow: auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {

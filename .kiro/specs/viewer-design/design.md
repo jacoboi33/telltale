@@ -882,3 +882,18 @@ Chrome showed a header over a blank page when a module failed to load, because e
 
 `noticesModel` words the footer note for a person: a sanitized export says "Sanitized export: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized export from this machine." The top bar for an unsanitized export that is not on localhost keeps "This export is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
 
+
+## Amendments (2026-12-05, fourth round: a long real session)
+
+Tasks 25-30. The recorded round-three session (111 steps, 107 shell commands of up to 115 lines) made a page 151,000 px tall: every evidence row, the verdict band and the detail title quoted the whole command, 25 finding cards were stacked, and on load the window jumped down to the selected step. The recorder now gives every command a `label` (recorder-and-verdict task 40) and every rule at most one finding (task 42). The heart monitor is not changed.
+
+### 25. The page does not move on its own (task 25)
+
+Nothing in `js/*.js` scrolls the window: no `scrollIntoView`, `scrollTo`, `scrollBy` or `window.scroll*`, and every `focus()` passes `preventScroll: true` (`scroll.test.mjs` scans for all of them). A selection, by any means, moves two boxes and nothing else:
+
+- the monitor strip, sideways (`scrollLeftFor`, unchanged);
+- the evidence list, vertically, inside its own box: `nearestScroll(itemStart, itemSize, viewStart, viewSize)` in `scroll.js` is the least move that shows the selected row (the row's `offsetTop` from the list, which is `position: relative`). The list keeps its scroll position when it is drawn again for the same session and selection, and starts at the top for another session.
+
+The evidence list and the detail panel are scroll boxes with `max-height: min(72vh, 760px)` and the dark thin scrollbars of the rest of the page. The detail panel is no longer sticky. Below 1000 px, where the two columns become one, the list is at most `55vh` and the detail follows at natural height (`max-height: none`). The detail panel scrolls back to its top when another step is selected.
+
+Checked in Chrome (headless, over the DevTools protocol) on the recorded session: `window.scrollY` is 0 after load with the selected step 108 far down the list.

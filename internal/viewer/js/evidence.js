@@ -4,6 +4,7 @@ import { beatFor } from './beats.js';
 import { controls } from './nav.js';
 import { KEY_LEGEND } from './keyboard.js';
 import { findingMarks } from './verdict.js';
+import { nearestScroll } from './scroll.js';
 
 /** Text for the polite live region: step number, type and outcome. */
 export function announcement(step) {
@@ -16,6 +17,7 @@ const KEY_HINT = 'Keys: arrows or j/k to step, t next test, e next edit';
 let root = null;
 let handlers = { onAction: () => {}, onSelect: () => {} };
 let lastScrolled = null;
+let lastSession = null;
 
 export function mount(el, h) {
   root = el;
@@ -116,14 +118,19 @@ export function render(state) {
   const list = h('ol', 'evidence-list');
   session.steps.forEach((s, i) => list.append(rowItem(s, i, state.selection === i, marks.get(i) ?? null, session.export.session?.cwd)));
   const focusedAction = root.contains(document.activeElement) ? document.activeElement.dataset?.action : undefined;
+  const sameSession = lastSession === session;
+  const before = root.querySelector('.evidence-list')?.scrollTop ?? 0;
   root.replaceChildren(controlBar(session.steps, state.selection), h('p', 'key-hint', KEY_HINT), list);
   if (focusedAction) {
     const b = root.querySelector(`.step-control[data-action="${focusedAction}"]`);
     if (b && !b.disabled) b.focus({ preventScroll: true });
   }
-  if (state.selection !== lastScrolled) {
+  // The list scrolls inside its own box, and only to show the selected row. The window never moves.
+  list.scrollTop = sameSession ? before : 0;
+  if (state.selection !== lastScrolled || !sameSession) {
     lastScrolled = state.selection;
     const row = list.querySelector('.evidence-row--selected');
-    if (row && typeof row.scrollIntoView === 'function') row.scrollIntoView({ block: 'nearest' });
+    if (row) list.scrollTop = nearestScroll(row.offsetTop, row.offsetHeight, list.scrollTop, list.clientHeight);
   }
+  lastSession = session;
 }
