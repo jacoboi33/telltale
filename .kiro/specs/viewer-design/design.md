@@ -911,3 +911,13 @@ A command or test row shows `event.label` (`primaryText`): no "cd ... &&" prefix
 - The panel scrolls back to its top when another step or session is shown.
 
 Measured in Chrome on the recorded session: step 12 (66-line command) command block 220 px, output 420 px opened at its end, title 23 px (one line), window scrollY 0.
+
+### 28. A verdict band that stays short (task 28)
+
+- Cards are the findings with severity `error`, and any severity the viewer does not know (never hidden). Warnings and notes sit behind one line, "3 warnings, 1 note · Show" (`collapsedSummary`, `verdictModel().cards` and `.collapsed`), which expands them and then reads "· Hide". When the active finding is one of the collapsed ones, the group is open (`collapsed.forcedOpen`). Finding numbers stay those of the export, so the strip's "F2" flags still match.
+- A finding shows its first five evidence links (`EVIDENCE_LINKS_SHOWN`) and "+N more", which lists them all.
+- The summary is clamped to three lines and a finding's text to four, with a "more" / "less" toggle that appears only when the text is cut (checked after the band is in the page: `scrollHeight` against `clientHeight`). What the person opened (the group, long evidence lists, clamps) is kept across redraws of the same session and dropped for another.
+- The card is compact: the "Show the evidence" button sits in its head line.
+- `.band` has `max-height: 60vh` and scrolls inside itself, so no session can make it taller than about 60% of the window.
+
+Measured in Chrome (1280x900) on the recorded session: band 490 px (limit 540), `scrollY` 0, stamp, summary and heart monitor in the first screen.

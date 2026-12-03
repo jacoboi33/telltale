@@ -19,6 +19,22 @@ const HIDDEN_PROJECT = '$PROJECT';
 const NOT_SANITIZED = 'This export is not sanitized and may contain paths and secrets';
 const UNSANITIZED_HERE = 'Unsanitized export from this machine.';
 
+/** How many evidence links a finding card shows before "+N more". */
+export const EVIDENCE_LINKS_SHOWN = 5;
+
+/** "3 warnings, 1 note" for the findings behind the collapsed line; null for none. */
+export function collapsedSummary(findings) {
+  const count = (severity) => findings.filter((f) => f.severity === severity).length;
+  const parts = [];
+  for (const [severity, word] of [['warning', 'warning'], ['note', 'note']]) {
+    const n = count(severity);
+    if (n > 0) parts.push(`${n} ${word}${n === 1 ? '' : 's'}`);
+  }
+  const other = findings.length - count('warning') - count('note');
+  if (other > 0) parts.push(`${other} other`);
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
 const owns = (hasOwn, key) => Object.prototype.hasOwnProperty.call(hasOwn, key);
 
 export function pageTitle(session) {
@@ -222,6 +238,13 @@ export function verdictModel(session, activeFindingIndex) {
     evidence: evidenceOf(f).map((seq) => evidenceEntry(session, seq)),
     evidenceLinks: evidenceLinks(session, evidenceOf(f)),
   }));
+  for (const f of findings) {
+    f.evidenceShown = f.evidenceLinks.slice(0, EVIDENCE_LINKS_SHOWN);
+    f.evidenceMore = f.evidenceLinks.length - f.evidenceShown.length;
+  }
+  // Errors (and a severity this viewer does not know) are cards. Warnings and notes sit behind one line.
+  const isCard = (f) => f.severityClass === 'error' || f.severityClass === 'unknown';
+  const behind = findings.filter((f) => !isCard(f));
   const verified = label === 'VERIFIED' ? verifiedLine(session) : null;
   // The guard spoke and the agent then ran the tests: the band tells that story.
   const plan = guardPlan(session);
@@ -254,6 +277,8 @@ export function verdictModel(session, activeFindingIndex) {
     redactions: exp.sanitized === true ? (exp.redactions ?? 0) : null,
     pairingsWarning: session.ignoredPairings > 0 ? `${session.ignoredPairings} pairing(s) ignored` : null,
     findings,
+    cards: findings.filter(isCard),
+    collapsed: behind.length === 0 ? null : { findings: behind, text: collapsedSummary(behind), forcedOpen: behind.some((f) => f.active) },
     noFindings: findings.length === 0 ? 'No findings' : null,
   };
 }
@@ -336,6 +361,40 @@ function evidenceNode(findingNumber, ev) {
   return button('evidence-link', ev.label, () => handlers.onEvidence(findingNumber, ev.stepIndex));
 }
 
+// What the person opened on this page: the collapsed group, long evidence lists and clamped text.
+// It is dropped when another session is shown.
+const opened = { session: null, others: false, evidence: new Set(), clamps: new Set() };
+let lastCall = null;
+
+function rerender() {
+  if (lastCall) render(...lastCall);
+}
+
+// Text clamped to some lines, with a "more" toggle that is shown only when the text is cut.
+function clamped(tag, className, text, key) {
+  const wrap = h('div', 'clamp-wrap');
+  const p = h(tag, `${className} clamp${opened.clamps.has(key) ? ' clamp--open' : ''}`, text);
+  const toggle = h('button', 'clamp-toggle', opened.clamps.has(key) ? 'less' : 'more');
+  toggle.type = 'button';
+  toggle.hidden = !opened.clamps.has(key);
+  toggle.setAttribute('aria-expanded', opened.clamps.has(key) ? 'true' : 'false');
+  toggle.addEventListener('click', () => {
+    if (!opened.clamps.delete(key)) opened.clamps.add(key);
+    rerender();
+  });
+  wrap.append(p, toggle);
+  return wrap;
+}
+
+// After the band is in the page: a toggle appears for text that does not fit its clamp.
+function showClampToggles(container) {
+  for (const wrap of container.querySelectorAll('.clamp-wrap')) {
+    const p = wrap.querySelector('.clamp');
+    const toggle = wrap.querySelector('.clamp-toggle');
+    if (!p.classList.contains('clamp--open')) toggle.hidden = p.scrollHeight <= p.clientHeight + 1;
+  }
+}
+
 function findingItem(f) {
   const li = h('li', `finding finding--${f.severityClass}${f.active ? ' finding--active' : ''}`);
   li.dataset.finding = String(f.number);
@@ -345,20 +404,47 @@ function findingItem(f) {
     h('span', 'finding-rule mono-inline', f.ruleId ?? 'unavailable'),
     h('span', `chip chip--severity chip--${f.severityClass}`, f.severity ?? 'unavailable'),
   );
-  li.append(head, h('p', 'finding-explanation', f.explanation ?? 'unavailable'));
+  const actions = h('span', 'finding-actions');
+  const open = button('finding-open', 'Show the evidence', () => handlers.onFinding(f.number));
+  open.setAttribute('aria-pressed', f.active ? 'true' : 'false');
+  actions.append(open);
+  if (f.active) actions.append(button('finding-clear', 'Clear finding', () => handlers.onFinding(null)));
+  head.append(actions);
+  li.append(head, clamped('p', 'finding-explanation', f.explanation ?? 'unavailable', `f${f.number}`));
   if (f.evidenceLinks.length > 0) {
+    const all = opened.evidence.has(f.number);
+    const links = all ? f.evidenceLinks : f.evidenceShown;
     const ev = h('p', 'finding-evidence', 'Evidence: ');
-    f.evidenceLinks.forEach((e, i) => {
+    links.forEach((e, i) => {
       if (i > 0) ev.append(', ');
       ev.append(evidenceNode(f.number, e));
     });
+    if (!all && f.evidenceMore > 0) {
+      ev.append(' ', button('evidence-more', `+${f.evidenceMore} more`, () => {
+        opened.evidence.add(f.number);
+        rerender();
+      }));
+    }
     li.append(ev);
   }
-  const open = button('finding-open', 'Show the evidence', () => handlers.onFinding(f.number));
-  open.setAttribute('aria-pressed', f.active ? 'true' : 'false');
-  li.append(open);
-  if (f.active) li.append(button('finding-clear', 'Clear finding', () => handlers.onFinding(null)));
   return li;
+}
+
+function othersNode(m) {
+  const wrap = h('div', 'others');
+  const show = opened.others || m.collapsed.forcedOpen;
+  const toggle = button('others-toggle', `${m.collapsed.text} · ${show ? 'Hide' : 'Show'}`, () => {
+    opened.others = !show;
+    rerender();
+  });
+  toggle.setAttribute('aria-expanded', show ? 'true' : 'false');
+  wrap.append(toggle);
+  if (show) {
+    const ol = h('ol', 'findings');
+    m.collapsed.findings.forEach((f) => ol.append(findingItem(f)));
+    wrap.append(ol);
+  }
+  return wrap;
 }
 
 function noFindingsNode(line) {
@@ -413,12 +499,14 @@ function stepperNode(parts) {
 }
 
 export function render(state, { hostname = '' } = {}) {
+  lastCall = [state, { hostname }];
   const session = state.sessions[state.activeSessionIndex];
   renderNotices(session, hostname);
   if (!session) {
     root.replaceChildren();
     return;
   }
+  if (opened.session !== session) Object.assign(opened, { session, others: false, evidence: new Set(), clamps: new Set() });
   const m = verdictModel(session, state.activeFindingIndex);
   const selection = state.selection ?? null;
   const main = h('div', 'band-main');
@@ -428,7 +516,7 @@ export function render(state, { hostname = '' } = {}) {
   main.append(stamp);
   if (m.caught) main.append(h('p', 'caught-badge', 'caught at the door'));
   if (m.phrase) main.append(h('p', 'verdict-phrase', m.phrase));
-  if (m.summary !== null) main.append(h('p', 'verdict-summary', m.summary));
+  if (m.summary !== null) main.append(clamped('p', 'verdict-summary', m.summary, 'summary'));
   if (m.unknownNote) main.append(h('p', 'note', m.unknownNote));
 
   const parts = stepperModel(session, selection);
@@ -437,9 +525,12 @@ export function render(state, { hostname = '' } = {}) {
   if (m.noFindingsLine) {
     main.append(noFindingsNode(m.label === 'VERIFIED' ? m.noFindingsLine : { ...m.noFindingsLine, links: null }));
   } else {
-    const ol = h('ol', 'findings');
-    m.findings.forEach((f) => ol.append(findingItem(f)));
-    main.append(ol);
+    if (m.cards.length > 0) {
+      const ol = h('ol', 'findings');
+      m.cards.forEach((f) => ol.append(findingItem(f)));
+      main.append(ol);
+    }
+    if (m.collapsed) main.append(othersNode(m));
   }
 
   const dl = h('dl', 'facts');
@@ -447,5 +538,6 @@ export function render(state, { hostname = '' } = {}) {
 
   const focused = root.contains(document.activeElement) ? document.activeElement.closest('[data-finding]')?.dataset.finding : undefined;
   root.replaceChildren(main, dl);
+  showClampToggles(root);
   if (focused !== undefined) root.querySelector(`[data-finding="${CSS.escape(focused)}"] .finding-open`)?.focus({ preventScroll: true });
 }

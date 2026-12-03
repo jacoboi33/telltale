@@ -86,6 +86,7 @@ main > * { min-width: 0; }
   overflow-wrap: anywhere;
   min-width: 0;
 }
+.band { max-height: 60vh; overflow-y: auto; }
 .band[hidden] { display: none; }
 section:empty, #empty:empty { display: none; }
 .columns { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -119,7 +120,19 @@ section:empty, #empty:empty { display: none; }
 }
 .caught-badge { align-self: flex-start; margin: 0; padding: 0 var(--s1); border: 1px solid var(--green); border-radius: 4px; color: var(--green); font-size: 14px; letter-spacing: 0.04em; }
 .verdict-phrase { font-family: var(--font-heading); font-size: 20px; color: var(--muted); }
-.verdict-summary { font-size: 20px; }
+.verdict-summary { font-size: 18px; }
+/* Text clamped to a few lines; a "more" toggle opens it. */
+.clamp-wrap { min-width: 0; max-width: 100%; }
+.clamp { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+.verdict-summary.clamp { -webkit-line-clamp: 3; line-clamp: 3; }
+.finding-explanation.clamp { -webkit-line-clamp: 4; line-clamp: 4; }
+.clamp--open { display: block; -webkit-line-clamp: unset; line-clamp: unset; overflow: visible; }
+.clamp-toggle, .evidence-more, .others-toggle { min-height: 0; padding: 0 var(--s1); font-size: 13px; color: var(--note); border-color: transparent; text-decoration: underline; }
+.others-toggle { min-height: 28px; text-decoration: none; border-color: var(--control); color: var(--muted); }
+.others { display: grid; gap: var(--s1); width: 100%; justify-items: start; }
+.others .findings { margin: 0; }
+.finding-actions { margin-left: auto; display: inline-flex; gap: 6px; }
+.finding-actions button { min-height: 28px; font-size: 13px; margin: 0; }
 .no-findings { color: var(--muted); }
 .step-link, .evidence-link, .finding-open, .finding-clear, .stepper-part, .copy-id { min-height: 32px; }
 .step-link, .evidence-link { min-height: 0; padding: 0 var(--s1); color: var(--note); border-color: transparent; text-decoration: underline; }
@@ -136,8 +149,7 @@ section:empty, #empty:empty { display: none; }
 .finding--note { border-left-color: var(--note); }
 .finding--active { border-style: dashed; border-color: var(--focus); background: var(--selection); }
 .finding-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1); }
-.finding-explanation, .finding-evidence { margin: var(--s1) 0 0; }
-.finding-open, .finding-clear { margin: var(--s1) var(--s1) 0 0; }
+.finding-explanation, .finding-evidence { margin: 4px 0 0; }
 .chip--severity { text-transform: lowercase; }
 .chip--error { color: var(--red); border-color: var(--red); }
 .chip--warning { color: var(--amber); border-color: var(--amber); }

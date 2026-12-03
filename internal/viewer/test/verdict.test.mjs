@@ -464,3 +464,60 @@ test('a guard that points at no step is not a story: the generic line stays', ()
   assert.equal(m.caught, false);
   assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) was followed by a passing test run (step 7).');
 });
+
+// ---- A band that stays short for a long session (viewer-design task 28) ----
+import { collapsedSummary, EVIDENCE_LINKS_SHOWN } from '../js/verdict.js';
+import { prop, rule } from './cssrules.mjs';
+
+const mkf = (severity, rule_id, evidence_steps = [], explanation = 'x') => ({ rule_id, explanation, severity, evidence: [], evidence_steps });
+
+test('collapsedSummary counts warnings and notes', () => {
+  assert.equal(collapsedSummary([]), null);
+  assert.equal(collapsedSummary([mkf('warning', 'A')]), '1 warning');
+  assert.equal(collapsedSummary([mkf('warning', 'A'), mkf('warning', 'B'), mkf('warning', 'C'), mkf('note', 'D')]), '3 warnings, 1 note');
+  assert.equal(collapsedSummary([mkf('note', 'A'), mkf('note', 'B')]), '2 notes');
+});
+
+test('errors are cards; warnings and notes are collapsed behind one line', () => {
+  const exp = { ...sample, verdict: { ...sample.verdict, verdict: 'UNVERIFIED', findings: [mkf('note', 'N'), mkf('error', 'E'), mkf('warning', 'W1'), mkf('warning', 'W2'), mkf('mystery', 'M')] } };
+  const m = verdictModel(sessionOf(exp), null);
+  assert.deepEqual(m.cards.map((f) => f.ruleId), ['E', 'M'], 'an unknown severity is never hidden');
+  assert.deepEqual(m.collapsed.findings.map((f) => f.ruleId), ['N', 'W1', 'W2']);
+  assert.equal(m.collapsed.text, '2 warnings, 1 note');
+  assert.deepEqual(m.findings.map((f) => f.number), [1, 2, 3, 4, 5], 'finding numbers stay those of the export');
+});
+
+test('with no error the band has only the collapsed line, and with no finding neither', () => {
+  const exp = { ...sample, verdict: { ...sample.verdict, findings: [mkf('warning', 'W')] } };
+  const m = verdictModel(sessionOf(exp), null);
+  assert.equal(m.cards.length, 0);
+  assert.equal(m.collapsed.text, '1 warning');
+  const none = verdictModel(sessionOf({ ...sample, verdict: { ...sample.verdict, findings: [] } }), null);
+  assert.equal(none.collapsed, null);
+});
+
+test('the active finding opens the collapsed group it is in', () => {
+  const exp = { ...sample, verdict: { ...sample.verdict, findings: [mkf('error', 'E'), mkf('warning', 'W')] } };
+  assert.equal(verdictModel(sessionOf(exp), null).collapsed.forcedOpen, false);
+  assert.equal(verdictModel(sessionOf(exp), 1).collapsed.forcedOpen, true);
+  assert.equal(verdictModel(sessionOf(exp), 0).collapsed.forcedOpen, false);
+});
+
+test('a finding with many evidence steps shows the first five links and "+N more"', () => {
+  const s = sessionOf(sample);
+  const seqs = s.export.events.map((e) => e.seq);
+  const exp = { ...s.export, verdict: { ...s.export.verdict, findings: [{ ...mkf('error', 'E'), evidence: seqs }] } };
+  const f = verdictModel(sessionOf(exp), null).findings[0];
+  assert.equal(EVIDENCE_LINKS_SHOWN, 5);
+  assert.equal(f.evidenceShown.length, Math.min(5, f.evidenceLinks.length));
+  assert.equal(f.evidenceMore, f.evidenceLinks.length - f.evidenceShown.length);
+  assert.ok(f.evidenceLinks.length > 5 && f.evidenceMore > 0);
+});
+
+test('the summary and finding text are clamped, and the band is at most 60% of the window', () => {
+  assert.equal(prop('.verdict-summary.clamp', '-webkit-line-clamp'), '3');
+  assert.equal(prop('.finding-explanation.clamp', '-webkit-line-clamp'), '4');
+  assert.match(prop('.band', 'max-height'), /60vh/);
+  assert.match(prop('.band', 'overflow-y') ?? prop('.band', 'overflow'), /auto/);
+  assert.match(rule('.clamp--open'), /-webkit-line-clamp:\s*unset|display:\s*block/);
+});

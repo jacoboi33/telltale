@@ -200,7 +200,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: title "Step 108 · Test run · <label>" in 18 px on at most two lines; the command in a `white-space: pre` block of at most 220 px with a "Show all" toggle when cut; the output block at most 420 px, opened at its end for a test run; a prompt in full in a quotation block with the same limit.
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 28. Verdict band that stays short (V4)
+- [x] 28. Verdict band that stays short (V4)
   - Tests first: errors as cards; warnings and notes behind "3 warnings, 1 note · Show"; at most five evidence links and "+N more"; finding text and summary clamped with a "more" toggle; the band at most about 60% of the window on load for any session (stylesheet limits).
   - **Done when:** `node --test internal/viewer/` passes.
 
