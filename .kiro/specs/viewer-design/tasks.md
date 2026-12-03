@@ -163,8 +163,8 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - The samples are re-exported by the recorder from the original recordings and are never edited by hand. The "step and guard members" test fails until that is done.
   - **Done when:** `node --test internal/viewer/` passes except the re-export test, which is named in the final report.
 
-- [ ] 19. Viewer: step numbers come from `event.step`
-  - Tests first: when every event of an export has an integer `step`, `foldSteps` numbers its Steps with it and `evidence_steps` of a finding feed the evidence links; older exports (no `step`) keep the viewer's own numbering; a test that the two agree on all three samples (compared where `step` is present).
+- [x] 19. Viewer: step numbers come from `event.step`
+  - Tests first: when every event of an export has an integer `step`, `foldSteps` numbers its Steps with it; one event without an integer `step` (or a number below 1) makes the viewer number the whole export itself, as it does for older exports; a test that the two agree on the recorder's golden file and on all three samples (a sample without `step` is skipped there, and `samples.test.mjs` reports it). Evidence links keep resolving a seq to its Step, so they show the recorder's number without reading `evidence_steps`; the test checks that `evidence_steps` equals what the viewer derives.
   - **Done when:** `node --test internal/viewer/` passes.
 
 - [ ] 20. Viewer: the story of a caught session

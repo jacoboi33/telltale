@@ -144,8 +144,11 @@ export function foldSteps(events, pairings) {
     target.seqs.push(p.seq);
   }
 
+  // The recorder numbers the steps (event.step). An export from before that member existed,
+  // or one where any event lacks a whole number from 1, is numbered here in the same way.
+  const fromRecorder = events.length > 0 && events.every((e) => Number.isInteger(e.step) && e.step >= 1);
   steps.forEach((s, i) => {
-    s.stepNumber = i + 1;
+    s.stepNumber = fromRecorder ? (s.pre ?? s.post ?? s.event).step : i + 1;
     s.seqs.sort((x, y) => x - y);
   });
   return { steps, ignoredPairings };

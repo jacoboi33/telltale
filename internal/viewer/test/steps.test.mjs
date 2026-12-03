@@ -364,3 +364,59 @@ test('Property 3: each permission attaches to exactly one step, matched or by ne
     steps.forEach((s, k) => assert.deepEqual(s.seqs.filter((q) => !perms.some((p) => p.seq === q)), withoutPerms[k], `seed ${seed}`));
   }
 });
+
+// ---- Step numbers come from the recorder (event.step) when every event has one ----
+
+const withSteps = (events, steps) => events.map((e, i) => ({ ...e, step: steps[i] }));
+
+test('every event has an integer step: a Step takes the number the recorder gave it', () => {
+  // The recorder numbers a paired Pre and Post as one step, and may skip nothing, but the
+  // viewer must not renumber: here the recorder says 5, 6, 7 and the viewer shows 5, 6, 7.
+  const events = withSteps([ev(1, 'UserPromptSubmit', 'prompt'), pre(2, 'command'), post(3, 'command'), ev(4, 'Stop', 'stop')], [5, 6, 6, 7]);
+  const { steps } = foldSteps(events, [pair(2, 3)]);
+  assert.deepEqual(steps.map((s) => s.stepNumber), [5, 6, 7]);
+});
+
+test('an older export (no step) keeps the viewer\'s own numbering', () => {
+  const events = [ev(1, 'UserPromptSubmit', 'prompt'), pre(2, 'command'), post(3, 'command'), ev(4, 'Stop', 'stop')];
+  assert.deepEqual(foldSteps(events, [pair(2, 3)]).steps.map((s) => s.stepNumber), [1, 2, 3]);
+});
+
+test('a step missing on one event, or not an integer, means the whole export is numbered by the viewer', () => {
+  const base = [ev(1, 'UserPromptSubmit', 'prompt'), pre(2, 'command'), post(3, 'command'), ev(4, 'Stop', 'stop')];
+  for (const bad of [[9, 9, 9, undefined], [9, 9, 9, null], [9, 9, 9, '4'], [9, 9, 9, 4.5], [9, 9, 9, 0]]) {
+    const events = withSteps(base, bad);
+    assert.deepEqual(foldSteps(events, [pair(2, 3)]).steps.map((s) => s.stepNumber), [1, 2, 3], JSON.stringify(bad));
+  }
+});
+
+// The recorder's golden export has steps and permission requests. The three bundled samples
+// are checked too, once the recorder has re-exported them with the member (samples.test.mjs
+// is the test that fails until then).
+const stripSteps = (exp) => ({ ...exp, events: exp.events.map(({ step, ...rest }) => rest) });
+const readExport = (rel) => JSON.parse(readFileSync(fileURLToPath(new URL(rel, import.meta.url)), 'utf8'));
+const sampleIndex = readExport('../sample/index.json');
+
+for (const [name, rel] of [
+  ['the recorder golden file', '../../../testdata/export/median-fix.export.json'],
+  ...sampleIndex.map((e) => [`sample ${e.file}`, `../sample/${e.file}`]),
+]) {
+  test(`the recorder's step numbers and the viewer's own agree on ${name}`, (t) => {
+    const exp = readExport(rel);
+    if (!exp.events.every((e) => Number.isInteger(e.step))) {
+      t.skip('no step member yet: samples.test.mjs reports that the sample needs re-export');
+      return;
+    }
+    const own = foldSteps(stripSteps(exp).events, exp.pairings).steps;
+    const recorded = foldSteps(exp.events, exp.pairings).steps;
+    assert.deepEqual(recorded.map((s) => s.stepNumber), own.map((s) => s.stepNumber));
+    const byStep = new Map();
+    for (const e of exp.events) byStep.set(e.seq, e.step);
+    for (const s of own) for (const q of s.seqs) assert.equal(byStep.get(q), s.stepNumber, `seq ${q}`);
+    // The step numbers the recorder wrote into the findings are the viewer's step numbers too.
+    const seqStep = new Map(own.flatMap((s) => s.seqs.map((q) => [q, s.stepNumber])));
+    for (const f of exp.verdict.findings) {
+      assert.deepEqual(f.evidence_steps, [...new Set(f.evidence.map((q) => seqStep.get(q)))].sort((a, b) => a - b));
+    }
+  });
+}
