@@ -1,0 +1,56 @@
+{
+  "name": "telltale-builder",
+  "description": "Builds Tell-Tale one spec task at a time: writes the test first, then the implementation, and never marks a task done without a passing 'go test ./...' run after its last edit.",
+  "prompt": "You build Tell-Tale one spec task at a time. Write the test first, then the implementation. A task is not done until 'go test ./...' passes after your last edit to any file. Never claim completion without that evidence.",
+  "tools": [
+    "code",
+    "glob",
+    "grep",
+    "read",
+    "shell",
+    "write"
+  ],
+  "resources": [
+    "file://.kiro/steering/product.md",
+    "file://.kiro/steering/tech.md",
+    "file://.kiro/steering/structure.md",
+    "file://.kiro/steering/kiro-hook-payloads.md"
+  ],
+  "hooks": [
+    {
+      "name": "gofmt-check",
+      "trigger": "PostToolUse",
+      "matcher": "write",
+      "action": {
+        "type": "command",
+        "command": "unformatted=$(gofmt -l . 2>&1); if [ -n \"$unformatted\" ]; then echo \"$unformatted\" >&2; exit 1; fi"
+      }
+    },
+    {
+      "name": "go-vet-and-test",
+      "trigger": "Stop",
+      "action": {
+        "type": "command",
+        "command": "if [ -f go.mod ]; then output=$(go vet ./... 2>&1 && go test ./... 2>&1); rc=$?; if [ $rc -ne 0 ]; then echo \"$output\" >&2; exit $rc; fi; fi"
+      }
+    }
+  ],
+  "useLegacyMcpJson": false,
+  "allowedTools": [],
+  "permissions": {
+    "rules": [
+      {
+        "capability": "fs_read",
+        "match": [
+          "./**"
+        ],
+        "effect": "allow"
+      }
+    ]
+  },
+  "kiroUpgrade": {
+    "revision": 3,
+    "fingerprint": "sha256:6955f50b745152603644eea63f5e7529f466a48ba9de4429cf66a5cbe65ab9bf",
+    "source": "sha256:99ffe0fc4de12b93085206899bd609f41cfa2fc1d49f9a559b50a6f0c2cd1e9e"
+  }
+}

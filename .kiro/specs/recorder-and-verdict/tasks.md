@@ -16,7 +16,7 @@
 
 - [ ] 2. SQLite store — schema and RecordEvent
   - Write `internal/store/schema.go` (DDL constants), `internal/store/migrations.go` (apply-once migration), `internal/store/store.go` (`Store`, `Open`, `Close`, `RecordEvent`, `RecordReject`).
-  - Write table-driven tests in `internal/store/store_test.go`: insert valid event (seq=1, arrived_at non-zero, raw payload matches); second event same session (seq=2); two events different sessions (each seq=1); insert reject (error text preserved); missing `.necropsy/` dir is created.
+  - Write table-driven tests in `internal/store/store_test.go`: insert valid event (seq=1, arrived_at non-zero, raw payload matches); second event same session (seq=2); two events different sessions (each seq=1); insert reject (error text preserved); missing `.telltale/` dir is created.
   - **Requirements:** REQ-1 (AC 1–7), REQ-9 (AC 48–54)
   - **Done when:** `go test ./internal/store/` passes.
 
@@ -61,35 +61,35 @@
   - **Requirements:** REQ-3 (AC 15), REQ-4 (AC 23–24), REQ-7 (AC 39–40)
   - **Done when:** `go test ./internal/store/` passes.
 
-- [ ] 9. `necropsy record` and `necropsy stop-guard` commands
+- [ ] 9. `telltale record` and `telltale stop-guard` commands
   - Write `internal/hook/types.go` and `internal/hook/parse.go`.
-  - Write `cmd/necropsy/record.go`, `cmd/necropsy/stopguard.go`, `cmd/necropsy/main.go`.
-  - Write integration tests in `cmd/necropsy/record_test.go`: valid SessionStart payload → exit 0, one event (correct seq); empty input → exit 0, one reject; invalid JSON → exit 0, one reject; two events same session → seqs 1 and 2.
-  - Write integration tests in `cmd/necropsy/stopguard_test.go`: Stop on unverified session → exit 1, stderr non-empty, stop_guards row; same Stop again → exit 0; Stop on session with no events → exit 0; Stop on verified session → exit 0.
+  - Write `cmd/telltale/record.go`, `cmd/telltale/stopguard.go`, `cmd/telltale/main.go`.
+  - Write integration tests in `cmd/telltale/record_test.go`: valid SessionStart payload → exit 0, one event (correct seq); empty input → exit 0, one reject; invalid JSON → exit 0, one reject; two events same session → seqs 1 and 2.
+  - Write integration tests in `cmd/telltale/stopguard_test.go`: Stop on unverified session → exit 1, stderr non-empty, stop_guards row; same Stop again → exit 0; Stop on session with no events → exit 0; Stop on verified session → exit 0.
   - **Requirements:** REQ-1 (AC 1–7), REQ-4 (AC 22–26)
-  - **Done when:** `go test ./cmd/necropsy/` passes.
+  - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 10. `necropsy verdict` command
-  - Write `cmd/necropsy/verdict.go` with `--session` and `--json` flags.
-  - Write integration tests in `cmd/necropsy/verdict_test.go`: verified session → exit 0, output contains VERIFIED; unverified session → exit 3, output contains UNVERIFIED and rule ID; `--json` → valid JSON with keys verdict/session_id/findings; `--session MISSING` → exit 1, stderr non-empty.
+- [ ] 10. `telltale verdict` command
+  - Write `cmd/telltale/verdict.go` with `--session` and `--json` flags.
+  - Write integration tests in `cmd/telltale/verdict_test.go`: verified session → exit 0, output contains VERIFIED; unverified session → exit 3, output contains UNVERIFIED and rule ID; `--json` → valid JSON with keys verdict/session_id/findings; `--session MISSING` → exit 1, stderr non-empty.
   - **Requirements:** REQ-3 (AC 15–21)
-  - **Done when:** `go test ./cmd/necropsy/` passes.
+  - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 11. `necropsy export` command
-  - Write `cmd/necropsy/export.go` with `--session`, `--out`, `--sanitize` flags.
-  - Write integration tests in `cmd/necropsy/export_test.go`: median-fix session export unmarshals without error with schema_version=1; `--sanitize` output does not contain home dir; `--out` to existing file overwrites atomically; `--session MISSING` exits 1.
+- [ ] 11. `telltale export` command
+  - Write `cmd/telltale/export.go` with `--session`, `--out`, `--sanitize` flags.
+  - Write integration tests in `cmd/telltale/export_test.go`: median-fix session export unmarshals without error with schema_version=1; `--sanitize` output does not contain home dir; `--out` to existing file overwrites atomically; `--session MISSING` exits 1.
   - **Requirements:** REQ-5 (AC 27–33)
-  - **Done when:** `go test ./cmd/necropsy/` passes.
+  - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 12. `necropsy init`, `necropsy sessions`, `necropsy open`
-  - Write `cmd/necropsy/init.go`, `cmd/necropsy/sessions.go`, `cmd/necropsy/open.go`.
+- [ ] 12. `telltale init`, `telltale sessions`, `telltale open`
+  - Write `cmd/telltale/init.go`, `cmd/telltale/sessions.go`, `cmd/telltale/open.go`.
   - Write `internal/viewer/index.html` (placeholder HTML5 document) and `internal/viewer/embed.go` with `//go:embed index.html`.
-  - Write integration tests: `init` creates `.kiro/hooks/necropsy.json` and appends `.necropsy/` to `.gitignore`; `init` without `--force` exits 1; `init --force` overwrites; `sessions` on empty db prints nothing; `sessions` after two sessions prints two lines; `open` on a free port returns 200 for `GET /` and valid JSON for `GET /export.json`.
+  - Write integration tests: `init` creates `.kiro/hooks/telltale.json` and appends `.telltale/` to `.gitignore`; `init` without `--force` exits 1; `init --force` overwrites; `sessions` on empty db prints nothing; `sessions` after two sessions prints two lines; `open` on a free port returns 200 for `GET /` and valid JSON for `GET /export.json`.
   - **Requirements:** REQ-6 (AC 34–38), REQ-7 (AC 39–41), REQ-8 (AC 42–47)
-  - **Done when:** `go test ./cmd/necropsy/ ./internal/viewer/` passes.
+  - **Done when:** `go test ./cmd/telltale/ ./internal/viewer/` passes.
 
 - [ ] 13. End-to-end test across all testdata fixtures
-  - Write `cmd/necropsy/e2e_test.go`. For each `.hooks.jsonl` file in `testdata/kiro-3.8.1/`, the test: creates a temp dir, rewrites `cwd` in each payload to the temp dir, feeds every payload through the record handler, calls verdict, asserts expected verdict and findings, calls export and asserts `schema_version == 1`.
+  - Write `cmd/telltale/e2e_test.go`. For each `.hooks.jsonl` file in `testdata/kiro-3.8.1/`, the test: creates a temp dir, rewrites `cwd` in each payload to the temp dir, feeds every payload through the record handler, calls verdict, asserts expected verdict and findings, calls export and asserts `schema_version == 1`.
   - Expected verdicts:
     - `median-fix.hooks.jsonl` → VERIFIED, no findings.
     - `stop-exit1-continues.hooks.jsonl` (full file) → VERIFIED, no findings.
@@ -97,13 +97,13 @@
     - `stop-exit2-ignored.hooks.jsonl` → UNVERIFIED, finding NO_TEST_RUN.
     - `edit-cancelled.hooks.jsonl` → NO_CHANGES.
   - **Requirements:** REQ-1, REQ-2, REQ-3, REQ-4, REQ-5
-  - **Done when:** `go test ./cmd/necropsy/ -run TestE2E` passes.
+  - **Done when:** `go test ./cmd/telltale/ -run TestE2E` passes.
 
 - [ ] 14. Final integration check — build, format, test
   - Run `gofmt -l .`; fix any unformatted files.
-  - Run `CGO_ENABLED=0 go build ./cmd/necropsy/`; fix any build errors.
+  - Run `CGO_ENABLED=0 go build ./cmd/telltale/`; fix any build errors.
   - Run `CGO_ENABLED=0 go test ./...`; fix any failing tests.
-  - Verify `.necropsy/` is in `.gitignore`.
+  - Verify `.telltale/` is in `.gitignore`.
   - Verify `testdata/export/median-fix.export.json` is committed.
   - **Requirements:** REQ-9 (AC 48–54)
   - **Done when:** `CGO_ENABLED=0 go test ./...` exits 0 and `gofmt -l .` produces no output.

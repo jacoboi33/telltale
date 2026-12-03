@@ -3,24 +3,24 @@
 
 ## Introduction
 
-Necropsy is a local-first flight recorder and autopsy for Kiro agent sessions. This spec covers the Go CLI — the `record`, `verdict`, `stop-guard`, `export`, `init`, `sessions`, and `open` subcommands — and the JSON export file format the browser viewer will consume. The browser viewer itself is a separate spec.
+Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec covers the Go CLI — the `record`, `verdict`, `stop-guard`, `export`, `init`, `sessions`, and `open` subcommands — and the JSON export file format the browser viewer will consume. The browser viewer itself is a separate spec.
 
 ## Requirements
 
-### REQ-1: `necropsy record` — event ingestion
+### REQ-1: `telltale record` — event ingestion
 
-**WHEN** `necropsy record` is invoked with a valid Kiro hook JSON payload on stdin,  
-**THE SYSTEM SHALL** parse the payload, derive the project root from the payload's `cwd` field, open (or create) the SQLite database at `<project_root>/.necropsy/necropsy.db`, assign an arrival timestamp and a per-session monotonically increasing sequence number, store the raw payload bytes verbatim, and exit 0 without printing anything to stdout or stderr.
+**WHEN** `telltale record` is invoked with a valid Kiro hook JSON payload on stdin,  
+**THE SYSTEM SHALL** parse the payload, derive the project root from the payload's `cwd` field, open (or create) the SQLite database at `<project_root>/.telltale/telltale.db`, assign an arrival timestamp and a per-session monotonically increasing sequence number, store the raw payload bytes verbatim, and exit 0 without printing anything to stdout or stderr.
 
 **Acceptance criteria:**
 
 1. Given a valid JSON payload with `session_id`, `hook_event_name`, and `cwd`, the event is inserted into the `events` table with `arrived_at` set to the wall-clock time at arrival (UTC, microsecond resolution) and `seq` equal to one more than the current maximum `seq` for that `session_id` (starting at 1 for the first event of a session), with the assignment made atomically inside a SQLite `BEGIN IMMEDIATE` transaction so concurrent `record` calls for the same session cannot duplicate a sequence number.
 2. Given a JSON payload where a field documented as optional is absent, that field is stored as NULL in the corresponding column (or as the string `"unavailable"` in the JSON export); no default value is substituted and no error is returned.
-3. Given an empty stdin (zero bytes), `necropsy record` exits 0, prints nothing, and inserts one row into the `rejects` table containing the raw input (empty string), a timestamp, and an error description.
-4. Given a stdin payload that is not valid JSON (e.g. truncated, binary garbage), `necropsy record` exits 0, prints nothing, and inserts one row into the `rejects` table with the raw bytes and an error description.
-5. Given a valid payload whose `cwd` resolves to a directory that does not yet have a `.necropsy/` subdirectory, `necropsy record` creates `.necropsy/` and `necropsy.db` before inserting the event.
-6. `necropsy record` completes in under 50 ms on a laptop for a single event (measured from process start to process exit, excluding cold SQLite page faults on first run).
-7. `necropsy record` never writes to stdout under any input condition; it may write to stderr only when the SQLite database itself cannot be opened or written.
+3. Given an empty stdin (zero bytes), `telltale record` exits 0, prints nothing, and inserts one row into the `rejects` table containing the raw input (empty string), a timestamp, and an error description.
+4. Given a stdin payload that is not valid JSON (e.g. truncated, binary garbage), `telltale record` exits 0, prints nothing, and inserts one row into the `rejects` table with the raw bytes and an error description.
+5. Given a valid payload whose `cwd` resolves to a directory that does not yet have a `.telltale/` subdirectory, `telltale record` creates `.telltale/` and `telltale.db` before inserting the event.
+6. `telltale record` completes in under 50 ms on a laptop for a single event (measured from process start to process exit, excluding cold SQLite page faults on first run).
+7. `telltale record` never writes to stdout under any input condition; it may write to stderr only when the SQLite database itself cannot be opened or written.
 
 ### REQ-2: Event normalisation
 
@@ -37,9 +37,9 @@ Necropsy is a local-first flight recorder and autopsy for Kiro agent sessions. T
 13. A `PostToolUse` event is **paired** with a `PreToolUse` event if and only if both have equal `tool_name` and equal `tool_input` (deep equality of the JSON object), and no other unpaired `PreToolUse` for the same `tool_name` and `tool_input` exists between them in sequence order; if no such unique prior unpaired `PreToolUse` exists, the `PostToolUse` is left unpaired.
 14. A test run is classified as **cached** when its `tool_response` contains the substring `(cached)`.
 
-### REQ-3: `necropsy verdict` — fixed-rule analysis
+### REQ-3: `telltale verdict` — fixed-rule analysis
 
-**WHEN** `necropsy verdict [--session ID] [--json]` is invoked,  
+**WHEN** `telltale verdict [--session ID] [--json]` is invoked,  
 **THE SYSTEM SHALL** apply deterministic rules to the stored and normalised events for the specified session (or the most recent session if `--session` is omitted) and report the outcome.
 
 **Acceptance criteria:**
@@ -64,22 +64,22 @@ Necropsy is a local-first flight recorder and autopsy for Kiro agent sessions. T
 20. With `--json`, the command prints a single JSON object to stdout with keys `verdict`, `session_id`, `findings` (array), and `exit_code`; the human-readable output is suppressed.
 21. If `--session` is given but no session with that ID exists, the command exits with code 1 and prints an error to stderr.
 
-### REQ-4: `necropsy stop-guard` — stop hook integration
+### REQ-4: `telltale stop-guard` — stop hook integration
 
-**WHEN** `necropsy stop-guard` is invoked (wired to Kiro's Stop hook),  
+**WHEN** `telltale stop-guard` is invoked (wired to Kiro's Stop hook),  
 **THE SYSTEM SHALL** record the Stop event, run the verdict, and conditionally block the agent.
 
 **Acceptance criteria:**
 
-22. `necropsy stop-guard` reads the Stop payload from stdin, records it via the same path as `necropsy record` (REQ-1), then computes the verdict for the payload's `session_id`.
-23. If the verdict is `UNVERIFIED` and the session has not previously been warned (no row in `stop_guards` for this `session_id`), `necropsy stop-guard` writes a plain-English message to stderr listing the findings with the exact next step (e.g., "Run your tests and ensure they pass."), inserts a row into `stop_guards` marking the session as warned, and exits with code 1.
-24. In every other case (verdict is `VERIFIED`, `NO_CHANGES`, or the session has already been warned), `necropsy stop-guard` prints nothing and exits 0.
+22. `telltale stop-guard` reads the Stop payload from stdin, records it via the same path as `telltale record` (REQ-1), then computes the verdict for the payload's `session_id`.
+23. If the verdict is `UNVERIFIED` and the session has not previously been warned (no row in `stop_guards` for this `session_id`), `telltale stop-guard` writes a plain-English message to stderr naming the finding and the exact next step (e.g., "telltale: mathx/median.go was edited after the last test run, so nothing shows the change works. Run the tests before you finish."), inserts a row into `stop_guards` marking the session as warned, and exits with code 1.
+24. In every other case (verdict is `VERIFIED`, `NO_CHANGES`, or the session has already been warned), `telltale stop-guard` prints nothing and exits 0.
 25. Exit code 1 is deliberate and signals Kiro to continue the current turn; exit code 0 means Kiro stops normally. Exit code 2 must never be used (measured behaviour: exit 2 caused Kiro to stop without continuing).
 26. A session is warned at most once; subsequent Stop events for the same session always exit 0 regardless of verdict.
 
-### REQ-5: `necropsy export` — JSON export for the viewer
+### REQ-5: `telltale export` — JSON export for the viewer
 
-**WHEN** `necropsy export --session ID --out FILE [--sanitize]` is invoked,  
+**WHEN** `telltale export --session ID --out FILE [--sanitize]` is invoked,  
 **THE SYSTEM SHALL** write a single JSON file that the browser viewer can load with no server.
 
 **Acceptance criteria:**
@@ -92,42 +92,42 @@ Necropsy is a local-first flight recorder and autopsy for Kiro agent sessions. T
 32. If the output file already exists, it is overwritten atomically (write to a temp file, then rename).
 33. If `--session` names a session that does not exist, the command exits 1 with an error on stderr.
 
-### REQ-6: `necropsy init` — project setup
+### REQ-6: `telltale init` — project setup
 
-**WHEN** `necropsy init` is run in a project directory,  
+**WHEN** `telltale init` is run in a project directory,  
 **THE SYSTEM SHALL** write the Kiro hook configuration and update `.gitignore`.
 
 **Acceptance criteria:**
 
-34. `necropsy init` writes `.kiro/hooks/necropsy.json` into the current working directory, configured to pipe the following events to `necropsy record`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`; and to pipe `Stop` to `necropsy stop-guard`.
-35. If `.kiro/hooks/necropsy.json` already exists and `--force` is not specified, `necropsy init` exits 1 with an error message and does not overwrite the file.
+34. `telltale init` writes `.kiro/hooks/telltale.json` into the current working directory, configured to pipe the following events to `telltale record`: `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`; and to pipe `Stop` to `telltale stop-guard`.
+35. If `.kiro/hooks/telltale.json` already exists and `--force` is not specified, `telltale init` exits 1 with an error message and does not overwrite the file.
 36. With `--force`, the file is overwritten.
-37. `necropsy init` appends `.necropsy/` to `.gitignore` in the current directory if that line is not already present; if `.gitignore` does not exist it is created.
-38. `necropsy init` prints the paths of files it created or modified.
+37. `telltale init` appends `.telltale/` to `.gitignore` in the current directory if that line is not already present; if `.gitignore` does not exist it is created.
+38. `telltale init` prints the paths of files it created or modified.
 
-### REQ-7: `necropsy sessions` — session listing
+### REQ-7: `telltale sessions` — session listing
 
-**WHEN** `necropsy sessions` is invoked,  
+**WHEN** `telltale sessions` is invoked,  
 **THE SYSTEM SHALL** list recorded sessions.
 
 **Acceptance criteria:**
 
-39. `necropsy sessions` prints one line per session in descending order of start time: `session_id  start_time  event_count  verdict`.
+39. `telltale sessions` prints one line per session in descending order of start time: `session_id  start_time  event_count  verdict`.
 40. `verdict` in the listing is computed on demand from stored events using the same rules as REQ-3; it is one of `VERIFIED`, `NO_CHANGES`, `UNVERIFIED`, or `UNKNOWN` (if the session has no events).
 41. With `--json`, the command outputs a JSON array of objects with the same fields.
 
-### REQ-8: `necropsy open` — embedded viewer server
+### REQ-8: `telltale open` — embedded viewer server
 
-**WHEN** `necropsy open [--session ID] [--port N]` is invoked,  
+**WHEN** `telltale open [--session ID] [--port N]` is invoked,  
 **THE SYSTEM SHALL** serve the embedded viewer and the session's export on localhost only.
 
 **Acceptance criteria:**
 
-42. `necropsy open` starts an HTTP server bound exclusively to `127.0.0.1` on the specified port (default 7999) and serves the embedded static files from `internal/viewer/` at the root path.
-43. The server also serves the session's export JSON at `/export.json` (generated in memory using the same logic as `necropsy export`, without `--sanitize`).
+42. `telltale open` starts an HTTP server bound exclusively to `127.0.0.1` on the specified port (default 7999) and serves the embedded static files from `internal/viewer/` at the root path.
+43. The server also serves the session's export JSON at `/export.json` (generated in memory using the same logic as `telltale export`, without `--sanitize`).
 44. If `--session` is omitted, the most recent session is used.
 45. The server is read-only: it serves no write endpoints and executes no recorded commands.
-46. `necropsy open` prints the URL it is serving to stdout (e.g., `http://127.0.0.1:7999`).
+46. `telltale open` prints the URL it is serving to stdout (e.g., `http://127.0.0.1:7999`).
 47. `internal/viewer/index.html` is a placeholder HTML file for this spec; the real viewer is provided by the browser-viewer spec.
 
 ### REQ-9: Non-functional requirements
@@ -140,4 +140,4 @@ Necropsy is a local-first flight recorder and autopsy for Kiro agent sessions. T
 51. No network calls are made at runtime (record, verdict, stop-guard, export, init, sessions, open all operate entirely on local files and the local SQLite database).
 52. Recorded text (tool responses, prompts, commands) is stored and exported as plain text; it is never interpreted as HTML, executed, or evaluated.
 53. Replay in the viewer never executes a recorded command or contacts a recorded tool endpoint; this is enforced at the HTTP server layer (read-only endpoints only).
-54. The SQLite database file is located at `<project_root>/.necropsy/necropsy.db`; the project root is always derived from the payload's `cwd` field, never from the process's working directory.
+54. The SQLite database file is located at `<project_root>/.telltale/telltale.db`; the project root is always derived from the payload's `cwd` field, never from the process's working directory.

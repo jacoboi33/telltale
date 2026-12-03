@@ -2,12 +2,12 @@
 inclusion: always
 ---
 
-# Necropsy — package structure
+# Tell-Tale — package structure
 
 ## Proposed layout
 
 ```
-cmd/necropsy/        main package; CLI entry point (record, verdict, export,
+cmd/telltale/        main package; CLI entry point (record, verdict, export,
                      init, mcp subcommands)
 
 internal/hook/       types for every hook event payload; JSON unmarshalling
@@ -23,7 +23,7 @@ testdata/kiro-3.8.1/ real payloads captured from kiro-cli 3.8.1
 
 ## Principles
 
-- `cmd/necropsy` wires subcommands together and owns os.Exit. It calls
+- `cmd/telltale` wires subcommands together and owns os.Exit. It calls
   internal packages; internal packages do not call each other in circles.
 - `internal/rules` has no I/O. It takes a slice of events and returns
   findings. This makes it straightforward to unit-test.
@@ -33,7 +33,7 @@ testdata/kiro-3.8.1/ real payloads captured from kiro-cli 3.8.1
   with `//go:embed`; the directory is also publishable as-is.
 - `testdata/` is read-only at test time. Tests that need a writable
   database create a temp directory via `t.TempDir()`.
-- Real session data lives in `.necropsy/` at runtime, excluded from Git
+- Real session data lives in `.telltale/` at runtime, excluded from Git
   via `.gitignore`.
 
 ## Naming

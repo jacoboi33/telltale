@@ -2,7 +2,7 @@
 inclusion: always
 ---
 
-# Necropsy — technology
+# Tell-Tale — technology
 
 ## Go version
 
@@ -30,7 +30,7 @@ system-library linking beyond what the Go runtime requires.
 
 ## Viewer
 
-The autopsy viewer is plain HTML, CSS and JavaScript — no framework, no build
+The viewer is plain HTML, CSS and JavaScript — no framework, no build
 step, no npm. Static files are embedded in the binary with `//go:embed` and
 also publishable as-is from the `internal/viewer/` directory.
 

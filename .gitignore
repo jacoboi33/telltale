@@ -1,5 +1,5 @@
 # real recordings never go into Git
-.necropsy/
+.telltale/
 *.db
 *.db-wal
 *.db-shm

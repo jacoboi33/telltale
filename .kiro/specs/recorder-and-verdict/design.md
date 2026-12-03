@@ -2,15 +2,15 @@
 
 ## Overview
 
-Necropsy is a local-first CLI that records Kiro hook events into a per-project SQLite database, applies deterministic verdict rules, and exports a JSON file the browser viewer reads. This document covers the Go CLI only; the browser viewer is a separate spec.
+Tell-Tale is a local-first CLI that records Kiro hook events into a per-project SQLite database, applies deterministic verdict rules, and exports a JSON file the browser viewer reads. This document covers the Go CLI only; the browser viewer is a separate spec.
 
-The binary is a single `necropsy` command with subcommands: `record`, `verdict`, `stop-guard`, `export`, `init`, `sessions`, `open`. All subcommands build with `CGO_ENABLED=0` using `modernc.org/sqlite`.
+The binary is a single `telltale` command with subcommands: `record`, `verdict`, `stop-guard`, `export`, `init`, `sessions`, `open`. All subcommands build with `CGO_ENABLED=0` using `modernc.org/sqlite`.
 
 ## Architecture
 
 ```
 ┌────────────────────────────────────────────────────────┐
-│  cmd/necropsy  (main, record, verdict, stopguard,      │
+│  cmd/telltale  (main, record, verdict, stopguard,      │
 │                export, init, sessions, open)           │
 │  owns os.Exit, os.Stdin, os.Stdout, os.Stderr          │
 └────────┬───────────────────────────────────────────────┘
@@ -26,7 +26,7 @@ The binary is a single `necropsy` command with subcommands: `record`, `verdict`,
 └────────────────────────────────────────────────────────┘
          │ SQLite
          ▼
-  <project_root>/.necropsy/necropsy.db
+  <project_root>/.telltale/telltale.db
 ```
 
 Data flows in one direction: `cmd` → `store` for writes; `store` → `norm` → `rules` → `export` for reads. Internal packages do not call `os.Exit` or read from `os.Stdin`. No internal package imports another internal package except `export` importing `norm` and `rules` (for pre-normalised data).
@@ -309,15 +309,15 @@ The full JSON export for this session is committed at `testdata/export/median-fi
 ## Package layout
 
 ```
-cmd/necropsy/
+cmd/telltale/
     main.go            — os.Exit wrapper; routes to subcommand handlers
-    record.go          — necropsy record
-    verdict.go         — necropsy verdict
-    stopguard.go       — necropsy stop-guard
-    export.go          — necropsy export
-    init.go            — necropsy init
-    sessions.go        — necropsy sessions
-    open.go            — necropsy open
+    record.go          — telltale record
+    verdict.go         — telltale verdict
+    stopguard.go       — telltale stop-guard
+    export.go          — telltale export
+    init.go            — telltale init
+    sessions.go        — telltale sessions
+    open.go            — telltale open
 
 internal/hook/
     types.go           — Go structs for every payload shape; JSON tags
@@ -378,7 +378,7 @@ The command string is `tool_input["command"]` (or `tool_input["cmd"]` if `comman
 go test, npm test, pnpm test, yarn test, pytest, cargo test, mvn test, gradle test, make test
 ```
 
-The list is overridable via a `.necropsy/config.json` file in the project root with key `"test_patterns": [...]`. If the config file is absent or malformed, the default list is used silently.
+The list is overridable via a `.telltale/config.json` file in the project root with key `"test_patterns": [...]`. If the config file is absent or malformed, the default list is used silently.
 
 ### Pairing algorithm (REQ-2 AC 13)
 
@@ -423,7 +423,7 @@ Overall verdict:
 
 ## Concurrency and sequence ordering
 
-Two concurrent `necropsy record` calls for the same session race to assign the next sequence number. The design uses `BEGIN IMMEDIATE` (which acquires a write lock at transaction start in SQLite WAL mode) to ensure the `SELECT MAX(seq)` and the `INSERT` are atomic. The loser blocks until the winner commits, then observes the winner's row and uses `MAX(seq)+1` correctly.
+Two concurrent `telltale record` calls for the same session race to assign the next sequence number. The design uses `BEGIN IMMEDIATE` (which acquires a write lock at transaction start in SQLite WAL mode) to ensure the `SELECT MAX(seq)` and the `INSERT` are atomic. The loser blocks until the winner commits, then observes the winner's row and uses `MAX(seq)+1` correctly.
 
 For different sessions, no serialisation is needed; each session's sequence is independent.
 
@@ -456,6 +456,7 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 
 - `record` and `stop-guard` never exit non-zero on bad input from the agent; they write to `rejects` and exit 0. This prevents hook errors from breaking the agent.
 - `record` exits non-zero only when the SQLite database cannot be opened or written (filesystem error, permissions).
+- `stop-guard` stderr message format: one or two plain-English sentences starting with `telltale:`, naming the finding and the exact next step. Example: `telltale: mathx/median.go was edited after the last test run, so nothing shows the change works. Run the tests before you finish.`
 - `verdict`, `export`, `sessions`: non-zero exit with stderr message on unknown session ID or I/O error.
 - `init`: non-zero exit if hook file exists and `--force` is not set.
 - `open`: non-zero exit if the port is in use.
@@ -466,7 +467,7 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 - Unit tests for every pure function in `internal/norm`, `internal/rules`, `internal/export`.
 - Table-driven tests with cases drawn directly from `testdata/kiro-3.8.1/` fixtures.
 - Property-based tests using `pgregory.net/rapid` for P1–P10 (see Correctness properties above).
-- Integration tests in `cmd/necropsy/` that drive subcommand handler functions directly (no subprocess).
+- Integration tests in `cmd/telltale/` that drive subcommand handler functions directly (no subprocess).
 - End-to-end test (`TestE2E`) that feeds every `.hooks.jsonl` fixture through record → verdict → export and asserts the expected verdict for each file.
 - All tests run with `CGO_ENABLED=0 go test ./...`; no build tags skip tests.
 
@@ -486,11 +487,11 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 
 7. **`--sanitize` redaction uses fixed regex patterns.** The pattern list in REQ-5 AC 31 is not exhaustive for all possible secret formats; it covers the common cases observed in Kiro sessions (GitHub tokens, OpenAI keys, Bearer tokens, `.env` style assignments). Users who need stronger redaction should post-process the export.
 
-8. **`necropsy open` generates export in memory without `--sanitize`.** The in-memory export for the viewer is not sanitised by default. If the user wants a sanitised viewer, they should use `necropsy export --sanitize` and serve the file separately.
+8. **`telltale open` generates export in memory without `--sanitize`.** The in-memory export for the viewer is not sanitised by default. If the user wants a sanitised viewer, they should use `telltale export --sanitize` and serve the file separately.
 
 9. **The browser viewer placeholder is a minimal valid HTML file.** `internal/viewer/index.html` contains a valid HTML5 document with a "viewer placeholder" message. It will be replaced wholesale by the browser-viewer spec; no logic from it carries forward.
 
-10. **Config file (`.necropsy/config.json`) absence is silent.** Missing or malformed config silently uses defaults. No error is printed; this avoids noise in hook output.
+10. **Config file (`.telltale/config.json`) absence is silent.** Missing or malformed config silently uses defaults. No error is printed; this avoids noise in hook output.
 
 11. **`seq` starts at 1.** The first event of a session has `seq = 1`. This is a 1-based index. Property P1 is defined over 1..N.
 
