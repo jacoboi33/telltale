@@ -1,0 +1,104 @@
+// Package export defines the JSON export schema for Tell-Tale session data.
+// The schema is consumed by the browser viewer.
+//
+// Null in JSON means "Kiro did not send this field"; the viewer shows it as
+// "unavailable". A null is never a guessed or defaulted value.
+package export
+
+import (
+	"encoding/json"
+	"time"
+)
+
+// Export is the top-level structure written to the export JSON file.
+type Export struct {
+	SchemaVersion int            `json:"schema_version"`
+	ExportedAt    time.Time      `json:"exported_at"`
+	Tool          ToolInfo       `json:"tool"`
+	Sanitized     bool           `json:"sanitized"`
+	Redactions    int            `json:"redactions"`
+	Session       SessionSummary `json:"session"`
+	Events        []ExportEvent  `json:"events"`
+	Pairings      []Pairing      `json:"pairings"`
+	Verdict       Verdict        `json:"verdict"`
+}
+
+// ToolInfo identifies the tool that produced the export.
+type ToolInfo struct {
+	Name    string `json:"name"`
+	Version string `json:"version"`
+}
+
+// SessionSummary holds the session-level metadata included in an export.
+type SessionSummary struct {
+	SessionID  string    `json:"session_id"`
+	Cwd        string    `json:"cwd"`
+	FirstSeen  time.Time `json:"first_seen"`
+	LastSeen   time.Time `json:"last_seen"`
+	EventCount int       `json:"event_count"`
+}
+
+// EventKind is the viewer-facing classification of one event.
+// It is a single value the viewer can switch on; it never needs re-derivation.
+type EventKind string
+
+const (
+	KindPrompt       EventKind = "prompt"
+	KindSessionStart EventKind = "session_start"
+	KindSessionEnd   EventKind = "session_end"
+	KindStop         EventKind = "stop"
+	KindPermission   EventKind = "permission"
+	KindCommand      EventKind = "command"
+	KindTestRun      EventKind = "test_run"
+	KindEdit         EventKind = "edit"
+	KindRead         EventKind = "read"
+	KindOther        EventKind = "other"
+)
+
+// ExportEvent is a normalised, export-ready representation of one hook event.
+//
+// Fields that Kiro did not send are JSON null and shown as "unavailable" in
+// the viewer. No field is guessed or defaulted.
+type ExportEvent struct {
+	Seq            int              `json:"seq"`
+	ArrivedAt      time.Time        `json:"arrived_at"`
+	HookEventName  string           `json:"hook_event_name"`
+	Kind           EventKind        `json:"kind"`
+	ToolName       *string          `json:"tool_name"`
+	ToolInput      *json.RawMessage `json:"tool_input"`
+	ToolResponse   *string          `json:"tool_response"`
+	Classification string           `json:"classification"`
+	Applied        bool             `json:"applied"`
+	IsTestRun      bool             `json:"is_test_run"`
+	ExitCode       *int             `json:"exit_code"`
+	IsCached       bool             `json:"is_cached"`
+	Diff           *string          `json:"diff"`
+	// Viewer convenience fields — null when not applicable.
+	Prompt  *string          `json:"prompt"`  // from UserPromptSubmit
+	Reason  *string          `json:"reason"`  // from SessionEnd
+	Path    *string          `json:"path"`    // file touched by an edit or read
+	Command *string          `json:"command"` // command string for command events
+	Payload *json.RawMessage `json:"payload"` // full recorded payload (sanitised when --sanitize)
+}
+
+// Pairing records that a PreToolUse at PreSeq was matched to a PostToolUse at PostSeq.
+type Pairing struct {
+	PreSeq  int `json:"pre_seq"`
+	PostSeq int `json:"post_seq"`
+}
+
+// Verdict holds the outcome of running the verdict rules over a session.
+type Verdict struct {
+	VerdictLabel string    `json:"verdict"`
+	SessionID    string    `json:"session_id"`
+	Summary      string    `json:"summary"`
+	Findings     []Finding `json:"findings"`
+}
+
+// Finding is one rule that fired during the verdict computation.
+type Finding struct {
+	RuleID      string `json:"rule_id"`
+	Explanation string `json:"explanation"`
+	Severity    string `json:"severity"` // "error", "warning", or "note"
+	Evidence    []int  `json:"evidence"`
+}

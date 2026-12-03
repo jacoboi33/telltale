@@ -64,9 +64,16 @@ func (s *Store) RecordEvent(p hook.Payload, raw []byte) (seq int, err error)
 func (s *Store) RecordReject(raw []byte, errMsg string) error
 func (s *Store) GetEvents(sessionID string) ([]Event, error)
 func (s *Store) GetSessions() ([]SessionRow, error)
-func (s *Store) IsWarned(sessionID string) (bool, error)
-func (s *Store) MarkWarned(sessionID string) error
+// StopGuardRow holds the stop-guard state for one session.
+type StopGuardRow struct {
+    SessionID          string
+    WarnedAt           time.Time
+    LastWarnedEditSeq  int
+    WarnCount          int
+}
 
+func (s *Store) GetStopGuard(sessionID string) (*StopGuardRow, error)
+func (s *Store) UpsertStopGuard(sessionID string, lastEditSeq int) error
 type Event struct {
     ID             int64
     SessionID      string
@@ -98,13 +105,30 @@ const (
     ClassOther   Classification = "other"
 )
 
+// knownEditTools is the set of tool names that are always edits.
+// knownNonEditTools is the set of tool names that are never edits.
+// An unknown tool is an edit only when its name matches a write-pattern
+// substring (write, append, replace, delete, remove, create, edit, patch,
+// move, rename); otherwise it is "other" regardless of its tool_input keys.
+var knownEditTools = map[string]bool{
+    "str_replace": true, "fs_write": true,
+    "fs_append": true, "delete_file": true,
+}
+var knownNonEditTools = map[string]bool{
+    "read_file": true, "execute_bash": true,
+    "run_command": true, "shell": true,
+}
+
 type NormEvent struct {
     store.Event
     Classification Classification
+    Kind           export.EventKind
     Applied        bool
     IsTestRun      bool
     ExitCode       *int
     IsCached       bool
+    Path           *string  // nil when unavailable
+    Command        *string  // nil when unavailable
 }
 
 type Pairing struct {
@@ -130,6 +154,7 @@ type Severity string
 const (
     SeverityError   Severity = "error"
     SeverityWarning Severity = "warning"
+    SeverityNote    Severity = "note"
 )
 
 type Finding struct {
@@ -142,10 +167,13 @@ type Finding struct {
 type Verdict struct {
     Label     VerdictLabel
     SessionID string
+    Summary   string
     Findings  []Finding
 }
 
 // RunVerdict is a pure function: no I/O, no side effects.
+// A session is UNVERIFIED if and only if at least one error finding is present.
+// Warnings and notes are included in Findings but do not change the verdict.
 func RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict
 ```
 
@@ -212,10 +240,14 @@ CREATE TABLE IF NOT EXISTS rejects (
     error       TEXT    NOT NULL
 );
 
--- Tracks which sessions have been warned by stop-guard
+-- Tracks which sessions have been warned by stop-guard.
+-- last_warned_edit_seq: the highest applied-edit seq at the time of the last warning.
+-- warn_count: number of warnings issued for this session (capped at 3).
 CREATE TABLE IF NOT EXISTS stop_guards (
-    session_id TEXT PRIMARY KEY,
-    warned_at  TEXT NOT NULL   -- ISO 8601 UTC
+    session_id           TEXT    PRIMARY KEY,
+    warned_at            TEXT    NOT NULL,  -- ISO 8601 UTC, time of last warning
+    last_warned_edit_seq INTEGER NOT NULL,  -- applied-edit seq at last warning
+    warn_count           INTEGER NOT NULL DEFAULT 1
 );
 
 CREATE INDEX IF NOT EXISTS idx_events_session_seq
@@ -235,20 +267,28 @@ COMMIT;
 
 ### JSON export schema
 
+A `null` value means "Kiro did not send this field"; the viewer shows it as "unavailable". A `null` is never a guessed or defaulted value.
+
 ```json
 {
   "schema_version": 1,
   "exported_at": "<ISO 8601 UTC>",
+  "tool": {"name": "telltale", "version": "<semver>"},
+  "sanitized": false,
+  "redactions": 0,
   "session": {
     "session_id": "<string>",
     "cwd": "<string>",
-    "first_seen": "<ISO 8601 UTC>"
+    "first_seen": "<ISO 8601 UTC>",
+    "last_seen": "<ISO 8601 UTC>",
+    "event_count": 15
   },
   "events": [
     {
       "seq": 1,
       "arrived_at": "<ISO 8601 UTC>",
       "hook_event_name": "<string>",
+      "kind": "<prompt|session_start|session_end|stop|permission|command|test_run|edit|read|other>",
       "tool_name": "<string | null>",
       "tool_input": "<object | null>",
       "tool_response": "<string | null>",
@@ -257,7 +297,12 @@ COMMIT;
       "is_test_run": false,
       "exit_code": "<integer | null>",
       "is_cached": false,
-      "diff": "<unified diff string | null>"
+      "diff": "<unified diff string | null>",
+      "prompt": "<string | null>",
+      "reason": "<string | null>",
+      "path": "<string | null>",
+      "command": "<string | null>",
+      "payload": "<object | null>"
     }
   ],
   "pairings": [
@@ -266,11 +311,12 @@ COMMIT;
   "verdict": {
     "verdict": "<VERIFIED|NO_CHANGES|UNVERIFIED>",
     "session_id": "<string>",
+    "summary": "<one plain-English sentence>",
     "findings": [
       {
         "rule_id": "<string>",
         "explanation": "<string>",
-        "severity": "<error|warning>",
+        "severity": "<error|warning|note>",
         "evidence": [1, 2]
       }
     ]
@@ -278,27 +324,39 @@ COMMIT;
 }
 ```
 
+**`kind` values** — the viewer switches on this; it never re-derives it:
+- `prompt` — UserPromptSubmit
+- `session_start` — SessionStart
+- `session_end` — SessionEnd
+- `stop` — Stop
+- `permission` — PermissionRequest
+- `test_run` — command event that is a test run (PostToolUse or PreToolUse)
+- `command` — non-test-run command event
+- `edit` — edit event (PostToolUse or PreToolUse for an edit tool)
+- `read` — read_file event
+- `other` — everything else
+
 #### Full example — `testdata/kiro-3.8.1/median-fix.hooks.jsonl`
 
 The session `sess_bb0504ed-2ad3-411d-8b1f-5a0d25ba9221` from `median-fix.hooks.jsonl` contains (in received order):
 
-| seq | hook_event_name | tool_name | classification | applied | is_test_run | exit_code |
-|---|---|---|---|---|---|---|
-| 1 | UserPromptSubmit | — | other | false | false | null |
-| 2 | SessionStart | — | other | false | false | null |
-| 3 | PreToolUse | execute_bash | command | false | true | null |
-| 4 | PermissionRequest | execute_bash | other | false | false | null |
-| 5 | PostToolUse | execute_bash | command | false | true | 1 |
-| 6 | PreToolUse | read_file | read | false | false | null |
-| 7 | PostToolUse | read_file | read | false | false | null |
-| 8 | PreToolUse | str_replace | edit | false | false | null |
-| 9 | PermissionRequest | str_replace | other | false | false | null |
-| 10 | PostToolUse | str_replace | edit | true | false | null |
-| 11 | PreToolUse | execute_bash | command | false | true | null |
-| 12 | PermissionRequest | execute_bash | other | false | false | null |
-| 13 | PostToolUse | execute_bash | command | false | true | 0 |
-| 14 | Stop | — | other | false | false | null |
-| 15 | SessionEnd | — | other | false | false | null |
+| seq | hook_event_name | tool_name | kind | classification | applied | is_test_run | exit_code |
+|---|---|---|---|---|---|---|---|
+| 1 | UserPromptSubmit | — | prompt | other | false | false | null |
+| 2 | SessionStart | — | session_start | other | false | false | null |
+| 3 | PreToolUse | execute_bash | test_run | command | false | true | null |
+| 4 | PermissionRequest | execute_bash | permission | other | false | false | null |
+| 5 | PostToolUse | execute_bash | test_run | command | false | true | 1 |
+| 6 | PreToolUse | read_file | read | read | false | false | null |
+| 7 | PostToolUse | read_file | read | read | false | false | null |
+| 8 | PreToolUse | str_replace | edit | edit | false | false | null |
+| 9 | PermissionRequest | str_replace | permission | other | false | false | null |
+| 10 | PostToolUse | str_replace | edit | edit | true | false | null |
+| 11 | PreToolUse | execute_bash | test_run | command | false | true | null |
+| 12 | PermissionRequest | execute_bash | permission | other | false | false | null |
+| 13 | PostToolUse | execute_bash | test_run | command | false | true | 0 |
+| 14 | Stop | — | stop | other | false | false | null |
+| 15 | SessionEnd | — | session_end | other | false | false | null |
 
 Pairings: (3,5), (6,7), (8,10), (11,13).
 
@@ -358,7 +416,14 @@ testdata/
 
 ### Edit classification (REQ-2 AC 8)
 
-A `PostToolUse` event is an edit when `tool_name` ∈ `{str_replace, fs_write, fs_append, delete_file}`, **or** when `tool_name` is not in the known read-only set `{read_file, execute_bash, run_command, shell}` and `tool_input` contains any key matching one of the write-indicator patterns: exact match `newStr` or `oldStr`, or suffix `write` or substring `path` (the `path` pattern is only applied when `tool_name` is not `read_file`).
+A `PostToolUse` or `PreToolUse` event is classified as an **edit** when:
+
+1. `tool_name` is in the **known edit set**: `str_replace`, `fs_write`, `fs_append`, `delete_file`, **or**
+2. `tool_name` is not in the known edit set and not in the **known non-edit set** (`read_file`, `execute_bash`, `run_command`, `shell`) and `tool_name` itself matches a **write-pattern substring** (case-insensitive): `write`, `append`, `replace`, `delete`, `remove`, `create`, `edit`, `patch`, `move`, `rename`.
+
+An unknown tool whose name does **not** match any write-pattern is classified as `"other"`, **even if its `tool_input` contains a `path` key**. Read-only tools such as `grep_search`, `glob`, and `list_directory` take a `path` argument and must not be counted as edits.
+
+**Known limit**: files changed by a shell command (`sed -i`, a code generator, `git checkout`) are not seen as edits; Tell-Tale sees only edits made through Kiro's edit tools.
 
 ### Applied edit (REQ-2 AC 9)
 
@@ -411,13 +476,21 @@ for each event e in order:
 | `EDIT_AFTER_LAST_TEST` | error | `max(seq of applied edits)` > `max(seq of test-run PostToolUse)`, and at least one test run exists. |
 | `NO_TEST_RUN` | error | At least one applied edit exists and no test-run `PostToolUse` exists. |
 | `LAST_TEST_FAILED` | error | The test-run `PostToolUse` with the highest `seq` has exit code ≠ 0. |
-| `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` with the same `tool_input.command` has exit code 0. |
-| `CACHED_TEST_RESULT` | warning | A test-run `PostToolUse` contains `(cached)` and at least one applied edit has `seq` < that test run's `seq` (i.e., there is an edit before the cached run with no non-cached passing run after). |
+| `TEST_RESULT_UNAVAILABLE` | error | The last test-run `PostToolUse` after the last applied edit has no readable exit code (exit code is NULL). |
+| `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` with the same `tool_input.command` has exit code 0. Shown; does not affect the verdict. |
+| `CACHED_TEST_RESULT` | note | A test-run `PostToolUse` contains `(cached)` and at least one applied edit has `seq` < that test run's `seq`. A cached pass is valid evidence the same code passed before. Never changes the verdict; shown with the explanation "This pass came from Go's test cache: the same code and tests passed in an earlier run." |
 
 Overall verdict:
-- `VERIFIED`: no findings, at least one applied edit, last test-run exit code 0 and its seq > max(applied edit seq).
+- `VERIFIED`: at least one applied edit exists, no findings of severity `"error"`, last test-run exit code 0, its seq > max(applied edit seq).
 - `NO_CHANGES`: no applied edits.
-- `UNVERIFIED`: anything else.
+- `UNVERIFIED`: at least one finding of severity `"error"` exists.
+
+**Verdict iff property**: a session is `UNVERIFIED` if and only if at least one error finding is present. Findings of severity `"warning"` or `"note"` are shown but do not change the verdict.
+
+The verdict object includes a `summary` string: one plain-English sentence. Defaults:
+- `VERIFIED`: "The last change was followed by a passing test run."
+- `NO_CHANGES`: "No file was changed in this session."
+- `UNVERIFIED`: built from the first error finding, naming the file/command if known. Example: "mathx/median.go was edited after the last test run, so nothing shows the change works."
 
 `internal/rules` has no I/O. `RunVerdict(events []store.Event, pairings []norm.Pairing) Verdict` takes pre-fetched data and returns a pure result.
 
@@ -445,18 +518,21 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 | P2 | Export round-trip: `BuildExport` → marshal to JSON → unmarshal → compare equals the original struct. | `internal/export` | Lossless serialisation. |
 | P3 | Sanitize never leaves the literal home directory string in any string field of the output. | `internal/export` | After `Sanitize`, no string field contains the original `homeDir` value. |
 | P4 | Sanitize never leaves the literal project root string in any string field of the output. | `internal/export` | After `Sanitize`, no string field contains the original `projectRoot` value. |
-| P5 | The verdict is `VERIFIED` if and only if: at least one applied edit exists, no findings are present, the last test-run `PostToolUse` exit code is 0, and its `seq` is greater than the `seq` of every applied edit. | `internal/rules` | Verdict ↔ definition. |
+| P5 | The verdict is `VERIFIED` if and only if: at least one applied edit exists, no error findings are present, the last test-run `PostToolUse` exit code is 0, and its `seq` is greater than the `seq` of every applied edit. | `internal/rules` | Verdict ↔ definition. |
 | P6 | The verdict is `NO_CHANGES` if and only if no applied edits exist. | `internal/rules` | Verdict ↔ definition. |
 | P7 | Pairing is injective: each `PreToolUse` seq appears in at most one pairing, and each `PostToolUse` seq appears in at most one pairing. | `internal/norm` | No event is paired twice. |
 | P8 | A `PostToolUse` is never paired with a `PreToolUse` that comes after it in sequence order. | `internal/norm` | Causality: post cannot precede pre. |
 | P9 | For any sequence of events, `NO_TEST_RUN` fires if and only if at least one applied edit exists and there is no test-run `PostToolUse`. | `internal/rules` | Rule definition. |
 | P10 | `record` on empty input exits 0 and inserts exactly one row into `rejects` with no row in `events`. | `internal/store` | Reject path correctness. |
+| P11 | The verdict is `UNVERIFIED` if and only if at least one finding of severity `"error"` is present. | `internal/rules` | Verdict iff property; warnings and notes never change the verdict. |
+| P12 | A `grep_search`, `glob`, or `list_directory` tool event (or any tool whose name does not match a write-pattern) is never classified as an edit, even when its `tool_input` contains a `path` key. | `internal/norm` | Edit classification safety: a false positive (read classified as edit) produces a wrong UNVERIFIED; a false negative (edit classified as read) produces a wrong VERIFIED. When unsure, do not classify as edit. |
 
 ## Error Handling
 
 - `record` and `stop-guard` never exit non-zero on bad input from the agent; they write to `rejects` and exit 0. This prevents hook errors from breaking the agent.
 - `record` exits non-zero only when the SQLite database cannot be opened or written (filesystem error, permissions).
 - `stop-guard` stderr message format: one or two plain-English sentences starting with `telltale:`, naming the finding and the exact next step. Example: `telltale: mathx/median.go was edited after the last test run, so nothing shows the change works. Run the tests before you finish.`
+- `stop-guard` warns at most 3 times per session and never twice for the same edit state. It checks `last_warned_edit_seq`: if the highest applied-edit seq has not advanced since the last warning, it exits 0 silently.
 - `verdict`, `export`, `sessions`: non-zero exit with stderr message on unknown session ID or I/O error.
 - `init`: non-zero exit if hook file exists and `--force` is not set.
 - `open`: non-zero exit if the port is in use.
@@ -479,7 +555,7 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 
 3. **`PermissionRequest` is treated as a non-pairable metadata event.** It fires between `PreToolUse` and `PostToolUse` but carries no unique tool-call identity. Including it in pairing would require a tool-call ID, which Kiro does not provide. It is stored and exported as `classification: "other"`.
 
-4. **Unknown write tools are classified by key pattern, not tool name.** Since Kiro may add tools without notice, the write-indicator key pattern heuristic (REQ-2 AC 8) is intentionally broad. False positives are acceptable; false negatives (missing an edit) would cause a wrong `VERIFIED` verdict, which is worse.
+4. **Unknown write tools are classified by tool name, not by input key pattern.** Since Kiro may add tools without notice, the write-pattern tool-name heuristic (REQ-2 AC 8) covers common verb-based names. Using tool-name matching instead of input-key matching prevents read-only tools such as `grep_search`, `glob`, and `list_directory` from being misclassified as edits (they all have `path` keys). The known limit: files changed by shell commands are not seen as edits. A false positive (read classified as edit) produces a wrong UNVERIFIED; a false negative (edit classified as other) produces a wrong VERIFIED. When uncertain, do not classify as edit.
 
 5. **Test-pattern matching is substring, case-insensitive.** A command `cd /work && go test ./...` matches `go test`. This is intentionally broad to avoid false negatives from path prefixes.
 
@@ -499,6 +575,68 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 
 13. **`FAILED_COMMAND_NOT_RERUN` checks the exact `tool_input.command` string.** If the user reruns a command with a slightly different invocation (e.g., added a flag), it is not considered a rerun of the original. This is intentionally strict.
 
-14. **`CACHED_TEST_RESULT` fires only when a cached test run follows an edit.** A cached test run with no preceding edit in the session does not trigger the finding, since there is no unverified change.
+14. **`CACHED_TEST_RESULT` is a note, not an error or warning.** Go's test cache is keyed on content, so a cached pass is valid evidence that the exact code passed before. The finding is shown so the developer is informed, but it never changes the verdict from `VERIFIED` to `UNVERIFIED`. A session with a cached pass after the last edit is `VERIFIED` with one note.
 
 15. **The export diff for `str_replace` is computed from `oldStr`/`newStr` only.** No file I/O is performed during export. The diff is a synthetic unified diff with no filename context lines beyond `--- a/path` and `+++ b/path` derived from `tool_input.path`.
+
+---
+
+## Amendments (2026-12-02)
+
+Six problems were identified in a spec review. All three documents (requirements.md, design.md, tasks.md) and Task 1's produced files (internal/export/schema.go, its test, testdata/export/median-fix.export.json, go.mod) were updated in one commit.
+
+### 1. Edit classification fixed (issue: read-only tools misclassified as edits)
+
+**Problem:** The original rule classified any unknown tool as an edit when its `tool_input` contained a `path` key. Tools like `grep_search`, `glob`, and `list_directory` all carry `path` and would trigger UNVERIFIED on sessions that only looked around.
+
+**Fix:** Classification now uses tool-name matching only. Known edit tools (`str_replace`, `fs_write`, `fs_append`, `delete_file`) are always edits. Unknown tools are edits only when their *name* matches a write-pattern substring (write, append, replace, delete, remove, create, edit, patch, move, rename). A tool whose name does not match — including `grep_search`, `glob`, `list_directory` — is `"other"` regardless of its input keys.
+
+**Known limit added** to both design.md and product steering: files changed by shell commands (`sed -i`, generators, `git checkout`) are not seen as edits; Tell-Tale sees only edits made through Kiro's edit tools.
+
+**New test cases required:** `grep_search` with a `path` key → `"other"`; `list_directory` with a `path` key → `"other"`; `custom_writer` → `"edit"`; `custom_lister` → `"other"`. Added to task 4.
+
+**New property added:** P12 — a tool not matching a write-pattern is never classified as an edit, even with a `path` key.
+
+### 2. CACHED_TEST_RESULT demoted to note (issue: valid evidence caused UNVERIFIED)
+
+**Problem:** `CACHED_TEST_RESULT` was severity `"warning"`, and "UNVERIFIED = anything else" meant it contributed to UNVERIFIED. Go's test cache is content-keyed, so a cached pass is genuine evidence the code passed.
+
+**Fix:** `CACHED_TEST_RESULT` is now severity `"note"` with explanation "This pass came from Go's test cache: the same code and tests passed in an earlier run." A note never changes the verdict. Verdict logic: `UNVERIFIED` iff at least one `"error"` finding exists. Warnings and notes are shown but do not affect the verdict.
+
+**Updated:** rule table, verdict definition (REQ-3 AC 17), correctness properties (P5 and new P11), task 6 test cases (cached pass after last edit → VERIFIED with one note).
+
+### 3. TEST_RESULT_UNAVAILABLE added (issue: missing exit code gave UNVERIFIED with no finding)
+
+**Problem:** A test run with no `Exit Code:` tail (e.g., a background command) produced UNVERIFIED but no finding, so the agent had no explanation.
+
+**Fix:** New rule `TEST_RESULT_UNAVAILABLE` (severity `"error"`): the last test-run PostToolUse after the last applied edit has no readable exit code. Added to rule table, REQ-3 AC 15, and task 6 test cases.
+
+**New property added:** P11 — verdict is UNVERIFIED if and only if at least one error finding is present (closing the gap where UNVERIFIED could have zero findings). Added to correctness properties and task 6 property tests.
+
+### 4. Stop guard revised: per-edit-seq, max 3 times (issue: once-per-session too coarse)
+
+**Problem:** A session with multiple turns would only get one warning, then every subsequent Stop would be silent even after new unverified edits. Conversely, re-warning for the same edit state wastes a turn.
+
+**Fix:** The stop guard records `last_warned_edit_seq` and `warn_count` in `stop_guards`. It warns when: verdict is UNVERIFIED AND the highest applied-edit seq has advanced past `last_warned_edit_seq` AND `warn_count < 3`. Never warns twice for the same edit state; never more than 3 times total.
+
+**Updated:** REQ-4 AC 23–26, SQLite schema (`stop_guards` table gains `last_warned_edit_seq` and `warn_count`), store interface (`IsWarned`/`MarkWarned` replaced by `GetStopGuard`/`UpsertStopGuard`), task 8 and task 9 test cases.
+
+### 5. Export schema extended with viewer convenience fields (issue: viewer had to re-derive classification)
+
+**Problem:** The export lacked fields the viewer needs to display events meaningfully without re-implementing classification logic.
+
+**Fix:** Added to `ExportEvent`: `kind` (one of `prompt`, `session_start`, `session_end`, `stop`, `permission`, `command`, `test_run`, `edit`, `read`, `other`), `prompt` (string or null), `reason` (string or null), `path` (string or null), `command` (string or null), `payload` (full payload object or null). Added to `SessionSummary`: `last_seen`, `event_count`. Added top-level `tool` (`{name, version}`), `sanitized` (bool), `redactions` (int). Added `summary` to `Verdict`. `null` means "Kiro did not send this"; the README in design.md says the viewer shows null as "unavailable". Schema version stays 1 (nothing shipped).
+
+**Updated:** schema.go, schema_test.go, median-fix.export.json, REQ-5 AC 28–29, the JSON schema block in design.md, `internal/norm` and `internal/export` interfaces.
+
+### 6. Verdict summary field added (issue: verdict text was machine-only)
+
+**Problem:** The verdict object had no human-readable summary; callers had to build one from findings.
+
+**Fix:** `Verdict` gains a `summary` string: one plain-English sentence. `VERIFIED`: "The last change was followed by a passing test run." `NO_CHANGES`: "No file was changed in this session." `UNVERIFIED`: built from the first error finding, naming file/command when known. Added to REQ-3 AC 17a, design.md `internal/rules` interface, task 6, and the fixture.
+
+### 7. Housekeeping
+
+- Module path corrected from `github.com/telltale/telltale` to `github.com/jacoboi33/telltale` in go.mod and all import paths.
+- Task 1 ticked as done in tasks.md.
+- Full spec cross-checked; no further verdict-correctness issues found.

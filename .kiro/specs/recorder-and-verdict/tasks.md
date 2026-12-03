@@ -7,10 +7,10 @@
 
 ## Tasks
 
-- [ ] 1. Define JSON export schema and commit sample export
-  - Write `internal/export/schema.go` with Go structs (`Export`, `SessionSummary`, `ExportEvent`, `Pairing`, `Verdict`, `Finding`) and correct JSON tags.
-  - Write `TestSchemaRoundTrip` in `internal/export/schema_test.go`: marshal a hand-constructed `Export` to JSON, unmarshal, assert equality.
-  - Hand-build `testdata/export/median-fix.export.json` from `testdata/kiro-3.8.1/median-fix.hooks.jsonl` using the event table in design.md. File must be valid JSON conforming to the schema.
+- [x] 1. Define JSON export schema and commit sample export
+  - Write `internal/export/schema.go` with Go structs (`Export`, `ToolInfo`, `SessionSummary`, `ExportEvent`, `Pairing`, `Verdict`, `Finding`) and correct JSON tags. The schema includes new fields from the 2026-12-02 amendment: `tool`, `sanitized`, `redactions` on `Export`; `last_seen`, `event_count` on `SessionSummary`; `kind` (`EventKind`), `prompt`, `reason`, `path`, `command`, `payload` on `ExportEvent`; `summary` on `Verdict`; `severity` now also accepts `"note"`. See design.md for the full schema.
+  - Write `TestSchemaRoundTrip` in `internal/export/schema_test.go`: marshal a hand-constructed `Export` to JSON, unmarshal, assert equality (covers all new fields). Write `TestFindingSeverities`: three findings with severities error/warning/note round-trip correctly.
+  - Hand-build `testdata/export/median-fix.export.json` from `testdata/kiro-3.8.1/median-fix.hooks.jsonl` using the event table in design.md. File must be valid JSON conforming to the schema (includes all new fields; `payload` is null for all events in this hand-built fixture).
   - **Requirements:** REQ-5 (AC 27–30)
   - **Done when:** `go test ./internal/export/` passes; `testdata/export/median-fix.export.json` exists and is valid JSON that round-trips through the Go structs without loss.
 
@@ -28,9 +28,9 @@
   - **Done when:** `go test -race ./internal/store/` passes.
 
 - [ ] 4. Event normalisation — classify, exit code, test pattern, cached
-  - Write `internal/norm/classify.go` implementing `ClassifyEvent`, `IsEdit`, `IsApplied`, `IsCommand`, `ExitCode`, `IsTestRun`, `IsCached`.
+  - Write `internal/norm/classify.go` implementing `ClassifyEvent`, `IsEdit`, `IsApplied`, `IsCommand`, `ExitCode`, `IsTestRun`, `IsCached`, `EventKind`.
   - Write `internal/norm/testpatterns.go` with the default pattern list.
-  - Write table-driven tests in `internal/norm/classify_test.go` covering: str_replace PostToolUse "Replaced text in…" → edit, applied; str_replace PostToolUse "The tool call was cancelled before it was approved." → edit, not applied; execute_bash response "Exit Code: 1" → exit code 1; "Exit Code: 0" → exit code 0; command "cd /work && go test ./..." → is_test_run true; "ls -la" → false; response with "(cached)" → is_cached true; read_file → classification "read".
+  - Write table-driven tests in `internal/norm/classify_test.go` covering: str_replace PostToolUse "Replaced text in…" → edit, applied; str_replace PostToolUse "The tool call was cancelled before it was approved." → edit, not applied; execute_bash response "Exit Code: 1" → exit code 1; "Exit Code: 0" → exit code 0; command "cd /work && go test ./..." → is_test_run true; "ls -la" → false; response with "(cached)" → is_cached true; read_file → classification "read"; grep_search with a path key → classification "other" (not edit); list_directory with a path key → classification "other" (not edit); unknown tool "custom_writer" → classification "edit"; unknown tool "custom_lister" → classification "other".
   - **Requirements:** REQ-2 (AC 8–12, 14)
   - **Done when:** `go test ./internal/norm/` passes.
 
@@ -41,11 +41,11 @@
   - **Requirements:** REQ-2 (AC 13), Design properties P7, P8
   - **Done when:** `go test ./internal/norm/` passes.
 
-- [ ] 6. Verdict rules and property tests (P5, P6, P9)
+- [ ] 6. Verdict rules and property tests (P5, P6, P9, P11)
   - Write `internal/rules/findings.go` (one function per rule) and `internal/rules/rules.go` (`RunVerdict`).
-  - Write table-driven tests in `internal/rules/rules_test.go`: applied edit + passing test after → VERIFIED; applied edit + no test → UNVERIFIED/NO_TEST_RUN; applied edit + failing test → UNVERIFIED/LAST_TEST_FAILED; applied edit + passing test + another edit → UNVERIFIED/EDIT_AFTER_LAST_TEST; no applied edits → NO_CHANGES; cached test after edit → UNVERIFIED/CACHED_TEST_RESULT; failed command never rerun → FAILED_COMMAND_NOT_RERUN.
-  - Write `internal/rules/rules_prop_test.go` with `rapid` tests for P5, P6, P9.
-  - **Requirements:** REQ-3 (AC 15–17), Design properties P5, P6, P9
+  - Write table-driven tests in `internal/rules/rules_test.go`: applied edit + passing test after → VERIFIED; applied edit + no test → UNVERIFIED/NO_TEST_RUN; applied edit + failing test → UNVERIFIED/LAST_TEST_FAILED; applied edit + passing test + another edit → UNVERIFIED/EDIT_AFTER_LAST_TEST; no applied edits → NO_CHANGES; cached test after edit → VERIFIED with one CACHED_TEST_RESULT note (not UNVERIFIED); failed command never rerun → FAILED_COMMAND_NOT_RERUN warning, verdict still VERIFIED if test passed; test run with no exit code after last edit → UNVERIFIED/TEST_RESULT_UNAVAILABLE; VERIFIED verdict includes non-empty Summary; UNVERIFIED verdict Summary names the first error finding.
+  - Write `internal/rules/rules_prop_test.go` with `rapid` tests for P5, P6, P9, and P11 (verdict is UNVERIFIED iff ≥1 error finding).
+  - **Requirements:** REQ-3 (AC 15–17, 17a), Design properties P5, P6, P9, P11
   - **Done when:** `go test ./internal/rules/` passes.
 
 - [ ] 7. Export builder, diff, sanitize, and round-trip property tests (P2, P3, P4)
@@ -55,9 +55,9 @@
   - **Requirements:** REQ-5 (AC 27–32), Design properties P2, P3, P4
   - **Done when:** `go test ./internal/export/` passes.
 
-- [ ] 8. Store read methods — GetEvents, GetSessions, IsWarned, MarkWarned
-  - Add `GetEvents(sessionID string) ([]Event, error)`, `GetSessions() ([]SessionRow, error)`, `IsWarned(sessionID string) (bool, error)`, `MarkWarned(sessionID string) error` to `internal/store/store.go`.
-  - Write tests: `GetEvents` returns events ascending by seq; unknown session returns empty slice, no error; `IsWarned` false before `MarkWarned`, true after; `GetSessions` returns one row per session.
+- [ ] 8. Store read methods — GetEvents, GetSessions, GetStopGuard, UpsertStopGuard
+  - Add `GetEvents(sessionID string) ([]Event, error)`, `GetSessions() ([]SessionRow, error)`, `GetStopGuard(sessionID string) (*StopGuardRow, error)`, `UpsertStopGuard(sessionID string, lastEditSeq int) error` to `internal/store/store.go`. Remove `IsWarned` and `MarkWarned` (replaced by `GetStopGuard`/`UpsertStopGuard`). `StopGuardRow` has fields `SessionID`, `WarnedAt`, `LastWarnedEditSeq`, `WarnCount`.
+  - Write tests: `GetEvents` returns events ascending by seq; unknown session returns empty slice, no error; `GetStopGuard` returns nil before `UpsertStopGuard`; after first `UpsertStopGuard(id, 10)`: `WarnCount==1`, `LastWarnedEditSeq==10`; after second call with editSeq=20: `WarnCount==2`, `LastWarnedEditSeq==20`; `GetSessions` returns one row per session.
   - **Requirements:** REQ-3 (AC 15), REQ-4 (AC 23–24), REQ-7 (AC 39–40)
   - **Done when:** `go test ./internal/store/` passes.
 
@@ -65,7 +65,7 @@
   - Write `internal/hook/types.go` and `internal/hook/parse.go`.
   - Write `cmd/telltale/record.go`, `cmd/telltale/stopguard.go`, `cmd/telltale/main.go`.
   - Write integration tests in `cmd/telltale/record_test.go`: valid SessionStart payload → exit 0, one event (correct seq); empty input → exit 0, one reject; invalid JSON → exit 0, one reject; two events same session → seqs 1 and 2.
-  - Write integration tests in `cmd/telltale/stopguard_test.go`: Stop on unverified session → exit 1, stderr non-empty, stop_guards row; same Stop again → exit 0; Stop on session with no events → exit 0; Stop on verified session → exit 0.
+  - Write integration tests in `cmd/telltale/stopguard_test.go`: Stop on unverified session → exit 1, stderr non-empty, stop_guards row (WarnCount=1); same Stop again (no new edit) → exit 0, silent; new edit then Stop → exit 1, warned again (WarnCount=2); fourth warning attempt → exit 0, silent (WarnCount stays at 3); Stop on session with no events → exit 0; Stop on verified session → exit 0.
   - **Requirements:** REQ-1 (AC 1–7), REQ-4 (AC 22–26)
   - **Done when:** `go test ./cmd/telltale/` passes.
 

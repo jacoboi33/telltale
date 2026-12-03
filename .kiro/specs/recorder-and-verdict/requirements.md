@@ -29,7 +29,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 
 **Acceptance criteria:**
 
-8. An event is classified as an **edit** when its `tool_name` is `str_replace`, `fs_write`, `fs_append`, or `delete_file`, or when it is a `PostToolUse` whose `tool_name` is not in the known read-only set and whose `tool_input` contains a key whose name matches the pattern `*write*`, `*path*`, `newStr`, or `oldStr` and that is not `read_file`.
+8. An event is classified as an **edit** when its `tool_name` is one of the known edit tools: `str_replace`, `fs_write`, `fs_append`, or `delete_file`; or when its `tool_name` is not in that set and not in the known read tools (`read_file`, `execute_bash`, `run_command`, `shell`) and its `tool_name` matches a write-pattern substring (case-insensitive): `write`, `append`, `replace`, `delete`, `remove`, `create`, `edit`, `patch`, `move`, or `rename`. An event whose `tool_name` does not match any known edit tool and does not match any write-pattern is never classified as an edit, even if its `tool_input` contains a `path` key — read-only tools such as `grep_search`, `glob`, and `list_directory` take a path and must not be counted as edits. The design.md states the known limit: files changed by a shell command (`sed -i`, a code generator, `git checkout`) are not seen as edits; Tell-Tale sees only edits made through Kiro's edit tools.
 9. An edit is classified as **applied** only when it is a `PostToolUse` and its `tool_response` does not contain the substring `"cancelled"` (case-insensitive) and does not start with `"Error"` (case-insensitive); a cancelled or failed edit is recorded and shown but never counted as a change for verdict purposes.
 10. An event is classified as a **command** when its `tool_name` is `execute_bash` or `run_command` or `shell`.
 11. The **exit code** of a command is extracted from the last occurrence of the pattern `Exit Code: N` (where N is an integer) in `tool_response`; if no such pattern is found the exit code is stored as NULL (unavailable).
@@ -46,19 +46,22 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 
 15. The verdict computes the following findings, each identified by a rule ID:
 
-    | Rule ID | Fires when |
-    |---|---|
-    | `EDIT_AFTER_LAST_TEST` | At least one applied edit has a `seq` greater than the `seq` of the last test-run `PostToolUse` in the session. |
-    | `NO_TEST_RUN` | At least one applied edit exists and no `PostToolUse` for a test-run command exists in the session. |
-    | `LAST_TEST_FAILED` | The last test-run `PostToolUse` in the session has exit code ≠ 0. |
-    | `FAILED_COMMAND_NOT_RERUN` | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` for a command with the same `tool_input.command` has exit code 0. |
-    | `CACHED_TEST_RESULT` | A test run is cached (contains `(cached)`) and at least one applied edit precedes it in sequence order. |
+    | Rule ID | Severity | Fires when |
+    |---|---|---|
+    | `EDIT_AFTER_LAST_TEST` | error | At least one applied edit has a `seq` greater than the `seq` of the last test-run `PostToolUse` in the session. |
+    | `NO_TEST_RUN` | error | At least one applied edit exists and no `PostToolUse` for a test-run command exists in the session. |
+    | `LAST_TEST_FAILED` | error | The last test-run `PostToolUse` in the session has exit code ≠ 0. |
+    | `TEST_RESULT_UNAVAILABLE` | error | The last test-run `PostToolUse` after the last applied edit has no readable exit code (no `Exit Code:` tail, e.g. a background command). |
+    | `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` for a command with the same `tool_input.command` has exit code 0. Shown in output; does not affect the verdict. |
+    | `CACHED_TEST_RESULT` | note | A test run is cached (contains `(cached)`) and at least one applied edit precedes it in sequence order. A cached pass is valid evidence that this exact code passed before; it appears in findings with the explanation "This pass came from Go's test cache: the same code and tests passed in an earlier run." A note never changes the verdict. |
 
-16. Each finding carries: `rule_id` (string), `explanation` (one plain-English sentence), `severity` (`"error"` or `"warning"`), and `evidence` (a list of `seq` integers for the events that prove the finding).
+16. Each finding carries: `rule_id` (string), `explanation` (one plain-English sentence that names the file or command involved when those are known), `severity` (`"error"`, `"warning"`, or `"note"`), and `evidence` (a list of `seq` integers for the events that prove the finding).
 17. The overall verdict is:
-    - `VERIFIED` — at least one applied edit exists, no findings are present, and the last test-run `PostToolUse` has exit code 0 and its `seq` is greater than the `seq` of every applied edit.
+    - `VERIFIED` — at least one applied edit exists, no findings of severity `"error"` are present, and the last test-run `PostToolUse` has exit code 0 and its `seq` is greater than the `seq` of every applied edit.
     - `NO_CHANGES` — no applied edits exist in the session.
-    - `UNVERIFIED` — any other condition.
+    - `UNVERIFIED` — at least one finding of severity `"error"` exists. A session is `UNVERIFIED` if and only if at least one error finding exists.
+    - Findings of severity `"warning"` or `"note"` are shown in the output but never change the verdict.
+17a. The verdict object includes a `summary` field: a single plain-English sentence describing the outcome. Examples: `VERIFIED` → "The last change was followed by a passing test run."; `NO_CHANGES` → "No file was changed in this session."; `UNVERIFIED` → built from the first error finding, e.g. "mathx/median.go was edited after the last test run, so nothing shows the change works."
 18. The command exits with code 0 for `VERIFIED` and `NO_CHANGES`, and with code 3 for `UNVERIFIED`.
 19. Without `--json`, the command prints a human-readable summary to stdout: verdict label, then each finding on its own line as `[RULE_ID] explanation (events: N, M, ...)`.
 20. With `--json`, the command prints a single JSON object to stdout with keys `verdict`, `session_id`, `findings` (array), and `exit_code`; the human-readable output is suppressed.
@@ -72,10 +75,10 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 **Acceptance criteria:**
 
 22. `telltale stop-guard` reads the Stop payload from stdin, records it via the same path as `telltale record` (REQ-1), then computes the verdict for the payload's `session_id`.
-23. If the verdict is `UNVERIFIED` and the session has not previously been warned (no row in `stop_guards` for this `session_id`), `telltale stop-guard` writes a plain-English message to stderr naming the finding and the exact next step (e.g., "telltale: mathx/median.go was edited after the last test run, so nothing shows the change works. Run the tests before you finish."), inserts a row into `stop_guards` marking the session as warned, and exits with code 1.
-24. In every other case (verdict is `VERIFIED`, `NO_CHANGES`, or the session has already been warned), `telltale stop-guard` prints nothing and exits 0.
+23. If the verdict is `UNVERIFIED` and the highest applied-edit `seq` is greater than the `last_warned_edit_seq` recorded for this session (or no warning row exists yet), and `warn_count` for this session is less than 3, `telltale stop-guard` writes a plain-English message to stderr naming the finding and the exact next step, inserts or updates the row in `stop_guards` with the new `last_warned_edit_seq` and incremented `warn_count`, and exits with code 1.
+24. In every other case (verdict is `VERIFIED`, `NO_CHANGES`, the session's edit state has not advanced since the last warning, or `warn_count` has reached 3), `telltale stop-guard` prints nothing and exits 0.
 25. Exit code 1 is deliberate and signals Kiro to continue the current turn; exit code 0 means Kiro stops normally. Exit code 2 must never be used (measured behaviour: exit 2 caused Kiro to stop without continuing).
-26. A session is warned at most once; subsequent Stop events for the same session always exit 0 regardless of verdict.
+26. A session is warned at most 3 times and never twice for the same edit state; subsequent Stop events that do not advance the edit state always exit 0 regardless of verdict.
 
 ### REQ-5: `telltale export` — JSON export for the viewer
 
@@ -85,8 +88,8 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 **Acceptance criteria:**
 
 27. The output file is a valid JSON object conforming to the export schema (defined in design.md) with `schema_version` set to `1`.
-28. The JSON contains: `schema_version`, `exported_at` (ISO 8601 UTC), `session` (id, cwd, start time), `events` (array of normalised events in ascending `seq` order), `pairings` (array of `{pre_seq, post_seq}` objects), and `verdict` (the full verdict object from REQ-3).
-29. Each event in the export includes: `seq`, `arrived_at` (ISO 8601 UTC), `hook_event_name`, `tool_name` (or `null`), `tool_input` (parsed object or `null`), `tool_response` (string or `null`), `classification` (`"edit"`, `"command"`, `"read"`, or `"other"`), `applied` (boolean, only meaningful for edits), `is_test_run` (boolean), `exit_code` (integer or `null`), `is_cached` (boolean), and `diff` (string in unified diff format, or `null`).
+28. The JSON contains: `schema_version`, `exported_at` (ISO 8601 UTC), `tool` (object with `name` and `version`), `sanitized` (boolean), `redactions` (integer count), `session` (id, cwd, `first_seen`, `last_seen`, `event_count`), `events` (array of normalised events in ascending `seq` order), `pairings` (array of `{pre_seq, post_seq}` objects), and `verdict` (the full verdict object from REQ-3 including the `summary` field).
+29. Each event in the export includes: `seq`, `arrived_at` (ISO 8601 UTC), `hook_event_name`, `kind` (one of `prompt`, `session_start`, `session_end`, `stop`, `permission`, `command`, `test_run`, `edit`, `read`, `other` — a single value the viewer switches on; it is never re-derived from other fields), `tool_name` (or `null`), `tool_input` (parsed object or `null`), `tool_response` (string or `null`), `classification` (`"edit"`, `"command"`, `"read"`, or `"other"`), `applied` (boolean, only meaningful for edits), `is_test_run` (boolean), `exit_code` (integer or `null`), `is_cached` (boolean), `diff` (string in unified diff format, or `null`), `prompt` (string or `null`, from `UserPromptSubmit`), `reason` (string or `null`, from `SessionEnd`), `path` (string or `null`, the file an edit or read event touched), `command` (string or `null`, the command string for command events), and `payload` (the full recorded payload object, after sanitising when `--sanitize` is on, or `null`). A `null` value means "Kiro did not send this field" and is shown as "unavailable" in the viewer; it is never a guessed or defaulted value.
 30. For edit events where `tool_input` contains `oldStr` and `newStr`, the `diff` field contains a unified diff computed from those fields; for `fs_write` or `fs_append` where the full file content is available in `tool_response` or a paired read, a best-effort diff is included; otherwise `diff` is `null`.
 31. With `--sanitize`: the home directory path (from `os.UserHomeDir()`) and the project root (from the session's `cwd`) are replaced with `$HOME` and `$PROJECT` respectively throughout all string fields; values matching the patterns `ghp_[A-Za-z0-9]+`, `sk-[A-Za-z0-9]+`, `Bearer [^\s]+`, `password\s*=\s*\S+`, `token\s*=\s*\S+`, `key\s*=\s*\S+`, `[A-Z_]+=\S+` (in command strings and `.env`-style assignments) are replaced with `[REDACTED]`; the command reports the count of redactions made to stderr.
 32. If the output file already exists, it is overwritten atomically (write to a temp file, then rename).
