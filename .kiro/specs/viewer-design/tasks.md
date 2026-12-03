@@ -274,6 +274,10 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then add `firstFailureLine`, `splitAtLine`, `focusWindow`, `outputModel` and `showFailure`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 44. Viewer test coverage, measured (V9)
+  - Run `node --test --experimental-test-coverage internal/viewer/` and write the summary into this design.md. No code change.
+  - **Done when:** the numbers are in the amendment and `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

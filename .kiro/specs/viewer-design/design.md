@@ -997,3 +997,25 @@ Four things had no direct test, or a loose one. The key map was tested key by ke
 ### 43. Output opens at the first failure (task 43)
 
 The output of a test run opened at its end, which is right when the result is last, but `go test ./... | head -30; cat file` ends with the file listing. When the recorder ruled the run failed (`test_outcome` is `failed`, also with exit code 0) and a line of the output matches the markers the recorder reads (`internal/norm/outcome.go`: `--- FAIL`, `FAIL`, `not ok`, `panic:`, ` failed`), the output now opens with that line near the top of the block and lightly highlighted (`mark.failure-line`, a red at 16% opacity). "0 failed" is the one line with ` failed` in it that does not count. A long output shows a window of 20,000 characters that starts a quarter of the window before the line; a note names the range and "Show all" puts in the whole text. A passing run, a failed run with no marker line, and a run with no outcome open at their end as before. I did not run the page in a browser; the scroll position is set by `scrollToFailure` from the `mark`'s `offsetTop`, which needs `position: relative` on the block (set).
+
+### 44. Viewer test coverage (task 44)
+
+Measured on 2026-12-03 with Node 20.11.1 (`node --test --experimental-test-coverage internal/viewer/`):
+
+```
+all files | line 91.92% | branch 96.68% | funcs 93.15%
+```
+
+The test files are in that total. Source files with the lowest line coverage:
+
+| File | Line | Branch | Functions |
+| --- | --- | --- | --- |
+| `js/evidence.js` | 29.92% | 100% | 11.11% |
+| `js/detail.js` | 36.98% | 97.37% | 45.71% |
+| `js/picker.js` | 37.89% | 88.89% | 43.75% |
+| `js/verdict.js` | 65.93% | 93.92% | 62.71% |
+| `js/errors.js` | 76.40% | 100% | 70.00% |
+| `js/keyboard.js` | 81.08% | 100% | 50.00% |
+| `js/trace.js` | 81.17% | 71.43% | 75.00% |
+
+Every other source file is at 91% or more, and `diff`, `dom`, `ecg`, `format`, `latest`, `nav`, `outcome`, `scroll`, `sessions` and `state` are at 100% of lines. The low lines are the `mount` and DOM-building functions, which need a browser; the tests cover the pure models they draw from (`detailModel`, `rowViewModel`, `verdict` models, `announcement`). The failure-line view (task 43) was also checked once by eye in headless Chrome against a recorded session. No test drives the DOM, and none was added for the number.
