@@ -192,12 +192,12 @@ func lastTestFailed(f facts) *Finding {
 	if t.TestOutcome != norm.Failed {
 		return nil
 	}
-	how := "its output shows failing tests, although its exit code was 0"
+	how := "its output shows failing tests, although the command's exit code was 0"
 	switch {
 	case t.ExitCode != nil && *t.ExitCode != 0:
 		return &Finding{
 			RuleID:      "LAST_TEST_FAILED",
-			Explanation: fmt.Sprintf("The last test run (%s) failed with exit code %d.", commandText(t), *t.ExitCode),
+			Explanation: fmt.Sprintf("The last test run (step %d: %s) failed with exit code %d.", f.step(t.Seq), label(t), *t.ExitCode),
 			Severity:    SeverityError,
 			Evidence:    []int{t.Seq},
 		}
@@ -206,7 +206,7 @@ func lastTestFailed(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "LAST_TEST_FAILED",
-		Explanation: fmt.Sprintf("The last test run (%s) failed: %s.", commandText(t), how),
+		Explanation: fmt.Sprintf("The last test run (step %d: %s) failed: %s.", f.step(t.Seq), label(t), how),
 		Severity:    SeverityError,
 		Evidence:    []int{t.Seq},
 	}
@@ -225,7 +225,7 @@ func testResultUnavailable(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "TEST_RESULT_UNAVAILABLE",
-		Explanation: fmt.Sprintf("The last test run (%s) has no usable result: its output shows neither a pass nor a failure, and its exit code is missing or may belong to another command.", commandText(t)),
+		Explanation: fmt.Sprintf("The last test run (step %d: %s) has no usable result: its output shows neither a pass nor a failure, and its exit code cannot be trusted.", f.step(t.Seq), label(t)),
 		Severity:    SeverityError,
 		Evidence:    []int{t.Seq},
 	}
@@ -277,7 +277,7 @@ func failedCommandNotRerun(f facts) []Finding {
 	for _, key := range order {
 		name := "A command"
 		if key != "" && key[0] != 0 {
-			name = key
+			name = norm.Label(key)
 		}
 		out = append(out, Finding{
 			RuleID:      "FAILED_COMMAND_NOT_RERUN",
@@ -328,9 +328,14 @@ func cachedTestResult(f facts) *Finding {
 	}
 }
 
-func commandText(e norm.NormEvent) string {
-	if e.Command != nil {
-		return *e.Command
+// label names a command event for a sentence: its Label, made from the command when
+// the event carries none, and "command unavailable" when it has no command.
+func label(e norm.NormEvent) string {
+	switch {
+	case e.Label != nil:
+		return *e.Label
+	case e.Command != nil:
+		return norm.Label(*e.Command)
 	}
 	return "command unavailable"
 }

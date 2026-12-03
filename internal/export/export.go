@@ -109,6 +109,7 @@ func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
 		CountsAsChange: n.CountsAsChange,
 		Path:           n.Path,
 		Command:        n.Command,
+		Label:          n.Label,
 	}
 	if n.ToolInputJSON != nil {
 		ev.ToolInput = canonicalRaw([]byte(*n.ToolInputJSON))

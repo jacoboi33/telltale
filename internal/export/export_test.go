@@ -525,3 +525,37 @@ func TestGuardSurvivesSanitize(t *testing.T) {
 		t.Errorf("guard after Sanitize = %+v", got.Verdict.Guard)
 	}
 }
+
+func TestBuildExportEventLabel(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+	commands := 0
+	for _, e := range got.Events {
+		if e.Command == nil {
+			if e.Label != nil {
+				t.Errorf("seq %d (%s): label %q on an event without a command", e.Seq, e.HookEventName, *e.Label)
+			}
+			continue
+		}
+		commands++
+		if e.Label == nil || *e.Label == "" || len([]rune(*e.Label)) > 72 || strings.ContainsAny(*e.Label, "\n") {
+			t.Errorf("seq %d: label = %v for %q", e.Seq, e.Label, *e.Command)
+		}
+	}
+	if commands == 0 {
+		t.Fatal("fixture has no command event")
+	}
+	b, _ := json.Marshal(got.Events[0])
+	if !strings.Contains(string(b), `"label":null`) {
+		t.Errorf("a non-command event must carry \"label\": null: %s", b)
+	}
+}
+
+func TestSanitizeCoversLabel(t *testing.T) {
+	cmd := "curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz123456' /home/me/p/x"
+	label := cmd
+	got, _ := export.Sanitize(export.Export{Events: []export.ExportEvent{{Seq: 1, Command: &cmd, Label: &label}}}, "/home/me", "/home/me/p")
+	if l := *got.Events[0].Label; strings.Contains(l, "sk-abcdef") || strings.Contains(l, "/home/me") {
+		t.Errorf("label leaks: %q", l)
+	}
+}

@@ -927,3 +927,23 @@ Outcome (`DecideOutcome`) reads the TAP summary that `node --test` prints when i
 
 `make test` and `make check` have no output markers of their own: they run whatever the Makefile says. Their outcome follows the general rules, which for them means the exit code: non-zero is failed, 0 with the target as the last thing the command does is passed, a pipe after it or no exit code is Unavailable. Failure markers in their output still make a run failed (a Makefile that runs `go test` prints `--- FAIL`).
 
+
+## Amendments (2026-12-05, eighth round: a long real session)
+
+Tasks 40-44. Tell-Tale's own hooks recorded the Kiro session that built round three of this repository: 218 events, 107 shell commands, edits made with python and `cat` heredocs. `verdict` printed 51 KB because every sentence quoted the whole command.
+
+### 40. A short name for every command (task 40)
+
+`norm.Label(command)` gives a command a name of at most 72 characters (`norm.MaxLabel`) on one line. `NormEvent.Label` and the export member `label` carry it for every event that has a command (Pre and Post), and are `null` for every other event. The sanitizer redacts it like the command.
+
+- A leading `cd <dir> &&` or `cd <dir>;` is dropped (repeatedly).
+- A command that runs tests is named by its test segments, each without pipe tail and redirections, joined with ", ", repeats once: `go test ./..., node --test internal/viewer/`. A segment is a test segment when it starts with a known test tool (`norm.Checks`, after environment assignments, `time` and `npx`), so `echo "go test:"` is none. A command that is a test run only by a substring (an `echo`) gets the label of any other command.
+- Any other command is named by its first segment (a pipe stays in it), plus " + N more" when N further segments were dropped.
+- A here-document shows its head only. `python3 - <<'EOF'` (also node, bash, sh, zsh, ruby, perl) is `python3 (inline script, N lines)`, `cat > f <<'EOF'` or `cat <<'EOF' > f` is `write f (N lines)`, `cat >> f <<'EOF'` is `append to f (N lines)`, any other command is its head and `(N lines)`. N counts the body lines between the head and the closing delimiter, so the delimiter is not counted.
+- Only the head is cut, with "…", so the " + N more" suffix survives. Whitespace runs, including line breaks, become one space.
+
+Here-document bodies are not commands. `norm.StripHeredocs` removes the body and closing delimiter of each here-document (`<<`, `<<-`, quoted or bare delimiter, several on one line; not `<<<`, not inside quotes or comments). `SplitSegments` and the test-run check of `ClassifyEvent` read the stripped text. Before this, a python script that wrote a test file and mentioned `go test` was a test run: 49 of the 107 commands of the recorded session were test runs, most of them heredocs. A script that really runs `go test` from inside python is no longer seen as a test run; Tell-Tale reads the command line, not the programs it starts.
+
+Sentences name a command by its label and its step: "The last test run (step 108: go test ./..., node --test internal/viewer/) failed: its output shows failing tests, although the command's exit code was 0." The verified summary is "The last change was followed by a passing test run: <label> (step N)." `norm.TestSegment` (80 characters, last test segment) had no other user and is removed. `telltale sessions` prints a session id, start time, event count and verdict; it quotes no command, so it needed no change.
+
+The golden export `testdata/export/median-fix.export.json` carries `label`. The three bundled samples are re-exported outside this run, so the sample test accepts a missing `label`.

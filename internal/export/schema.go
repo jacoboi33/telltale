@@ -93,10 +93,13 @@ type ExportEvent struct {
 	CountsAsChange bool    `json:"counts_as_change"`
 	Diff           *string `json:"diff"`
 	// Viewer convenience fields — null when not applicable.
-	Prompt  *string          `json:"prompt"`  // from UserPromptSubmit
-	Reason  *string          `json:"reason"`  // from SessionEnd
-	Path    *string          `json:"path"`    // file touched by an edit or read
-	Command *string          `json:"command"` // command string for command events
+	Prompt  *string `json:"prompt"`  // from UserPromptSubmit
+	Reason  *string `json:"reason"`  // from SessionEnd
+	Path    *string `json:"path"`    // file touched by an edit or read
+	Command *string `json:"command"` // command string for command events
+	// Label is a short name for Command, at most 72 characters and one line, for
+	// every sentence and row a person reads (norm.Label). null: not a command event.
+	Label   *string          `json:"label"`
 	Message *string          `json:"message"` // text the stop guard showed the agent; guard events only
 	Payload *json.RawMessage `json:"payload"` // full recorded payload (sanitised when --sanitize)
 }

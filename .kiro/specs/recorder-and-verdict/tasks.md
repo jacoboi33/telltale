@@ -242,6 +242,28 @@
   - Tests first (table): `node --test` is a test run, passed by "# fail 0" with "# pass N", N > 0, failed by "# fail N" with N > 0 or a line starting "not ok"; `make test` and `make check` are test runs whose outcome follows the exit code only; `go vet` is not a test run.
   - **Done when:** `go test ./...` passes.
 
+- [x] 40. A short name for every command (R1)
+  - Tests first: `norm.Label` table with the real commands of the recorded round-three session (a `cd ... &&` prefix, a test line with several test segments and pipe tails, `echo "go test:"` that is not a test segment, `python3 - <<'EOF'`, `cat > f <<'EOF'`, `cat >> f <<'EOF'`, a `sed -i` line cut at 72 characters, "+ N more"); never longer than 72 characters, never a line break; every command event of an export has `label`, every other event has `"label": null`; the sanitizer redacts it; a heredoc body is not read as commands (`StripHeredocs`), so a script that mentions `go test` is no test run; the verdict sentences name a command by its label.
+  - **Requirements:** REQ-5, extended
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 41. Which failures matter: FAILED_CHECK_NOT_RERUN (R2)
+  - Tests first: `norm.Checks` and `Check.Answers` tables; a failed `grep`, `sed`, `ls`, `git` or python script gives no finding; a failed `go vet`, `go build`, `gofmt -l` with output, `tsc`, `npm run build`, `node --test` gives one `FAILED_CHECK_NOT_RERUN` warning that lists every unanswered failed check; a later passing check of the same tool with the same or a wider target answers it (no target, `./...`, a directory that contains the target; narrowed runs such as `-run X` answer only the same narrowing); a failed last test run that `LAST_TEST_FAILED` reports is not listed again; `FAILED_COMMAND_NOT_RERUN` is no longer emitted.
+  - **Requirements:** REQ-5, extended
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 42. At most one finding per rule id, errors first (R3)
+  - Tests first: for any session each rule id appears at most once; findings are ordered errors, warnings, notes; `CACHED_TEST_RESULT` carries all its evidence steps and its sentence names at most three and "and N more"; `telltale verdict` shortens a long step list the same way.
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 43. A short verdict summary and `telltale verdict` output (R4)
+  - Tests first: the summary of every error rule is one sentence of at most 200 characters, with a 72-character label and with a guard; a session built from long commands prints under 2,000 characters from `telltale verdict`, one line per finding of at most 160 characters; `--json` keeps its shape.
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
+- [ ] 44. Scale: 5,000 events (R5)
+  - Tests first: a synthetic session of 5,000 events in a temp database; `telltale verdict` and `telltale export` each finish in under 2 seconds (skipped under `-short`).
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -316,6 +338,11 @@
       "id": 14,
       "tasks": ["37"],
       "description": "Guard member (37, needs 36)"
+    },
+    {
+      "id": 15,
+      "tasks": ["40", "41", "42", "43", "44"],
+      "description": "Eighth round (a long real session): labels (40), then the check rule (41, needs 40), one finding per rule (42), short summary and output (43, needs 41 and 42), scale (44, needs 41)"
     }
   ]
 }

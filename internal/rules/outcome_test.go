@@ -23,7 +23,7 @@ func TestMaskedFailureIsAFailedTestRun(t *testing.T) {
 	if f == nil {
 		t.Fatalf("findings = %v, want LAST_TEST_FAILED", ruleIDs(v))
 	}
-	want := "The last test run (go test ./... 2>&1 | head -30; cat mathx/median.go) failed: its output shows failing tests, although its exit code was 0."
+	want := "The last test run (step 2: go test ./...) failed: its output shows failing tests, although the command's exit code was 0."
 	if f.Explanation != want {
 		t.Errorf("explanation = %q, want %q", f.Explanation, want)
 	}
@@ -32,7 +32,7 @@ func TestMaskedFailureIsAFailedTestRun(t *testing.T) {
 func TestFailedByExitCodeKeepsItsMessage(t *testing.T) {
 	v := RunVerdict("s", []norm.NormEvent{edit(1), failTest(2)}, nil)
 	f := find(v, "LAST_TEST_FAILED")
-	if f == nil || f.Explanation != "The last test run (go test ./...) failed with exit code 1." {
+	if f == nil || f.Explanation != "The last test run (step 2: go test ./...) failed with exit code 1." {
 		t.Errorf("finding = %+v", f)
 	}
 }
@@ -48,7 +48,7 @@ func TestUnavailableOutcomeIsTestResultUnavailable(t *testing.T) {
 	if v.Label != Unverified || f == nil {
 		t.Fatalf("%s %v, want UNVERIFIED with TEST_RESULT_UNAVAILABLE", v.Label, ruleIDs(v))
 	}
-	want := "The last test run (go test ./... | tail -5) has no usable result: its output shows neither a pass nor a failure, and its exit code is missing or may belong to another command."
+	want := "The last test run (step 2: go test ./...) has no usable result: its output shows neither a pass nor a failure, and its exit code cannot be trusted."
 	if f.Explanation != want {
 		t.Errorf("explanation = %q", f.Explanation)
 	}

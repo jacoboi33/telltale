@@ -151,16 +151,11 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 
 func intPtr(n int) *int { return &n }
 
-// verifiedSummary names the passing test run the verdict rests on: the last
-// test run, by the segment of its command that runs the tests.
+// verifiedSummary names the passing test run the verdict rests on, by its label.
 func verifiedSummary(f facts) string {
 	t := f.lastTest()
-	seg := ""
-	if t.Command != nil {
-		seg = norm.TestSegment(*t.Command)
-	}
-	if seg == "" {
+	if t.Command == nil {
 		return fmt.Sprintf("The last change was followed by a passing test run (step %d).", f.step(t.Seq))
 	}
-	return fmt.Sprintf("The last change was followed by a passing test run: %s (step %d).", seg, f.step(t.Seq))
+	return fmt.Sprintf("The last change was followed by a passing test run: %s (step %d).", label(t), f.step(t.Seq))
 }

@@ -152,12 +152,12 @@ func TestVerifiedSummaryNamesThePassingTestRun(t *testing.T) {
 	}{
 		{"plain", []norm.NormEvent{edit(1), passTest(2)}, "The last change was followed by a passing test run: go test ./... (step 2)."},
 		{"the test segment of a longer command", []norm.NormEvent{testAfterSed(6, okOutput)}, "The last change was followed by a passing test run: go test ./... (step 1)."},
-		{"a pipe stays in the segment", []norm.NormEvent{edit(1), bash(3, "cd x && go test ./... 2>&1 | tail -5", okOutput+"\n\nExit Code: 0")},
-			"The last change was followed by a passing test run: go test ./... 2>&1 | tail -5 (step 2)."},
+		{"a pipe tail is dropped", []norm.NormEvent{edit(1), bash(3, "cd x && go test ./... 2>&1 | tail -5", okOutput+"\n\nExit Code: 0")},
+			"The last change was followed by a passing test run: go test ./... (step 2)."},
 		{"the last of several test runs", []norm.NormEvent{edit(1), failTest(2), edit(3), passTest(4)},
 			"The last change was followed by a passing test run: go test ./... (step 4)."},
-		{"a long segment is shortened", []norm.NormEvent{edit(1), bash(2, long, okOutput+"\n\nExit Code: 0")},
-			"The last change was followed by a passing test run: " + long[:79] + "… (step 2)."},
+		{"a long label is cut", []norm.NormEvent{edit(1), bash(2, long, okOutput+"\n\nExit Code: 0")},
+			"The last change was followed by a passing test run: " + norm.Label(long) + " (step 2)."},
 	}
 	for _, tc := range tests {
 		v := RunVerdict("s", tc.events, nil)

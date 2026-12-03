@@ -188,6 +188,30 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: sanitized gives "Sanitized export: N redactions." (singular for 1); unsanitized on localhost gives "Unsanitized export from this machine."; the warning for unsanitized and not localhost is unchanged.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [ ] 25. The page does not move on its own (V1)
+  - Tests first: pure `scrollIntoStrip` and selection helpers: selecting a step by any means returns a strip scroll offset and a list scroll offset and never asks the window to scroll; the stylesheet gives the evidence list and the detail panel `max-height: min(72vh, 760px)` with `overflow: auto` and the thin dark scrollbar, and at most 55vh for the list on narrow screens; no `scrollIntoView` and no `window.scroll*` call in `js/*.js`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 26. Evidence rows are one or two lines (V2)
+  - Tests first: the row model uses `event.label` for a command or test row (the old shortening without it), the first line of a prompt for a prompt row; text clamped to two lines by the stylesheet; rows 34 to 52 px by the stylesheet's own numbers.
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 27. Detail panel for long commands and outputs (V3)
+  - Tests first: title "Step 108 · Test run · <label>" in 18 px on at most two lines; the command in a `white-space: pre` block of at most 220 px with a "Show all" toggle when cut; the output block at most 420 px, opened at its end for a test run; a prompt in full in a quotation block with the same limit.
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 28. Verdict band that stays short (V4)
+  - Tests first: errors as cards; warnings and notes behind "3 warnings, 1 note · Show"; at most five evidence links and "+N more"; finding text and summary clamped with a "more" toggle; the band at most about 60% of the window on load for any session (stylesheet limits).
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 29. Overview bar for long sessions (V5)
+  - Tests first: pure `overviewModel` (tick per step, colour class, bracket from the strip's scroll position, hidden when the strip fits, position to scroll offset), keyboard model for the slider (arrow keys move ten steps).
+  - **Done when:** `node --test internal/viewer/` passes.
+
+- [ ] 30. Facts line for a long session (V6)
+  - Tests first: "guard: spoke N times" when the guard spoke; a duration over a minute reads "15 min 9 s".
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -215,7 +239,8 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 12, "tasks": ["17"] },
     { "id": 13, "tasks": ["18", "21", "22", "24"], "description": "Third round (live recordings): independent of each other" },
     { "id": 14, "tasks": ["19", "23"], "description": "19 needs recorder-and-verdict task 36, 23 needs task 38" },
-    { "id": 15, "tasks": ["20"], "description": "Needs 19 and recorder-and-verdict task 37" }
+    { "id": 15, "tasks": ["20"], "description": "Needs 19 and recorder-and-verdict task 37" },
+    { "id": 16, "tasks": ["25", "26", "27", "28", "29", "30"], "description": "Fourth round (a long real session): 26 needs recorder-and-verdict task 40, 28 needs task 42" }
   ]
 }
 ```

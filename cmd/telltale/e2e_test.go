@@ -82,7 +82,7 @@ func TestE2E(t *testing.T) {
 		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", nil,
 			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"},
 			map[int]string{4: `"failed"`, 6: `"passed"`},
-			"The last change was followed by a passing test run: go test ./... 2>&1 (step 4)."},
+			"The last change was followed by a passing test run: go test ./... (step 4)."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

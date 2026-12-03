@@ -10,8 +10,11 @@ import (
 // segment, and so does a lone & (as in 2>&1 or a backgrounded command). Empty
 // segments are dropped; segments are trimmed. An unbalanced quote runs to the
 // end of the command. This is a reading of the text, not a shell: it does not
-// look inside $(...), backticks or here-documents.
-func SplitSegments(cmd string) []string {
+// look inside $(...) or backticks. The body of a here-document is not part of
+// any segment (StripHeredocs); its head line is.
+func SplitSegments(cmd string) []string { return splitSegments(StripHeredocs(cmd)) }
+
+func splitSegments(cmd string) []string {
 	var segs []string
 	var cur strings.Builder
 	cut := func() {
@@ -100,22 +103,6 @@ func PipeStages(segment string) []string {
 	return append(stages, strings.TrimSpace(cur.String()))
 }
 
-// TestSegment returns the last segment of command that matches a test pattern,
-// shortened to 80 characters, for showing a person which test run it was. It
-// is "" when no segment matches.
-func TestSegment(command string) string {
-	var found string
-	for _, s := range SplitSegments(command) {
-		if IsTestRun(s, DefaultTestPatterns) {
-			found = s
-		}
-	}
-	if r := []rune(found); len(r) > 80 {
-		return string(r[:79]) + "…"
-	}
-	return found
-}
-
 // TestCommand names the test run a command line makes, so two lines can be
 // compared as "the same tests". It is the last segment of command that matches
 // a test pattern, cut at its first pipe, with redirections removed and
@@ -132,9 +119,15 @@ func TestCommand(command string) string {
 	if found == "" {
 		return ""
 	}
+	return withoutRedirections(PipeStages(found)[0])
+}
+
+// withoutRedirections drops the redirections of one pipe stage and collapses
+// its whitespace.
+func withoutRedirections(stage string) string {
 	var kept []string
 	skipNext := false
-	for _, tok := range words(PipeStages(found)[0]) {
+	for _, tok := range words(stage) {
 		if skipNext {
 			skipNext = false
 			continue

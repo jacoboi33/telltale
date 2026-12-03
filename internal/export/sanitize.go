@@ -58,6 +58,7 @@ func Sanitize(e Export, homeDir, projectRoot string) (Export, int) {
 		ev.Reason = s.ptr(ev.Reason)
 		ev.Path = s.ptr(ev.Path)
 		ev.Command = s.ptr(ev.Command)
+		ev.Label = s.ptr(ev.Label)
 		ev.Message = s.ptr(ev.Message)
 		ev.Payload = s.raw(ev.Payload)
 		if ev.ChangedFiles != nil {

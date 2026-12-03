@@ -74,6 +74,8 @@ type NormEvent struct {
 	TestOutcome Outcome
 	Path        *string
 	Command     *string
+	// Label is a short name for Command (Label); nil when there is no command.
+	Label *string
 
 	// HasTree is true when the event carried a readable working-tree snapshot.
 	HasTree bool
@@ -201,7 +203,10 @@ func ClassifyEvent(e store.Event) NormEvent {
 			n.Command = stringField(input, "cmd")
 		}
 		if n.Command != nil {
-			n.IsTestRun = IsTestRun(*n.Command, DefaultTestPatterns)
+			n.IsTestRun = IsTestRun(StripHeredocs(*n.Command), DefaultTestPatterns)
+			if l := Label(*n.Command); l != "" {
+				n.Label = &l
+			}
 		}
 		if e.ToolResponse != nil {
 			n.ExitCode = ExitCode(*e.ToolResponse)

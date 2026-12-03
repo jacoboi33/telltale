@@ -1,6 +1,8 @@
 package rules
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/jacoboi33/telltale/internal/norm"
@@ -53,5 +55,21 @@ func TestNoChangesSummary(t *testing.T) {
 	v := RunVerdict("s", []norm.NormEvent{passTest(1)}, nil)
 	if v.Label != NoChanges || v.Summary != "Tell-Tale saw no file change in this session." {
 		t.Errorf("%s %q", v.Label, v.Summary)
+	}
+}
+
+// A sentence names a command by its label, never by the command, which can be a script.
+func TestSentencesUseTheLabel(t *testing.T) {
+	script := "cd /x/y && python3 - <<'EOF'\n" + strings.Repeat("print('x')\n", 30) + "EOF\ngo test ./... 2>&1 | head -30; cat a.go"
+	in, _ := json.Marshal(map[string]string{"command": script})
+	failed := post(2, "execute_bash", string(in), "FAIL\n\nExit Code: 1")
+	v := RunVerdict("s", []norm.NormEvent{edit(1), failed}, nil)
+	f := find(v, "LAST_TEST_FAILED")
+	if f == nil {
+		t.Fatalf("findings = %v", ruleIDs(v))
+	}
+	want := "The last test run (step 2: go test ./...) failed with exit code 1."
+	if f.Explanation != want || v.Summary != want {
+		t.Errorf("explanation %q, summary %q, want %q", f.Explanation, v.Summary, want)
 	}
 }
