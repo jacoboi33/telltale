@@ -996,3 +996,7 @@ An UNVERIFIED verdict without an error finding gave "telltale:  Run the tests be
 ### 49. Host check on the local server (task 49)
 
 The server listens on 127.0.0.1 only, but answered any Host header, so a page using DNS rebinding could read `/export.json` and `/sessions.json` from the user's browser. `restrictHosts` wraps the handler in `runOpen` and answers 403 unless Host is `127.0.0.1`, `localhost` or `[::1]` with the bound port. The wrapper sits outside `newOpenHandler`, so the handler tests are unchanged, and the tests go through a real listener.
+
+### 50. More forms of secret (task 50)
+
+Redaction knew `KEY=value`, `ghp_`, `sk-` and `Bearer`. It now also replaces: the JSON form `"password": "x"` and the YAML form `token: x` for `password`, `passwd`, `secret`, `token`, `api_key`, `private_key` and `access_key` with any prefix and letter case; AWS access key ids; PEM private key blocks (to the end of the text when the END line was cut off); `user:password@` in a URL, keeping scheme and host; `github_pat_` and Slack tokens. The bare word `key` is not a key name, and the unquoted YAML form must start a line or follow `{` or `,`, so a sentence that says "token" or "password" is not touched. A member of a JSON object whose name is a secret name and whose value is a string is redacted by its name, in tool input and payload. A line such as `password: see the docs` that starts a line is redacted: pattern matching cannot tell it from a setting, and the README still says to read an export before sharing.

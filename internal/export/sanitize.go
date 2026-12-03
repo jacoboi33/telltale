@@ -9,17 +9,46 @@ import (
 
 const redacted = "[REDACTED]"
 
+// secretName matches the name of a secret setting: password, secret, token, an API key or a
+// private or access key, optionally with a prefix such as client_ or access_. The bare word "key"
+// is not here: it is too common in prose and in code.
+const secretName = `(?:[a-z0-9]+[_-])*(?:password|passwd|secret|token|api[_-]?key|private[_-]?key|access[_-]?key)`
+
+// secretValue is a quoted string (with escapes) or a bare word.
+const secretValue = `(?:"(?:[^"\\]|\\.)*"|'[^']*'|[^\s,}\]"']+)`
+
+// secretPattern is one form of secret. repl is a regexp template: it keeps the parts of the match
+// that are not secret (a URL's scheme and host, the punctuation before a YAML key).
+type secretPattern struct {
+	re   *regexp.Regexp
+	repl string
+}
+
 // secretPatterns are applied in order to every string. The generic
 // KEY=value pattern is last so the specific ones count their own matches.
-var secretPatterns = []*regexp.Regexp{
-	regexp.MustCompile(`ghp_[A-Za-z0-9]+`),
-	regexp.MustCompile(`sk-[A-Za-z0-9]+`),
-	regexp.MustCompile(`Bearer [^\s]+`),
-	regexp.MustCompile(`(?i)password\s*=\s*\S+`),
-	regexp.MustCompile(`(?i)token\s*=\s*\S+`),
-	regexp.MustCompile(`(?i)key\s*=\s*\S+`),
-	regexp.MustCompile(`[A-Z_]+=\S+`),
+var secretPatterns = []secretPattern{
+	// Private key blocks, also when the output was cut before the END line.
+	{regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)`), redacted},
+	// user:password@ in a URL: the scheme and the host stay.
+	{regexp.MustCompile(`([A-Za-z][A-Za-z0-9+.-]*://)[^\s/@:]+:[^\s/]+@`), "${1}" + redacted + "@"},
+	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]+`), redacted},
+	{regexp.MustCompile(`xox[baprs]-[A-Za-z0-9-]+`), redacted},
+	{regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`), redacted},
+	{regexp.MustCompile(`ghp_[A-Za-z0-9]+`), redacted},
+	{regexp.MustCompile(`sk-[A-Za-z0-9]+`), redacted},
+	{regexp.MustCompile(`Bearer [^\s]+`), redacted},
+	// JSON: "password": "x", in any letter case.
+	{regexp.MustCompile(`(?i)"` + secretName + `"\s*:\s*` + secretValue), redacted},
+	// YAML and object literals: a line that starts with the key, or a key after { or ,.
+	{regexp.MustCompile(`(?im)(^[ \t]*(?:-[ \t]+)?|[{,][ \t]*)` + secretName + `[ \t]*:[ \t]*` + secretValue), "${1}" + redacted},
+	{regexp.MustCompile(`(?i)password\s*=\s*\S+`), redacted},
+	{regexp.MustCompile(`(?i)token\s*=\s*\S+`), redacted},
+	{regexp.MustCompile(`(?i)key\s*=\s*\S+`), redacted},
+	{regexp.MustCompile(`[A-Z_]+=\S+`), redacted},
 }
+
+// secretKey matches an object member name whose string value is a secret.
+var secretKey = regexp.MustCompile(`(?i)^` + secretName + `$`)
 
 type sanitizer struct {
 	home, project string
@@ -93,11 +122,11 @@ func (s *sanitizer) str(in string) string {
 	if s.home != "" {
 		in = strings.ReplaceAll(in, s.home, "$HOME")
 	}
-	for _, re := range secretPatterns {
-		in = re.ReplaceAllStringFunc(in, func(string) string {
-			s.count++
-			return redacted
-		})
+	for _, p := range secretPatterns {
+		if n := len(p.re.FindAllStringIndex(in, -1)); n > 0 {
+			s.count += n
+			in = p.re.ReplaceAllString(in, p.repl)
+		}
 	}
 	return in
 }
@@ -143,6 +172,11 @@ func (s *sanitizer) walk(v any) any {
 	case map[string]any:
 		out := make(map[string]any, len(v))
 		for k, x := range v {
+			if _, ok := x.(string); ok && secretKey.MatchString(k) {
+				s.count++
+				out[s.str(k)] = redacted
+				continue
+			}
 			out[s.str(k)] = s.walk(x)
 		}
 		return out

@@ -27,3 +27,17 @@ func TestDocumentsDescribeTheStopGuardAsTheCodeDoes(t *testing.T) {
 		}
 	}
 }
+
+// The Privacy section lists every form the sanitiser replaces and says it is pattern matching.
+func TestReadmePrivacyListsWhatIsRedacted(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	for _, want := range []string{"github_pat_", "xoxb-", "AKIA", "ASIA", "private key blocks", "user:password@", `"password": "x"`, "token: x", "pattern matching", "Read an export before you share it"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("README does not mention %q", want)
+		}
+	}
+}

@@ -171,7 +171,7 @@ Whether a test run passed is read from its output as well as its exit code, beca
 - Tell-Tale runs on your machine. There is no account. The binary makes no network calls, and the viewer requests only files from the server it was loaded from. `telltale open` listens on 127.0.0.1 only.
 - Recordings are in `.telltale/` in the project. `telltale init` adds that directory to `.gitignore`.
 - The replay is read-only. It never runs a command it recorded.
-- `telltale export --sanitize` replaces your home directory with `$HOME` and the project directory with `$PROJECT`. It replaces secrets with `[REDACTED]`: strings that start with `ghp_` or `sk-`, `Bearer` tokens, `password=`, `token=` and `key=` values, and any `NAME=value` with an upper-case name. It prints how many it replaced. This is pattern matching. Read an export before you share it.
+- `telltale export --sanitize` replaces your home directory with `$HOME` and the project directory with `$PROJECT`. It replaces secrets with `[REDACTED]`: strings that start with `ghp_`, `github_pat_`, `sk-` or `xox` and a Slack letter (`xoxb-`, `xoxp-`), AWS access key ids (`AKIA` or `ASIA` and 16 more characters), `Bearer` tokens, private key blocks, the `user:password@` part of a URL, values written as `"password": "x"` or `token: x` (also `secret`, `api_key`, with any prefix and any letter case, and in structured tool input), `password=`, `token=` and `key=` values, and any `NAME=value` with an upper-case name. The word "token" or "password" alone in a sentence is left as it is. It prints how many it replaced. This is pattern matching. Read an export before you share it.
 - Recorded text is always shown as text, never as HTML.
 
 ## Limits, stated plainly

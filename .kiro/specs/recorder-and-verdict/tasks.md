@@ -289,6 +289,11 @@
   - Then add `allowedHost` and `restrictHosts` and wrap the mux in `runOpen` with the port actually bound.
   - **Done when:** `go test ./...` passes.
 
+- [x] 50. The sanitiser knows more forms of secret (G5)
+  - Tests first: one table test with a case per form, each checking the secret is gone and the text around it kept: JSON `"password": "x"` (any letter case, escapes, prefixes such as `client_secret`), YAML `token: x` and `api_key: x` (at the start of a line, in a list, in quotes), AWS key ids (`AKIA`, `ASIA` and 16 capitals or digits), PEM private key blocks (also cut off before the END line), `user:password@` in a URL (scheme and host kept), `github_pat_` and `xox[baprs]-` tokens; ordinary sentences with the word "token" or "password", `tokens` as a member name, a certificate block, a too-short `AKIA123` and an email address in a URL are not changed; a secret held in a structured member of tool input is redacted by its key; the README's Privacy line names every form.
+  - Then add the patterns (a table of pattern and replacement template) and the key check in the JSON walk, and update the README.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
