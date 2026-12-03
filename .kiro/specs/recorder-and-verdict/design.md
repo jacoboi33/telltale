@@ -874,3 +874,9 @@ Rule now: a failed test run is answered by any later command that is a test run,
 ### 34. Project fact in the viewer (task 34)
 
 `factsModel` takes the project name from `session.project_name` when it is a non-empty string, else from the last segment of `cwd`. "hidden in this export" is shown only when `cwd` is the `$PROJECT` placeholder and no name exists. The fact's title (the full path on hover) stays the cwd, and is empty when the cwd is the placeholder. A sanitized export therefore shows the project's name (task 29 keeps it there) instead of hiding it.
+
+### 35. `telltale site` (task 35)
+
+`telltale site --out <dir> [--force]` writes every file of `viewer.Files` to `<dir>` with the same relative paths, so the result is the page `open` serves, minus `/export.json` and `/sessions.json`. The viewer's first request for `/export.json` then fails on a static host, and it falls back to the samples; the missing `/sessions.json` leaves the session switch hidden (task 32). `<dir>` is created when missing. A directory with any entry is refused with exit 1 unless `--force` is given, and `--force` overwrites the files it writes and deletes nothing. `--out` is required. Nothing is fetched or recorded: the command reads no project data.
+
+The sample index lists three recordings and two had never been added, so the static site would have probed two missing files and shown one sample. They are now `sample/untested.export.json` (the `stop-exit2-ignored` session: an edit, a stop, no test run) and `sample/caught.export.json` (the same session plus a `Stop` that `stop-guard` blocked once, so the export has the guard event). Both were produced by the binary itself in a directory named `toy-go` and exported with `--sanitize`, so their `cwd` is `$PROJECT` and `project_name` is `toy-go`. The project was not a git work tree, so both carry `CHANGE_TRACKING_LIMITED`, which is what such a recording says.

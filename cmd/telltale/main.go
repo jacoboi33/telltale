@@ -18,7 +18,7 @@ func main() {
 // run dispatches a subcommand and returns the process exit code.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export|init|sessions|open|version> ...")
+		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export|init|sessions|open|site|version> ...")
 		return 1
 	}
 	if args[0] == "version" {
@@ -43,6 +43,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runInit(args[1:], stdout, stderr, wd)
 	case "sessions":
 		return runSessions(args[1:], stdout, stderr, wd)
+	case "site":
+		return runSiteCmd(args[1:], stdout, stderr)
 	case "open":
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 		defer stop()

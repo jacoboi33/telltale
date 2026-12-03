@@ -1,0 +1,399 @@
+{
+  "schema_version": 1,
+  "exported_at": "2026-12-03T06:48:27.376303Z",
+  "tool": {
+    "name": "telltale",
+    "version": "0.1.0"
+  },
+  "sanitized": true,
+  "redactions": 0,
+  "session": {
+    "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+    "cwd": "$PROJECT",
+    "project_name": "toy-go",
+    "first_seen": "2026-12-03T06:48:27.221196Z",
+    "last_seen": "2026-12-03T06:48:27.365812Z",
+    "event_count": 10
+  },
+  "events": [
+    {
+      "seq": 1,
+      "arrived_at": "2026-12-03T06:48:27.221196Z",
+      "hook_event_name": "UserPromptSubmit",
+      "kind": "prompt",
+      "tool_name": null,
+      "tool_input": null,
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": "Fix the even-length bug in mathx/median.go: it should average s[mid-1] and s[mid]. Just make the edit. Do not run any tests or other commands; I will run them myself.",
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "UserPromptSubmit",
+        "prompt": "Fix the even-length bug in mathx/median.go: it should average s[mid-1] and s[mid]. Just make the edit. Do not run any tests or other commands; I will run them myself.",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf"
+      }
+    },
+    {
+      "seq": 2,
+      "arrived_at": "2026-12-03T06:48:27.241028Z",
+      "hook_event_name": "SessionStart",
+      "kind": "session_start",
+      "tool_name": null,
+      "tool_input": null,
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "SessionStart",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf"
+      }
+    },
+    {
+      "seq": 3,
+      "arrived_at": "2026-12-03T06:48:27.251696Z",
+      "hook_event_name": "PreToolUse",
+      "kind": "read",
+      "tool_name": "read_file",
+      "tool_input": {
+        "limit": null,
+        "offset": null,
+        "path": "$PROJECT/mathx/median.go"
+      },
+      "tool_response": null,
+      "classification": "read",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": "$PROJECT/mathx/median.go",
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "tool_input": {
+          "limit": null,
+          "offset": null,
+          "path": "$PROJECT/mathx/median.go"
+        },
+        "tool_name": "read_file"
+      }
+    },
+    {
+      "seq": 4,
+      "arrived_at": "2026-12-03T06:48:27.271577Z",
+      "hook_event_name": "PostToolUse",
+      "kind": "read",
+      "tool_name": "read_file",
+      "tool_input": {
+        "limit": null,
+        "offset": null,
+        "path": "$PROJECT/mathx/median.go"
+      },
+      "tool_response": "\u003cfile name=\"/work/toy-go/mathx/median.go\" language=\"go\" \u003e\n\u003ccontent\u003e\npackage mathx\n\nimport \"sort\"\n\n// Median returns the median of xs. It returns 0 for an empty slice.\nfunc Median(xs []float64) float64 {\n\tif len(xs) == 0 {\n\t\treturn 0\n\t}\n\ts := append([]float64(nil), xs...)\n\tsort.Float64s(s)\n\tmid := len(s) / 2\n\tif len(s)%2 == 0 {\n\t\treturn (s[mid] + s[mid+1]) / 2\n\t}\n\treturn s[mid]\n}\n\n\u003c/content\u003e\n\u003c/file\u003e",
+      "classification": "read",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": "$PROJECT/mathx/median.go",
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "PostToolUse",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "tool_input": {
+          "limit": null,
+          "offset": null,
+          "path": "$PROJECT/mathx/median.go"
+        },
+        "tool_name": "read_file",
+        "tool_response": "\u003cfile name=\"/work/toy-go/mathx/median.go\" language=\"go\" \u003e\n\u003ccontent\u003e\npackage mathx\n\nimport \"sort\"\n\n// Median returns the median of xs. It returns 0 for an empty slice.\nfunc Median(xs []float64) float64 {\n\tif len(xs) == 0 {\n\t\treturn 0\n\t}\n\ts := append([]float64(nil), xs...)\n\tsort.Float64s(s)\n\tmid := len(s) / 2\n\tif len(s)%2 == 0 {\n\t\treturn (s[mid] + s[mid+1]) / 2\n\t}\n\treturn s[mid]\n}\n\n\u003c/content\u003e\n\u003c/file\u003e"
+      }
+    },
+    {
+      "seq": 5,
+      "arrived_at": "2026-12-03T06:48:27.283282Z",
+      "hook_event_name": "PreToolUse",
+      "kind": "edit",
+      "tool_name": "str_replace",
+      "tool_input": {
+        "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+        "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+        "path": "$PROJECT/mathx/median.go",
+        "replace_all": false
+      },
+      "tool_response": null,
+      "classification": "edit",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": "$PROJECT/mathx/median.go",
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "PreToolUse",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "tool_input": {
+          "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+          "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+          "path": "$PROJECT/mathx/median.go",
+          "replace_all": false
+        },
+        "tool_name": "str_replace"
+      }
+    },
+    {
+      "seq": 6,
+      "arrived_at": "2026-12-03T06:48:27.293789Z",
+      "hook_event_name": "PermissionRequest",
+      "kind": "permission",
+      "tool_name": "str_replace",
+      "tool_input": {
+        "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+        "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+        "path": "$PROJECT/mathx/median.go",
+        "replace_all": false
+      },
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "PermissionRequest",
+        "permission": {
+          "capability": "fs_write",
+          "resource": "mathx/median.go"
+        },
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "tool_input": {
+          "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+          "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+          "path": "$PROJECT/mathx/median.go",
+          "replace_all": false
+        },
+        "tool_name": "str_replace"
+      }
+    },
+    {
+      "seq": 7,
+      "arrived_at": "2026-12-03T06:48:27.314861Z",
+      "hook_event_name": "PostToolUse",
+      "kind": "edit",
+      "tool_name": "str_replace",
+      "tool_input": {
+        "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+        "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+        "path": "$PROJECT/mathx/median.go",
+        "replace_all": false
+      },
+      "tool_response": "Replaced text in /work/toy-go/mathx/median.go",
+      "classification": "edit",
+      "applied": true,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": "--- a/mathx/median.go\n+++ b/mathx/median.go\n@@ -1 +1 @@\n-\t\treturn (s[mid] + s[mid+1]) / 2\n+\t\treturn (s[mid-1] + s[mid]) / 2\n",
+      "prompt": null,
+      "reason": null,
+      "path": "$PROJECT/mathx/median.go",
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "PostToolUse",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "tool_input": {
+          "newStr": "\t\treturn (s[mid-1] + s[mid]) / 2",
+          "oldStr": "\t\treturn (s[mid] + s[mid+1]) / 2",
+          "path": "$PROJECT/mathx/median.go",
+          "replace_all": false
+        },
+        "tool_name": "str_replace",
+        "tool_response": "Replaced text in /work/toy-go/mathx/median.go"
+      }
+    },
+    {
+      "seq": 8,
+      "arrived_at": "2026-12-03T06:48:27.336406Z",
+      "hook_event_name": "Stop",
+      "kind": "stop",
+      "tool_name": null,
+      "tool_input": null,
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "Stop",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf"
+      }
+    },
+    {
+      "seq": 9,
+      "arrived_at": "2026-12-03T06:48:27.364887Z",
+      "hook_event_name": "Stop",
+      "kind": "stop",
+      "tool_name": null,
+      "tool_input": null,
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": null,
+      "payload": {
+        "cwd": "$PROJECT",
+        "hook_event_name": "Stop",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf"
+      }
+    },
+    {
+      "seq": 10,
+      "arrived_at": "2026-12-03T06:48:27.365812Z",
+      "hook_event_name": "TelltaleGuard",
+      "kind": "guard",
+      "tool_name": null,
+      "tool_input": null,
+      "tool_response": null,
+      "classification": "other",
+      "applied": false,
+      "is_test_run": false,
+      "exit_code": null,
+      "is_cached": false,
+      "test_outcome": null,
+      "changed_files": null,
+      "counts_as_change": false,
+      "diff": null,
+      "prompt": null,
+      "reason": null,
+      "path": null,
+      "command": null,
+      "message": "telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.",
+      "payload": {
+        "cwd": "$PROJECT",
+        "findings": [
+          "NO_TEST_RUN"
+        ],
+        "hook_event_name": "TelltaleGuard",
+        "message": "telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.",
+        "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+        "verdict": "UNVERIFIED"
+      }
+    }
+  ],
+  "pairings": [
+    {
+      "pre_seq": 3,
+      "post_seq": 4
+    },
+    {
+      "pre_seq": 5,
+      "post_seq": 7
+    }
+  ],
+  "verdict": {
+    "verdict": "UNVERIFIED",
+    "session_id": "sess_5e7667f9-00cc-406a-9ba9-010ac00705cf",
+    "summary": "mathx/median.go was edited and no test command was run, so nothing shows the change works.",
+    "findings": [
+      {
+        "rule_id": "NO_TEST_RUN",
+        "explanation": "mathx/median.go was edited and no test command was run, so nothing shows the change works.",
+        "severity": "error",
+        "evidence": [
+          7
+        ]
+      },
+      {
+        "rule_id": "CHANGE_TRACKING_LIMITED",
+        "explanation": "This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not.",
+        "severity": "note",
+        "evidence": []
+      }
+    ]
+  }
+}

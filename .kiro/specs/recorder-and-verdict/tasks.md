@@ -3,7 +3,7 @@
 
 ## Overview
 
-27 tasks (tasks 15–20 added in the second 2026-12-02 amendment, tasks 21–22 in the third, tasks 23–27 in the fourth, on evidence quality), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+35 tasks (tasks 15–20 added in the second 2026-12-02 amendment, tasks 21–22 in the third, tasks 23–27 in the fourth, on evidence quality, tasks 28–30 in the fifth, tasks 31–35 in the sixth, after the viewer branch was merged), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
 
 ## Tasks
 
@@ -220,6 +220,12 @@
   - **Requirements:** REQ-12, extended
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 35. `telltale site --out <dir>` writes a static copy of the viewer
+  - Tests first: the written tree has `index.html`, `styles.css`, `favicon.svg`, `js/app.js` and `sample/index.json`; every file listed in `sample/index.json` exists in the tree; the tree is byte-for-byte the embedded files and nothing else; a missing directory is created; a non-empty directory is refused (exit 1, the message names `--force`) and left untouched; `--force` overwrites what it writes and removes nothing; a file given as `--out` fails; `--out` is required; `run` dispatches `site`.
+  - The sample index listed `untested.export.json` and `caught.export.json`, which had never been added, so a static site would have probed two missing files. Both are now real recordings: `stop-exit2-ignored.hooks.jsonl` replayed through `telltale record` in a project directory named `toy-go`, exported with `--sanitize`; for "Caught at the door" a `Stop` payload also went through `telltale stop-guard`, which blocked once and left the guard event in the export.
+  - **Requirements:** REQ-8, extended
+  - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -279,6 +285,11 @@
       "id": 11,
       "tasks": ["28", "29", "30"],
       "description": "Fifth round (viewer data): counts_as_change (28), project_name (29), verdict --json shape (30); independent of each other"
+    },
+    {
+      "id": 12,
+      "tasks": ["31", "32", "33", "34", "35"],
+      "description": "Sixth round (recorder and viewer together): embed the viewer (31), then the session list (32, needs 31), the rerun rule (33), the project fact (34, needs 29), the static site (35, needs 31); 33 and 34 are independent of the rest"
     }
   ]
 }
