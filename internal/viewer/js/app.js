@@ -10,6 +10,8 @@ import * as detail from './detail.js';
 import * as verdict from './verdict.js';
 import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
+import * as tourview from './tourview.js';
+import { CAUGHT_FILE, tourSamples, canTour } from './tour.js';
 import { target } from './nav.js';
 import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
@@ -59,20 +61,27 @@ const chooseSession = guarded((index) => {
 // result that is not the newest choice's is dropped, so the older load cannot overwrite the newer.
 const latestChoice = createLatest();
 
-// The sample switch replaces the loaded sample, so the Session switch does not collect them.
-const chooseSample = guarded(async (file) => {
+// Shows a listed sample in place of the loaded one. Resolves true when it is on screen. The sample
+// switch and the guided tour both come through here, so they share the one counter above.
+export async function showSample(file) {
   const entry = state.samples.find((e) => e.file === file);
-  if (!entry) return;
-  await latestChoice(() => loadSample((u) => fetch(u), entry), (r) => {
+  if (!entry) return false;
+  let shown = false;
+  const applied = await latestChoice(() => loadSample((u) => fetch(u), entry), (r) => {
     if (r.ok) {
       addSessions([r.session], true);
       setError([]);
+      shown = true;
     } else {
       setError([r.error]);
     }
     render();
   });
-}, showFailure);
+  return applied && shown;
+}
+
+// The sample switch replaces the loaded sample, so the Session switch does not collect them.
+const chooseSample = guarded((file) => showSample(file), showFailure);
 
 // The switch over the project's sessions. The page shows one server session at a time, so the
 // chosen one replaces the one before it. A failed load keeps what is on screen.
@@ -93,6 +102,44 @@ export function select(index) {
   state.selection = index;
   render();
 }
+
+// What the guided tour does on the page. Each goes through what a click uses: the sample switch's
+// load, and select(). The plan is loaded apart from the page, so building the tour shows nothing.
+async function loadTourSession(entry) {
+  if (!entry) return null;
+  const r = await loadSample((u) => fetch(u), entry);
+  if (!r.ok) return null;
+  const { events, pairings } = r.session.export;
+  return { file: entry.file, export: r.session.export, steps: foldSteps(events, pairings).steps };
+}
+
+const tourActions = {
+  loadPlan: async () => {
+    const { caught, untested } = tourSamples(state.samples);
+    const [c, u] = await Promise.all([loadTourSession(caught), loadTourSession(untested)]);
+    return { caught: c, untested: u };
+  },
+  ensureSample: (file, fresh) => {
+    const active = state.sessions[state.activeSessionIndex];
+    return !fresh && active?.isSample && active.fileName === file ? Promise.resolve(true) : showSample(file);
+  },
+  selectStep: (n) => {
+    const index = stepIndex(state.sessions[state.activeSessionIndex]?.steps ?? [], n);
+    if (index === null) return false;
+    select(index);
+    return true;
+  },
+  // Finish: the page as a visitor finds it, with "Caught at the door" and the step the page selects on load.
+  loadFinal: async () => {
+    if (await showSample(CAUGHT_FILE)) window.scrollTo(0, 0);
+  },
+};
+
+// A sample, session or export chosen by hand ends a running tour, so the two never fight over the page.
+const byHand = (fn) => (...args) => {
+  tourview.endQuietly();
+  return fn(...args);
+};
 
 // n is a 1-based finding number, or null to clear. Selects the finding's first
 // evidence step when there is one.
@@ -168,6 +215,7 @@ function renderAll() {
   detail.render(state);
   announceSelection();
   picker.render(state);
+  tourview.refresh();
   syncLink();
 }
 
@@ -209,7 +257,8 @@ async function start() {
   });
   trace.mount(el('trace'), { onSelect: select });
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
-  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample, onProjectSession: chooseProjectSession }, el('empty'));
+  tourview.mount(tourActions);
+  picker.mount(el('picker'), { onFiles: byHand(openFiles), onSession: byHand(chooseSession), onSample: byHand(chooseSample), onProjectSession: byHand(chooseProjectSession), onTour: () => tourview.start() }, el('empty'));
   keyboard.mount(navigate);
   detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
@@ -229,6 +278,12 @@ async function start() {
   if (linked !== null) state.selection = linked;
   setError(result.error ? [result.error] : []);
   render();
+  // The tour never starts by itself: ?tour=1 asks for it, and otherwise the static demo only invites.
+  if (link.tour) {
+    if (canTour(state.samples)) tourview.start();
+    else tourview.clearAddress();
+  }
+  tourview.invite({ staticMode, samples: state.samples, linkTour: link.tour });
 }
 
 if (typeof document !== 'undefined') guarded(start, showFailure)();

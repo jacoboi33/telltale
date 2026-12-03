@@ -297,6 +297,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then write `js/tourflow.js` on `createLatest`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 48. The card, the outline and the wiring
+  - Tests first (`test/tourpage.test.mjs`): the card is one static dialog with `aria-modal="false"`, `aria-labelledby` and `data-tour-card`, hidden, with a title that has `tabindex="-1"`, a counter, a text, the command list and the four buttons as `button type="button"`; the invitation carries its sentence and two buttons; no inline style and an unchanged policy and script list; the stylesheet docks the card at the bottom, full width and square under 700 px, with no veil and no pointer-event trick, hidden by `[hidden]` rules, the invitation at the bottom only, 44 px buttons, an outline with a scroll margin and a pulse before the reduced-motion block, and room at the foot of the page; the picker builds the button after "Open export" and hides it by `canTour`; `tourview.js` sets text only, focuses the title with `preventScroll`, ends on Escape with focus back on the button, scrolls smoothly only when motion is allowed and puts the outline back in `refresh`; `app.js` wires the four hand-made choices through `byHand`, starts only from the button, the invitation and `?tour=1`, and selects through `select`. `scroll.test.mjs` names the tour's two scrolls and its one focus without `preventScroll`.
+  - Then add the markup, the styles, `js/tourview.js`, the picker button and the wiring in `app.js`, and look at it in a browser.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

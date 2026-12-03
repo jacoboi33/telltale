@@ -4,9 +4,10 @@
 // Files are read with the File API by the caller and never uploaded.
 import { sessionOptions, sampleChoice, showSessionSwitch, projectSessionChoice } from './sessions.js';
 import { renderNoSession } from './errors.js';
+import { canTour } from './tour.js';
 
 let parts = null;
-let handlers = { onFiles: () => {}, onSession: () => {}, onSample: () => {}, onProjectSession: () => {} };
+let handlers = { onFiles: () => {}, onSession: () => {}, onSample: () => {}, onProjectSession: () => {}, onTour: () => {} };
 let optionsKey = '';
 let projectKey = '';
 
@@ -93,13 +94,20 @@ export function mount(root, h, noticeRoot) {
   open.type = 'button';
   open.addEventListener('click', () => input.click());
 
-  root.replaceChildren(...(noticeRoot ? [] : [notice]), project.wrap, sample.wrap, session.wrap, open, input);
+  // Hidden until a render finds a sample the tour can use (see render).
+  const tour = el('button', 'open-export take-tour', 'Take the tour');
+  tour.type = 'button';
+  tour.id = 'take-tour';
+  tour.hidden = true;
+  tour.addEventListener('click', () => handlers.onTour());
+
+  root.replaceChildren(...(noticeRoot ? [] : [notice]), project.wrap, sample.wrap, session.wrap, open, tour, input);
   if (!dropAttached) {
     const veil = document.getElementById('dropveil');
     if (veil) attachDrop(document, veil, (files) => handlers.onFiles(files));
     dropAttached = true;
   }
-  parts = { notice, session, sample, project };
+  parts = { notice, session, sample, project, tour };
   optionsKey = '';
   projectKey = '';
 }
@@ -117,7 +125,8 @@ function fill(select, entries, selectedValue) {
 
 export function render(state) {
   if (!parts) return;
-  const { notice, session, sample, project } = parts;
+  const { notice, session, sample, project, tour } = parts;
+  tour.hidden = !canTour(state.samples);
 
   if (state.sessions.length === 0) renderNoSession(notice);
   else notice.replaceChildren();

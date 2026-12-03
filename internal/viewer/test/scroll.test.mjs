@@ -32,17 +32,33 @@ test('nearestScroll never goes below 0 and ignores an empty view', () => {
 const jsDir = fileURLToPath(new URL('../js/', import.meta.url));
 const sources = readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => [f, readFileSync(jsDir + f, 'utf8')]);
 
-test('no script scrolls the window: no scrollIntoView, scrollTo, scrollBy or window.scroll', () => {
+// The page never scrolls on its own, with one exception: the guided tour. A tour step scrolls the part
+// it is about into view (tourview.js), and Finish returns to the top of the page (app.js, loadFinal). The
+// exceptions are named here so that no other script gains them.
+const SCROLLS = /scrollIntoView|\.scrollTo\s*\(|\.scrollBy\s*\(|window\s*\.\s*scroll|\bscroll(?:To|By)\s*\(|location\.hash\s*=/;
+const TOUR_SCROLLS = {
+  'tourview.js': /first\.scrollIntoView\(\{ block: 'nearest', behavior: less \? 'auto' : 'smooth' \}\)/g,
+  'app.js': /window\.scrollTo\(0, 0\)/g,
+};
+
+test('no script scrolls the window, except the two scrolls of the guided tour', () => {
   for (const [file, text] of sources) {
-    const code = text.replace(/\/\/.*$/gm, '');
-    assert.doesNotMatch(code, /scrollIntoView|\.scrollTo\s*\(|\.scrollBy\s*\(|window\s*\.\s*scroll|\bscroll(?:To|By)\s*\(|location\.hash\s*=/, file);
+    let code = text.replace(/\/\/.*$/gm, '');
+    if (TOUR_SCROLLS[file]) {
+      assert.equal((code.match(TOUR_SCROLLS[file]) ?? []).length, 1, `${file}: the tour's one scroll`);
+      code = code.replace(TOUR_SCROLLS[file], '');
+    }
+    assert.doesNotMatch(code, SCROLLS, file);
   }
 });
 
-test('every focus() call keeps the window where it is', () => {
+// The guided tour returns focus to its button on Escape and End tour. There the window should follow
+// the focus: a person who ends the tour far down the page sees where focus went.
+test('every focus() call keeps the window where it is, except returning focus to the tour button', () => {
   for (const [file, text] of sources) {
-    for (const m of text.replace(/\/\/.*$/gm, '').matchAll(/\.focus\(([^)]*)\)/g)) {
-      assert.match(m[1], /preventScroll:\s*true/, `${file}: ${m[0]}`);
+    for (const m of text.replace(/\/\/.*$/gm, '').matchAll(/(\w*)\??\.focus\(([^)]*)\)/g)) {
+      if (file === 'tourview.js' && m[1] === 'take' && m[2] === '') continue;
+      assert.match(m[2], /preventScroll:\s*true/, `${file}: ${m[0]}`);
     }
   }
 });
