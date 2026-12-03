@@ -92,11 +92,14 @@ const after = (seconds) => new Date(Date.parse(T0) + seconds * 1000).toISOString
 
 test('durationWords examples', () => {
   assert.equal(durationWords('2026-12-03T04:15:08.291000Z', '2026-12-03T04:15:18.858000Z'), '10 seconds');
-  assert.equal(durationWords(T0, after(125)), '2 minutes 5 seconds');
-  assert.equal(durationWords(T0, after(3780)), '1 hour 3 minutes');
-  assert.equal(durationWords(T0, after(3600)), '1 hour');
-  assert.equal(durationWords(T0, after(90000)), '1 day 1 hour');
+  assert.equal(durationWords(T0, after(125)), '2 min 5 s');
+  assert.equal(durationWords(T0, after(3780)), '1 h 3 min');
+  assert.equal(durationWords(T0, after(3600)), '1 h');
+  assert.equal(durationWords(T0, after(90000)), '1 d 1 h');
   assert.equal(durationWords(T0, after(1)), '1 second');
+  assert.equal(durationWords(T0, after(909)), '15 min 9 s');
+  assert.equal(durationWords(T0, after(60)), '1 min');
+  assert.equal(durationWords(T0, after(59)), '59 seconds');
   assert.equal(durationWords(T0, after(0.4)), 'under a second');
   assert.equal(durationWords(T0, T0), 'under a second');
 });
@@ -121,20 +124,21 @@ test('formatClock gives HH:MM:SS for a valid time and null otherwise', () => {
 
 // Feature: viewer-design, Property 10: Duration in words is exact to its unit
 test('Property 10: durationWords is exact to its unit', () => {
-  const units = [['day', 86400], ['hour', 3600], ['minute', 60], ['second', 1]];
-  const word = (n, u) => `${n} ${u}${n === 1 ? '' : 's'}`;
+  // Under a minute in words, from a minute on short: "15 min 9 s".
+  const units = [['d', 'd', 86400], ['h', 'h', 3600], ['min', 'min', 60], ['second', 's', 1]];
+  const word = (n, u, short) => (u === 'second' ? `${n} second${n === 1 ? '' : 's'}` : `${n} ${u}`);
   for (let seed = 1; seed <= 150; seed++) {
     const rng = mulberry32(seed);
     const secs = int(rng, 1, 10_000_000);
     const ms = int(rng, 0, 999);
     const got = durationWords(T0, new Date(Date.parse(T0) + secs * 1000 + ms).toISOString());
-    const i = units.findIndex(([, size]) => secs >= size);
-    const [u, size] = units[i];
+    const i = units.findIndex(([, , size]) => secs >= size);
+    const [u, , size] = units[i];
     let want = word(Math.floor(secs / size), u);
     const next = units[i + 1];
     if (next) {
-      const rem = Math.floor((secs % size) / next[1]);
-      if (rem > 0) want += ' ' + word(rem, next[0]);
+      const rem = Math.floor((secs % size) / next[2]);
+      if (rem > 0) want += ' ' + (next[0] === 'second' ? `${rem} s` : word(rem, next[0]));
     }
     assert.equal(got, want, `seed ${seed}, ${secs} s`);
     assert.equal(durationWords(new Date(Date.parse(T0) + secs * 1000).toISOString(), T0), null, `seed ${seed} reversed`);

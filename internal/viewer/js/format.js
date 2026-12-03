@@ -48,14 +48,13 @@ export function truncateTail(text, limit = TRUNCATE_AT) {
   return { shown: chars.slice(cut).join(''), head: chars.slice(0, cut).join(''), truncated: true, length: chars.length };
 }
 
+// Under a minute the span is in words; from a minute on it is short: "15 min 9 s", "1 h 3 min", "1 d 2 h".
 const DURATION_UNITS = [
-  ['day', 86400],
-  ['hour', 3600],
-  ['minute', 60],
-  ['second', 1],
+  ['d', 86400],
+  ['h', 3600],
+  ['min', 60],
+  ['s', 1],
 ];
-
-const plural = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`;
 
 const parseTime = (iso) => {
   if (iso === null || iso === undefined || iso === '') return null;
@@ -63,23 +62,22 @@ const parseTime = (iso) => {
   return Number.isNaN(ms) ? null : ms;
 };
 
-// "10 seconds", "2 minutes 5 seconds", "1 hour 3 minutes". The largest non-zero unit,
-// then the next smaller one when it is non-zero. Null when either time is missing or
+// "10 seconds", then from a minute on "2 min 5 s", "1 h 3 min", "1 d 1 h": the largest non-zero
+// unit, then the next smaller one when it is non-zero. Null when either time is missing or
 // unreadable, or when `lastIso` is before `firstIso`.
 export function durationWords(firstIso, lastIso) {
   const a = parseTime(firstIso);
   const b = parseTime(lastIso);
   if (a === null || b === null || b < a) return null;
   const secs = Math.floor((b - a) / 1000);
+  if (secs < 1) return 'under a second';
+  if (secs < 60) return `${secs} second${secs === 1 ? '' : 's'}`;
   const i = DURATION_UNITS.findIndex(([, size]) => secs >= size);
-  if (i === -1) return 'under a second';
   const [unit, size] = DURATION_UNITS[i];
-  let out = plural(Math.floor(secs / size), unit);
+  let out = `${Math.floor(secs / size)} ${unit}`;
   const next = DURATION_UNITS[i + 1];
-  if (next) {
-    const rest = Math.floor((secs % size) / next[1]);
-    if (rest > 0) out += ' ' + plural(rest, next[0]);
-  }
+  const rest = Math.floor((secs % size) / next[1]);
+  if (rest > 0) out += ` ${rest} ${next[0]}`;
   return out;
 }
 

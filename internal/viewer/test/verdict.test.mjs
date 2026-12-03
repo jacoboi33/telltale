@@ -521,3 +521,20 @@ test('the summary and finding text are clamped, and the band is at most 60% of t
   assert.match(prop('.band', 'overflow-y') ?? prop('.band', 'overflow'), /auto/);
   assert.match(rule('.clamp--open'), /-webkit-line-clamp:\s*unset|display:\s*block/);
 });
+
+// ---- Facts of a long session (viewer-design task 30) ----
+test('the guard fact says how often the guard spoke, and only when it did', () => {
+  const none = factsModel(sessionOf(sample));
+  assert.equal(none.find((f) => f.key === 'guard'), undefined);
+  const spoke = (times) => factsModel(sessionOf({ ...sample, verdict: { ...sample.verdict, guard: { spoke_at_step: 3, times, change_step: 2, answered_by_step: null } } }));
+  const f = spoke(3).find((x) => x.key === 'guard');
+  assert.deepEqual([f.label, f.value], ['guard', 'spoke 3 times']);
+  assert.equal(spoke(1).find((x) => x.key === 'guard').value, 'spoke 1 time');
+  assert.deepEqual(spoke(2).map((x) => x.key), ['project', 'session', 'started', 'duration', 'steps', 'tests', 'changes', 'guard']);
+  const odd = factsModel(sessionOf({ ...sample, verdict: { ...sample.verdict, guard: { times: 'x' } } }));
+  assert.equal(odd.find((x) => x.key === 'guard'), undefined, 'a guard member without a count says nothing');
+});
+
+test('the test run fact keeps its counts for a long session', () => {
+  assert.match(factsModel(sessionOf(sample)).find((f) => f.key === 'tests').value, /^\d+ \(\d+ passed, \d+ failed\)(, \d+ unknown)?$/);
+});

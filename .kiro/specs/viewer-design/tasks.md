@@ -208,7 +208,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: pure `overviewModel` (tick per step, colour class, bracket from the strip's scroll position, hidden when the strip fits, position to scroll offset), keyboard model for the slider (arrow keys move ten steps).
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 30. Facts line for a long session (V6)
+- [x] 30. Facts line for a long session (V6)
   - Tests first: "guard: spoke N times" when the guard spoke; a duration over a minute reads "15 min 9 s".
   - **Done when:** `node --test internal/viewer/` passes.
 

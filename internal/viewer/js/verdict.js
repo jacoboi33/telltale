@@ -111,7 +111,7 @@ export function verifiedLine(session) {
 
 const lastSegment = (path) => (typeof path === 'string' ? path.split(/[/\\]/).filter((p) => p !== '').pop() ?? null : null);
 
-/** Seven facts for the band. `value` is null when unavailable. */
+/** Seven facts for the band, and an eighth, "guard: spoke N times", when the stop guard spoke. `value` is null when unavailable. */
 export function factsModel(session) {
   const exp = session.export;
   const steps = stepsOf(session);
@@ -134,6 +134,8 @@ export function factsModel(session) {
     name === null && projectHidden
       ? fact('project', 'project', 'hidden in this export', null, null, true)
       : fact('project', 'project', name, projectHidden ? null : cwd);
+  const times = exp.verdict?.guard?.times;
+  const guard = Number.isInteger(times) && times > 0 ? [fact('guard', 'guard', `spoke ${times} ${times === 1 ? 'time' : 'times'}`)] : [];
   return [
     project,
     fact('session', 'session', id === null ? null : id.slice(0, 13), id, id),
@@ -142,6 +144,7 @@ export function factsModel(session) {
     fact('steps', 'steps', String(steps.length)),
     fact('tests', 'test runs', `${tests.length} (${passed} passed, ${failed} failed)${unknown > 0 ? `, ${unknown} unknown` : ''}`),
     fact('changes', 'changes', `${byTool + byCommand} (${byTool} by edit tool, ${byCommand} by command)`),
+    ...guard,
   ];
 }
 

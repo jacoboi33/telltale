@@ -929,3 +929,7 @@ Measured in Chrome (1280x900) on the recorded session: band 490 px (limit 540), 
 The bar (`.overview`, 18 px, between the monitor header and the strip, drawn as an SVG with the measured width) is a `role="slider"` named "Session overview". A click or drag scrolls the strip (pointer events, with pointer capture when there is a pointer to capture). Arrow keys move the first visible step by ten (`sliderMove`), Home and End go to the ends; the key handler stops the event, and the page's step keys (`keyboard.js`) ignore anything inside a slider. `aria-valuenow` is the first visible step, `aria-valuetext` reads "steps 101 to 111 of 111". The bracket follows the strip's `scroll` event. The monitor itself is unchanged.
 
 Checked in Chrome: on the recorded session the bar is 18 px with 112 marks, a click at 10% scrolls the strip, an arrow key moves it ten steps.
+
+### 30. Facts of a long session (task 30)
+
+The test runs fact keeps its form, "test runs: 52 (16 passed, 28 failed, 8 unknown)". When `verdict.guard` has a `times` count, an eighth fact "guard: spoke N times" ("spoke 1 time" for one) follows the seven; without a guard, or without a usable count, there is none. `durationWords` keeps words under a minute ("10 seconds") and is short from a minute on: "15 min 9 s", "1 h 3 min", "1 d 1 h"; a unit with nothing left over is alone ("1 min").
