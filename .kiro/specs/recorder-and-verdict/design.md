@@ -1020,3 +1020,7 @@ A relative `cwd` in a payload became the database root relative to wherever the 
 ### 55. Edge tests (task 55)
 
 Four of the five missing tests were missing: the export into a missing directory, the diff fallback, the home-directory project with real content and the payload that is not JSON. The fifth, `--out -`, was already covered in `browser_test.go`. The missing-directory test showed the error named a temp file (`open …/.telltale-export-123: no such file or directory`), so `writeFileAtomic` now says "cannot write <file>: the directory <dir> does not exist".
+
+### 56. Structure steering (task 56)
+
+`.kiro/steering/structure.md` listed six packages and the code has eight. It now names `internal/norm/` (stored events to steps: kind, label, test outcome, pairing) and `internal/tree/` (the only code that runs git: working-tree snapshots and their differences). The file also lists `internal/guard/`, which does not exist: the guard lives in `cmd/telltale/stopguard.go`. That line is left as it is because it was not in the review.

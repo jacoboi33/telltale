@@ -41,3 +41,20 @@ func TestReadmePrivacyListsWhatIsRedacted(t *testing.T) {
 		}
 	}
 }
+
+// structure.md names every package under internal/.
+func TestStructureSteeringListsEveryInternalPackage(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join("..", "..", ".kiro", "steering", "structure.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries, err := os.ReadDir(filepath.Join("..", "..", "internal"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range entries {
+		if e.IsDir() && !strings.Contains(string(b), "internal/"+e.Name()+"/") {
+			t.Errorf("structure.md does not list internal/%s/", e.Name())
+		}
+	}
+}

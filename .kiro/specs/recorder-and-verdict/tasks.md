@@ -320,6 +320,11 @@
   - Then wrap the "no such directory" error of `writeFileAtomic` in a sentence that names the directory.
   - **Done when:** `go test ./...` passes.
 
+- [x] 56. structure.md lists internal/norm and internal/tree (G11)
+  - Tests first: `TestStructureSteeringListsEveryInternalPackage` fails for any directory under `internal/` that `structure.md` does not name.
+  - Then add one line each for `internal/norm/` and `internal/tree/`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
