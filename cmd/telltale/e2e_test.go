@@ -76,9 +76,10 @@ func TestE2E(t *testing.T) {
 		// Kiro fixed the bug with sed -i, no edit tool. The snapshots in the fixture
 		// show mathx/median.go changed by the command at seq 6, which also ran the
 		// tests as its last segment. The first test run exited 0 because cat ran
-		// last, yet its output shows the failure: test_outcome failed. The only
-		// finding is the warning that this command was never run again as it was.
-		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", []string{"FAILED_COMMAND_NOT_RERUN"},
+		// last, yet its output shows the failure: test_outcome failed. A
+		// warning used to say that this command was never run again as it was, but
+		// the tests were run again and passed (`go test ./...`), so there is none.
+		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", nil,
 			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"},
 			map[int]string{4: `"failed"`, 6: `"passed"`},
 			"The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."},

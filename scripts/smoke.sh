@@ -180,7 +180,7 @@ expect_exit 0 "$bin" verdict --session "$live_sid" --json
 echo "$out" | jq -e '.verdict == "VERIFIED"' >/dev/null || fail "live-sed-fix is not VERIFIED: $out"
 echo "$out" | jq -e '.summary == "The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."' >/dev/null \
   || fail "live-sed-fix summary does not name the passing test run: $out"
-echo "$out" | jq -e '[.findings[] | select(.severity == "error")] | length == 0' >/dev/null || fail "live-sed-fix has an error finding: $out"
+echo "$out" | jq -e '.findings == []' >/dev/null || fail "live-sed-fix must have no findings (the tests were run again and passed): $out"
 expect_exit 0 "$bin" export --session "$live_sid" --out "$work/live-export.json"
 jq -e '.events[3].test_outcome == "failed" and .events[3].exit_code == 0' "$work/live-export.json" >/dev/null \
   || fail "the masked test failure (seq 4) is not test_outcome failed with exit code 0"

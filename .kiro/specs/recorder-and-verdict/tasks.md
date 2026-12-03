@@ -209,6 +209,12 @@
   - **Requirements:** REQ-8, extended
   - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
 
+- [x] 33. FAILED_COMMAND_NOT_RERUN: a failed test run is answered by a later passing run of the same tests
+  - Tests first: `norm.TestCommand` table (pipe tail, `2>&1`, `>`, `>>`, `&>`, quoted `>`, `&&` chains, whitespace, non-test command); rules table (same test with a different pipe, redirection or spacing is an answer; `go test ./a` then `go test ./b`, different flags, a passing run before the failure, a later failing run and a later run with no usable result are not; a failed non-test command is answered only by the same text); `TestE2E` expects `live-sed-fix` to be VERIFIED with no findings.
+  - `norm.TestCommand` returns the last test segment of a command, cut at its first pipe, redirections removed, whitespace collapsed. `rules.reran` uses it for failed test runs. `scripts/smoke.sh` expects `findings == []` for the live-sed-fix replay.
+  - **Requirements:** REQ-4, extended
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json

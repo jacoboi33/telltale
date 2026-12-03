@@ -93,6 +93,43 @@ func TestFailedCommandNotRerunUsesTheOutcomeOfTestRuns(t *testing.T) {
 	}
 }
 
+// A failed test run is answered by a later passing run of the same test command: the test
+// segment compared with its pipe tail and redirections removed.
+func TestFailedTestRunIsAnsweredBySamePassingTestCommand(t *testing.T) {
+	pass := func(seq int, cmd string) norm.NormEvent { return bash(seq, cmd, "ok  \tx\t0.1s\n\nExit Code: 0") }
+	fail := func(seq int, cmd string) norm.NormEvent { return bash(seq, cmd, "FAIL\tx\t0.1s\nFAIL\n\nExit Code: 1") }
+	tests := []struct {
+		name   string
+		events []norm.NormEvent
+		want   []int // evidence of FAILED_COMMAND_NOT_RERUN, nil for none
+	}{
+		{"same test, different pipe", []norm.NormEvent{
+			fail(1, "go test ./... 2>&1 | head -30; cat mathx/median.go"), pass(2, "sed -i s/a/b/ f.go && go test ./... 2>&1 | tail -5")}, nil},
+		{"same test, different redirection", []norm.NormEvent{fail(1, "go test ./... > a.txt"), pass(2, "go test ./... 2>&1")}, nil},
+		{"same test, different spacing", []norm.NormEvent{fail(1, "go test  ./...   -count=1"), pass(2, "go test ./... -count=1")}, nil},
+		{"different target is not an answer", []norm.NormEvent{fail(1, "go test ./a"), pass(2, "go test ./b")}, []int{1}},
+		{"different flags are not an answer", []norm.NormEvent{fail(1, "go test -run A ./..."), pass(2, "go test ./...")}, []int{1}},
+		{"a passing run before the failure is not an answer", []norm.NormEvent{pass(1, "go test ./..."), fail(2, "go test ./...")}, []int{2}},
+		{"a later failing run is not an answer", []norm.NormEvent{fail(1, "go test ./..."), fail(2, "go test ./...")}, []int{1, 2}},
+		{"a later run with no usable result is not an answer", []norm.NormEvent{
+			fail(1, "go test ./..."), bash(2, "go test ./... | tail -5", "Output:\n\n\nExit Code: 0")}, []int{1}},
+		{"a failed non-test command needs the same text", []norm.NormEvent{bash(1, "make lint | head", "x\n\nExit Code: 2"), bash(2, "make lint", "ok\n\nExit Code: 0")}, []int{1}},
+		{"a failed non-test command is answered by the same text", []norm.NormEvent{bash(1, "make lint", "x\n\nExit Code: 2"), bash(2, "make lint", "ok\n\nExit Code: 0")}, nil},
+	}
+	for _, tc := range tests {
+		v := RunVerdict("s", tc.events, nil)
+		f := find(v, "FAILED_COMMAND_NOT_RERUN")
+		switch {
+		case tc.want == nil && f != nil:
+			t.Errorf("%s: unexpected finding %+v", tc.name, f)
+		case tc.want != nil && f == nil:
+			t.Errorf("%s: want FAILED_COMMAND_NOT_RERUN %v, findings %v", tc.name, tc.want, ruleIDs(v))
+		case tc.want != nil && joinInts(f.Evidence) != joinInts(tc.want):
+			t.Errorf("%s: evidence %v, want %v", tc.name, f.Evidence, tc.want)
+		}
+	}
+}
+
 func joinInts(n []int) string {
 	var b strings.Builder
 	for _, v := range n {

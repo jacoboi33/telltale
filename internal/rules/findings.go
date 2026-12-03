@@ -225,7 +225,11 @@ func succeededRun(c norm.NormEvent) bool {
 }
 
 // failedCommandNotRerun warns about each command that failed and was never
-// later run with the same command string and succeeding.
+// answered by a later success. A failed test run is answered by a later
+// passing test run of the same tests (norm.TestCommand: the test segment with
+// its pipe tail and redirections removed, so `go test ./... | head` and
+// `go test ./...` are the same tests, `go test ./a` and `go test ./b` are
+// not). Any other command is answered by a later success with the same text.
 func failedCommandNotRerun(f facts) []Finding {
 	var order []string
 	failed := map[string][]int{}
@@ -236,7 +240,7 @@ func failedCommandNotRerun(f facts) []Finding {
 		key := fmt.Sprintf("\x00%d", c.Seq) // unknown command text: never matched
 		if c.Command != nil {
 			key = *c.Command
-			if reran(f.commands[i+1:], key) {
+			if reran(f.commands[i+1:], c) {
 				continue
 			}
 		}
@@ -261,9 +265,16 @@ func failedCommandNotRerun(f facts) []Finding {
 	return out
 }
 
-func reran(later []norm.NormEvent, command string) bool {
+func reran(later []norm.NormEvent, failed norm.NormEvent) bool {
+	tests := ""
+	if failed.IsTestRun {
+		tests = norm.TestCommand(*failed.Command)
+	}
 	for _, c := range later {
-		if c.Command != nil && *c.Command == command && succeededRun(c) {
+		if c.Command == nil || !succeededRun(c) {
+			continue
+		}
+		if *c.Command == *failed.Command || (tests != "" && c.IsTestRun && norm.TestCommand(*c.Command) == tests) {
 			return true
 		}
 	}
