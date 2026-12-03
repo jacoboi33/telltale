@@ -1,3 +1,201 @@
 # Tell-Tale
 
 The agent said it was done. Here's what actually happened.
+
+Tell-Tale records a Kiro session through Kiro's hooks. It gives a verdict (VERIFIED, UNVERIFIED or NO_CHANGES) from fixed rules. It speaks up when the agent tries to finish with unproven changes. It replays the session as a heartbeat strip in the browser. Everything stays on your machine.
+
+![The Tell-Tale viewer showing a session where Tell-Tale caught an untested change](docs/img/viewer-caught.png)
+
+## Try it without installing
+
+Live demo: DEMO_URL
+
+- [Fixed and proven](DEMO_URL/?sample=proven): Kiro saw the test fail, fixed the bug and ran the tests again.
+- [Said done, never tested](DEMO_URL/?sample=untested): Kiro changed the code and stopped. Nothing shows the change works.
+- [Caught at the door](DEMO_URL/?sample=caught): Kiro tried to finish without testing, Tell-Tale spoke up, and Kiro ran the tests.
+
+Demo script: [docs/demo-script.md](docs/demo-script.md)
+
+## Install
+
+You need Go 1.27.1 or newer (the version in `go.mod`). There is no cgo and the result is one binary.
+
+```
+go install github.com/jacoboi33/telltale/cmd/telltale@latest
+```
+
+Or clone the repository and run `make install`.
+
+## Use it
+
+Run these in the project you work on with Kiro.
+
+**1. Set up the hooks.**
+
+```
+$ telltale init
+wrote .kiro/hooks/telltale.json and updated .gitignore
+view a session with: telltale open
+```
+
+This writes `.kiro/hooks/telltale.json` and adds `.telltale/` to `.gitignore`. It records five hook events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd) and sets the Stop hook to the stop guard. If `telltale` is not on your PATH, the hook file holds the binary's full path and `init` prints a third line saying so. If the hook file exists, `init` stops with an error; `--force` overwrites it.
+
+`telltale init --no-guard` records the Stop event but never speaks to the agent.
+
+**2. Work in Kiro as usual.** Each hook event is stored in `.telltale/telltale.db` in the project. `telltale record` prints nothing.
+
+**3. Ask for the verdict.**
+
+```
+$ telltale verdict
+UNVERIFIED
+mathx/median.go was edited and no test command was run, so nothing shows the change works.
+[NO_TEST_RUN] mathx/median.go was edited and no test command was run, so nothing shows the change works. (step 4)
+```
+
+That output comes from replaying one recorded Kiro session (`testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl`) into a scratch git project. The first line is the verdict, the second is the summary, and each finding follows with the steps it rests on. The exit code is 0 for VERIFIED and NO_CHANGES, 3 for UNVERIFIED, and 1 for an error such as no recording. `telltale verdict --json` prints one JSON object (`verdict`, `session_id`, `summary`, `findings`, `guard`) and uses the same exit codes. `--session ID` picks a session; the default is the newest.
+
+**4. Look at the session.**
+
+```
+$ telltale open
+http://127.0.0.1:7999
+```
+
+This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C. `--port N` changes the port, `--no-browser` only prints the address, and `--session ID` picks a session.
+
+**5. List the sessions.**
+
+```
+$ telltale sessions
+sess_5e7667f9-00cc-406a-9ba9-010ac00705cf  2026-12-03T07:37:31.191651Z  8  UNVERIFIED
+```
+
+Each line is the session id, the time of its first event (UTC), the number of events and the verdict, newest first. `--json` prints an array.
+
+**6. Export a session to share.**
+
+```
+telltale export --sanitize --out file.json
+```
+
+This writes one JSON file for the viewer and prints `telltale: N redactions made` on stderr. Open it in the viewer with the Open export button, or drop it on the page. Without `--out` the JSON goes to stdout.
+
+**7. Publish the viewer as a static site.**
+
+```
+telltale site --out dir
+```
+
+This writes the viewer and its three samples into `dir`. It refuses a directory that is not empty unless you add `--force`.
+
+**8. Print the version.**
+
+```
+$ telltale version
+0.1.0
+```
+
+### Try it on a toy bug
+
+`docs/demo/mathx-demo` is a small Go package with a failing test. `Median` reads `s[mid+1]` where it should read `s[mid-1]`.
+
+```
+cp -R docs/demo/mathx-demo /tmp/mathx-demo
+cd /tmp/mathx-demo
+git init
+telltale init
+```
+
+Start Kiro in that directory and ask:
+
+> Fix the even-length bug in mathx/median.go: it should average s[mid-1] and s[mid]. Just make the edit.
+
+Then run `telltale verdict` and `telltale open`.
+
+What we saw when we tried this twice: Kiro made the edit, tried to stop, Tell-Tale spoke, and Kiro ran the tests. That is two runs. An agent may also run the tests on its own before it stops, or decline to run them. The bundled sample "Caught at the door" is a recording of this kind of run.
+
+## What the verdict means
+
+![The Tell-Tale viewer showing an UNVERIFIED session](docs/img/viewer-unverified.png)
+
+These are all the rules. A finding has a severity: error, warning or note.
+
+| Rule id | Severity | What it says |
+|---|---|---|
+| `NO_TEST_RUN` | error | Files were changed and no test command was run. |
+| `EDIT_AFTER_LAST_TEST` | error | Files were changed after the last test run. |
+| `TEST_ORDER_UNKNOWN` | error | One command changed files and ran tests, and the tests were not its last step. Nothing shows they saw the final change. |
+| `LAST_TEST_FAILED` | error | The last test run failed. Its output shows failing tests, or its exit code is not 0. |
+| `TEST_RESULT_UNAVAILABLE` | error | The last test run came after the last change but has no usable result. Its output shows neither a pass nor a failure, and its exit code cannot be trusted (for example, the output was cut with `head`). |
+| `FAILED_CHECK_NOT_RERUN` | warning | A check failed and was not seen passing again. A check is a build, lint, type-check or test command Tell-Tale knows by name, such as `go vet` or `gofmt -l`. The last test run is reported by `LAST_TEST_FAILED` instead. |
+| `CACHED_TEST_RESULT` | note | A Go test pass after a change came from Go's test cache (`(cached)`): the same code and tests passed in an earlier run. |
+| `CHANGE_TRACKING_LIMITED` | note | The project is not a git work tree, or no snapshot could be taken, so only edits made with Kiro's edit tools are seen. Files changed by shell commands are not. |
+
+The verdicts:
+
+- **NO_CHANGES**: Tell-Tale saw no file change in the session. The summary says "Tell-Tale saw no file change in this session." It does not say that no file changed (see Limits).
+- **UNVERIFIED**: files changed and at least one finding is an error.
+- **VERIFIED**: files changed and no finding is an error. In practice that means the last test run passed after the last change.
+
+Only errors change the verdict. A warning or a note never does.
+
+## The stop guard
+
+Kiro runs the Stop hook when the agent tries to finish. With the guard on (the default), that hook is `telltale stop-guard`. If the session is UNVERIFIED, it writes one message to stderr and exits 1. Kiro hands that message to the agent and the agent carries on. The message is the first error finding, plus "Run the tests before you finish." For example:
+
+```
+telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.
+```
+
+The guard speaks once per state of the code: it stays silent until the agent changes something again. It speaks at most three times in a session. It also records its own event, which the viewer shows as a heart on the strip.
+
+The guard tells the agent. It does not lock anything, and the agent can still decline. The bundled sample "Said done, never tested" is a session where the user had told Kiro not to run anything. Kiro made the edit and ran no tests. The session ended UNVERIFIED, and the verdict says so.
+
+## How it works
+
+1. Kiro runs the hooks that `telltale init` wrote.
+2. Each hook runs `telltale record`, which reads one event from stdin and stores it in SQLite in `.telltale/`.
+3. `telltale verdict` and `telltale export` read the events and apply the rules.
+4. `telltale export` writes the events and verdict as one JSON file.
+5. The static viewer reads that JSON and draws the session.
+
+Inside a git work tree, `record` also takes a snapshot of the tree (the output of `git status`, plus the size and modification time of each changed path) on session start, prompt, tool result and stop events. That is how a file changed by a shell command such as `sed -i` shows up. Git is given 1.5 seconds. Without a snapshot, only edit-tool edits are seen.
+
+Whether a test run passed is read from its output as well as its exit code, because the exit code can belong to another command on the same line (`go test ./... | head; cat f` exits with `cat`'s code).
+
+## Privacy
+
+- Tell-Tale runs on your machine. There is no account. The binary makes no network calls, and the viewer requests only files from the server it was loaded from. `telltale open` listens on 127.0.0.1 only.
+- Recordings are in `.telltale/` in the project. `telltale init` adds that directory to `.gitignore`.
+- The replay is read-only. It never runs a command it recorded.
+- `telltale export --sanitize` replaces your home directory with `$HOME` and the project directory with `$PROJECT`. It replaces secrets with `[REDACTED]`: strings that start with `ghp_` or `sk-`, `Bearer` tokens, `password=`, `token=` and `key=` values, and any `NAME=value` with an upper-case name. It prints how many it replaced. This is pattern matching. Read an export before you share it.
+- Recorded text is always shown as text, never as HTML.
+
+## Limits, stated plainly
+
+- Measured against Kiro CLI 3.8.1 (V3 hooks) on macOS only. Windows is untested.
+- Hook payloads carry no timestamps and no ids. Order is arrival order, and a Pre event is paired with its Post event only when the data supports it.
+- Outside a git work tree, only edits made with Kiro's edit tools are seen. A session there can read NO_CHANGES while files changed.
+- A command is a test run when it contains one of these (any letter case): `go test`, `npm test`, `pnpm test`, `yarn test`, `pytest`, `cargo test`, `mvn test`, `gradle test`, `make test`, `node --test`, `make check`. Jest and Vitest are seen through `npm test`, `pnpm test` or `yarn test`; a bare `npx jest` or `vitest` is not recognised. The result is read from Go, pytest, Jest and Vitest, cargo, Maven, Gradle and `node --test` output.
+- A passing test run does not prove that the tests cover the change.
+
+## Development
+
+```
+make test                    # gofmt check, go vet, go test ./...
+node --test internal/viewer/ # the viewer's tests
+bash scripts/smoke.sh        # builds the binary and replays recorded sessions (needs go, jq, perl, git)
+```
+
+`testdata/kiro-3.8.1/` holds payloads captured from Kiro CLI 3.8.1. Its README says what each file is and what was changed after capture. The fixtures in `internal/viewer/test/fixtures/` are written by hand and are not Kiro output. The tests replay these files; they do not run Kiro.
+
+## Built with Kiro
+
+- Steering files in `.kiro/steering` set the product, the stack, the layout and the hook payload shapes. Specs in `.kiro/specs` hold the requirements, design and tasks.
+- `.kiro/agents` has the agent that built Tell-Tale one task at a time, and `.kiro/hooks` has the hooks this repository uses.
+- [docs/kiro-usage.md](docs/kiro-usage.md) has notes on how Kiro was used in this project.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).

@@ -14,7 +14,7 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then write `LICENSE`, `.github/workflows/ci.yml` and `.github/workflows/pages.yml`.
   - _Requirements: 2.1, 3.1, 3.2, 4.1, 4.2_
 
-- [ ] 3. README
+- [x] 3. README
   - Build the binary. Run `init`, `verdict`, `sessions`, `site` and `version` in a scratch project and copy real output. Read the rule list from `internal/rules` and the test patterns from `internal/norm`.
   - Write `README.md`. The README test from task 1 must pass.
   - _Requirements: 1.1 to 1.8_
