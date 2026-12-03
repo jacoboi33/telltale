@@ -1,0 +1,287 @@
+# Requirements Document
+
+## Introduction
+
+Viewer Design is a redesign of the look and layout of the Heartbeat Viewer (`.kiro/specs/heartbeat-viewer/`, code in `internal/viewer/`). It changes what the page looks like and where things sit. It does not change what the viewer does: the export schema, the loading rules, the step folding, the keyboard map, the text-only insertion rule and the Content-Security-Policy stay as they are.
+
+A browser design review at 1400 px found six problems: a narrow 760 px column; a row of small separate icons where the heartbeat should be; a tall metadata list that pushes the content down; the word "unavailable" printed on rows where nothing is missing; no prompt text on screen; and raw record fields (`Step_Seqs`, `arrived_at`) at the same weight as the diff.
+
+The redesign has six parts, top to bottom: a one-line header bar; a verdict band with a rubber-stamp verdict, a facts grid and the findings; a heart monitor that draws the whole session as one ECG line; a two-column area with the evidence list and a sticky detail panel; a footer; and a dark candle-lit token set. The look follows Poe's "The Tell-Tale Heart" as in `docs/brief.md` ("Name and look"): the agent is the narrator and the recording is the heart.
+
+Work stays inside `internal/viewer/` and `docs/`. `internal/viewer/embed.go` is not created or edited. Where this spec changes a rule of the heartbeat-viewer spec (for example when "unavailable" appears, the "No file was changed" phrase, the key legend list), the criterion says so, and the matching existing test is updated in the same task.
+
+### Assumptions
+
+These choices were made without a product owner available. The full list with reasons is at the end of `design.md`.
+
+- A1. "Nothing is missing" is decided per Step kind by a fixed table of the fields Kiro can send for that kind (design.md, "The unavailable rule").
+- A2. The stamp shows the word `NO CHANGES` (with a space) for the machine value `NO_CHANGES`. The machine value stays in the page title, the accessible name and the session picker.
+- A3. The `guard` event kind and its `message` member are not yet in `internal/export/schema.go`. The viewer reads them when present and treats an export without them exactly as today.
+- A4. The header bar is not sticky. The detail panel is sticky below the top of the viewport.
+
+## Glossary
+
+- **Viewer**: The static page in `internal/viewer/` (`index.html`, `styles.css`, `js/*.js`, `favicon.svg`, `sample/`).
+- **Header_Bar**: The one-line bar at the top with the wordmark, the tagline and the tools.
+- **Tools**: The sample switch, the session switch and the Open export button in the Header_Bar.
+- **Drop_Veil**: The full-page highlight shown while files are dragged over the page.
+- **Verdict_Band**: The panel under the Header_Bar that holds the Stamp, the summary, the Facts_Grid, the findings, the Story_Stepper and the epigraph.
+- **Verdict_Label**: One of `VERIFIED`, `UNVERIFIED` or `NO_CHANGES`, from `verdict.verdict`.
+- **Stamp**: The rotated, double-ruled box that shows the Verdict_Label as a rubber stamp.
+- **Facts_Grid**: The compact two-column grid of small labels over values on the right of the Verdict_Band.
+- **Finding_Card**: One card per entry of `verdict.findings`.
+- **Story_Stepper**: The three-part control "1 The failing test, 2 The edit, 3 The passing rerun".
+- **Heart_Monitor**: The full-width panel, about 240 px tall, that shows the session as one ECG line.
+- **Strip**: The part of the Heart_Monitor that scrolls horizontally and holds the Slots and the Tail.
+- **Slot**: The 84 px wide column of the Strip that belongs to one Step. A Slot is a `button`.
+- **Waveform**: The list of points, relative to a Slot, that the ECG line follows through that Slot.
+- **ECG_Line**: The single SVG `path` that runs through every Slot and the Tail.
+- **Tail**: The part of the ECG_Line after the last Slot, up to the right edge of the Strip.
+- **Tick_Label**: The text under a Slot: step number, kind tag and, for test runs, a pass or fail glyph.
+- **Kind_Tag**: A 2 to 6 letter upper-case label for a Step kind (PROMPT, READ, CMD, TEST, EDIT, STOP, GUARD, START, END, OTHER).
+- **Step**: As defined in the heartbeat-viewer spec: one tool call or one lifecycle moment. The Viewer also treats an event of `kind` `guard` as one Step.
+- **Guard_Event**: An export event with `kind` `guard` and `hook_event_name` `TelltaleGuard`. It records that Tell-Tale's stop guard told the agent something. Its text is in the event's `message` member.
+- **Evidence_List**: The list of Evidence_Rows under the Heart_Monitor on the left.
+- **Evidence_Row**: One row per Step: step number, Kind_Tag, primary text, Outcome_Chip.
+- **Outcome_Chip**: The small label at the right end of an Evidence_Row that states the outcome.
+- **Primary_Text**: The one line of text an Evidence_Row shows for a Step, built by the rules in Requirement 5.
+- **Detail_Panel**: The panel on the right that shows the selected Step.
+- **Record_Details**: The single disclosure in the Detail_Panel, closed by default, that holds every technical field of the Step.
+- **Project_Dir**: `session.cwd` of the export.
+- **Unavailable_Word**: The word "unavailable".
+- **Localhost**: A page whose host name is `localhost`, `127.0.0.1` or `[::1]`.
+
+## Requirements
+
+### Requirement 1: Header bar
+
+**User Story:** As a developer, I want a one-line header with the name, the pitch and the controls to open a file, so that the content starts near the top of the page.
+
+#### Acceptance Criteria
+
+1. WHILE the viewport is at least 700 px wide, THE Header_Bar SHALL place the wordmark, the tagline and the Tools on one line.
+2. THE Header_Bar SHALL show the wordmark "Tell-Tale" as the page's `h1`, in the heading font stack, at 28 px.
+3. THE Header_Bar SHALL show the tagline "The agent said it was done. Here's what actually happened." in the muted text colour.
+4. THE Header_Bar SHALL show the Tools at its right end.
+5. THE Header_Bar SHALL show an "Open export" button.
+6. WHEN the user activates the Open export button, THE Viewer SHALL open the browser file picker for one or more `.json` files and SHALL load the chosen files as the file picker did before.
+7. WHEN the user drags files over any part of the page, THE Viewer SHALL show the Drop_Veil over the whole page with the text "Drop an export to open it".
+8. WHEN the user drops files anywhere on the page, THE Viewer SHALL hide the Drop_Veil and SHALL load the files as the Open export button does.
+9. WHEN a drag leaves the page or ends without a drop, THE Viewer SHALL hide the Drop_Veil.
+10. IF a drag over the page carries no files, THEN THE Viewer SHALL NOT show the Drop_Veil.
+11. THE Viewer SHALL NOT show a dashed drop box at the bottom of the page.
+12. WHERE more than one sample is listed in `sample/index.json`, THE Tools SHALL show the sample switch.
+13. WHILE more than one export is loaded, THE Tools SHALL show the session switch.
+14. THE Tools SHALL give the sample switch and the session switch an accessible name and keep them operable by keyboard.
+
+### Requirement 2: Verdict band
+
+**User Story:** As a developer, I want the verdict as a large stamp with the key facts beside it, so that I know within two seconds whether the agent's "done" was backed by evidence.
+
+#### Acceptance Criteria
+
+1. WHEN an export is loaded, THE Verdict_Band SHALL show the Stamp on its left, with the Verdict_Label word at 56 px in a double-ruled box rotated by -2 degrees.
+2. THE Stamp SHALL show the word `VERIFIED`, `UNVERIFIED` or `NO CHANGES` for the Verdict_Labels `VERIFIED`, `UNVERIFIED` and `NO_CHANGES`.
+3. THE Stamp SHALL show the small icon of the Verdict_Label (check, pulse or dash) beside the word, so that the three labels differ by text and shape as well as by colour.
+4. THE Verdict_Band SHALL show the phrase "the heart is at rest" under the Stamp WHILE the Verdict_Label is `VERIFIED`, "the heart is still beating" WHILE it is `UNVERIFIED`, and "nothing was changed" WHILE it is `NO_CHANGES`.
+5. THE Verdict_Band SHALL show `verdict.summary` under the phrase at 20 px.
+6. THE Verdict_Band SHALL show the Facts_Grid on its right, with seven facts in this order: project, session, started, duration, steps, test runs, edits.
+7. THE Facts_Grid SHALL show each fact as a small label over its value in two columns.
+8. THE Facts_Grid SHALL show the project as the last segment of the Project_Dir and SHALL put the full Project_Dir in the `title` of that value.
+9. THE Facts_Grid SHALL show the session as the first 13 characters of `session.session_id` and SHALL put the full id in the `title` of that value.
+10. THE Facts_Grid SHALL show a "Copy" button beside the session value.
+11. WHEN the user activates the Copy button, THE Viewer SHALL copy the full `session.session_id` to the clipboard and SHALL announce "Session id copied" in the polite live region.
+12. IF the browser offers no clipboard write, THEN THE Viewer SHALL hide the Copy button.
+13. THE Facts_Grid SHALL show started as `session.first_seen` with its date and UTC offset.
+14. THE Facts_Grid SHALL show duration as the time from `session.first_seen` to `session.last_seen` in words, such as "10 seconds", "2 minutes 5 seconds" or "1 hour 3 minutes".
+15. THE Facts_Grid SHALL show steps as the number of Steps.
+16. THE Facts_Grid SHALL show test runs as the number of Steps of kind `test_run` with the counts that passed (exit code 0) and failed (exit code not 0).
+17. THE Facts_Grid SHALL show edits as the number of Steps of kind `edit` with the counts applied and cancelled.
+18. IF `session.cwd`, `session.session_id`, `session.first_seen` or `session.last_seen` is `null` or not a valid time, THEN THE Facts_Grid SHALL show the Unavailable_Word as the value of each fact that depends on it.
+19. THE Verdict_Band SHALL show the epigraph "It is the beating of his hideous heart!" once, in small italic text at the bottom of the band, with the attribution "Poe, The Tell-Tale Heart, 1843".
+20. WHILE the Verdict_Label is `VERIFIED`, THE Stamp SHALL use the calm green colour.
+21. WHILE the Verdict_Label is `UNVERIFIED`, THE Stamp SHALL use the blood-red colour and a slow glow pulse.
+22. WHILE the Verdict_Label is `NO_CHANGES`, THE Stamp SHALL use the note colour.
+23. IF `verdict.verdict` is not one of the three Verdict_Labels, THEN THE Stamp SHALL show the received value as text, THE Verdict_Band SHALL show the note "unknown verdict label", and THE Viewer SHALL keep showing the Heart_Monitor, the Evidence_List and the Detail_Panel.
+24. THE Verdict_Band SHALL show the Stamp, the phrase and the summary inside the first 480 px below the top of the page at a viewport width of 1280 px.
+
+### Requirement 3: Findings and story stepper
+
+**User Story:** As a developer, I want each finding as a card with a button to its evidence, and the three-step story as a stepper, so that I can go from the verdict to the proof in one click.
+
+#### Acceptance Criteria
+
+1. WHEN `verdict.findings` is not empty, THE Verdict_Band SHALL show one Finding_Card per finding under the summary, in export order.
+2. THE Finding_Card SHALL show the text "Finding N" with N counted from 1, the `rule_id` in small caps, the `explanation` as a plain sentence, and a severity chip with the text `error`, `warning` or `note`.
+3. THE Finding_Card SHALL show one link per `seq` in `evidence`, and SHALL show a `seq` that is in no Step as plain text marked "event not in this export".
+4. THE Finding_Card SHALL show a "Show the evidence" button.
+5. WHEN the user activates the "Show the evidence" button of a finding, THE Viewer SHALL select the first Step that holds one of the finding's evidence `seq` numbers and SHALL mark every Slot and Evidence_Row of its evidence Steps with the text "finding N".
+6. WHILE a finding is active, THE Verdict_Band SHALL show its Finding_Card in a highlighted style that does not rely on colour alone, and SHALL show a "Clear finding" button.
+7. WHEN the user activates the "Clear finding" button, THE Viewer SHALL remove the finding marks.
+8. WHEN `verdict.findings` is empty and the Verdict_Label is `VERIFIED` and the export has an applied edit followed by a passing test run, THE Verdict_Band SHALL show the line "No findings. The last change (step N) was followed by a passing test run (step M)." with step N and step M as links that select those Steps.
+9. WHEN `verdict.findings` is empty and the line of criterion 8 cannot be built from the data, THE Verdict_Band SHALL show the line "No findings."
+10. WHEN the Verdict_Label is `VERIFIED` and the export contains a failing test run followed by an applied edit followed by a later test run, THE Verdict_Band SHALL show the Story_Stepper with three buttons "1 The failing test", "2 The edit" and "3 The passing rerun".
+11. WHEN the user activates a part of the Story_Stepper, THE Viewer SHALL select the Step that part names.
+12. WHILE the selected Step is one that a part of the Story_Stepper names, THE Story_Stepper SHALL highlight that part and set `aria-current="step"` on it.
+13. WHEN the Story_Stepper is not available, THE Verdict_Band SHALL NOT show it.
+14. THE Detail_Panel SHALL keep the "Next: the edit" and "Next: the rerun" buttons with the targets they had before this redesign.
+
+### Requirement 4: Heart monitor
+
+**User Story:** As a developer, I want the whole session drawn as one ECG line on a monitor screen, so that I can read the rhythm of the session at a glance and find any step on it.
+
+#### Acceptance Criteria
+
+1. WHEN an export is loaded, THE Heart_Monitor SHALL span the full content width, be about 240 px tall, and show a near-black glass screen with a faint grid, a rounded bezel and a "REC" label with the time of `session.first_seen`.
+2. THE Heart_Monitor SHALL draw the ECG_Line as one SVG `path` with a 2.5 px stroke and a soft glow.
+3. THE ECG_Line SHALL run from the left edge of the first Slot to the right edge of the Tail without its x coordinate ever decreasing.
+4. THE Heart_Monitor SHALL give each Step one Slot, 84 px wide, in event order, and SHALL deflect the ECG_Line inside that Slot by the Waveform of the Step.
+5. WHILE the Strip is wider than the Heart_Monitor, THE Heart_Monitor SHALL scroll the Strip horizontally inside the panel.
+6. WHEN the Selection changes, THE Heart_Monitor SHALL scroll the selected Slot into view inside the panel without scrolling the page sideways.
+7. THE Heart_Monitor SHALL show a Tick_Label under each Slot with the step number and the Kind_Tag, and, for a test run, a glyph for passed, failed or exit code unavailable.
+8. THE Viewer SHALL give each Slot a Waveform that differs from the Waveform of every other Step shape, so that the shapes can be told apart without colour.
+9. WHEN a Step is a prompt, THE ECG_Line SHALL show a low rounded bump in its Slot.
+10. WHEN a Step is a session start or a session end, THE ECG_Line SHALL show a short vertical tick in its Slot, left of centre for the start and right of centre for the end.
+11. WHEN a Step is a read, THE ECG_Line SHALL show a small low blip in its Slot.
+12. WHEN a Step is a command that is not a test run and its exit code is not 0, THE ECG_Line SHALL show the command pulse followed by a dip below the baseline.
+13. WHEN a Step is a command that is not a test run and its exit code is 0 or not recorded, THE ECG_Line SHALL show a medium flat-topped pulse in its Slot.
+14. WHEN a Step is a test run with exit code 0, THE ECG_Line SHALL show a tall clean spike made of a small dip, a tall peak and a small dip.
+15. WHEN a Step is a test run with an exit code that is not 0, THE ECG_Line SHALL show a tall jagged double spike that plunges below the baseline, in the blood-red colour.
+16. WHEN a Step is a test run whose exit code is unavailable, THE ECG_Line SHALL show the tall spike with a visible gap at its tip.
+17. WHEN a Step is an applied edit, THE ECG_Line SHALL show a sharp biphasic stroke, down first and then up, in the amber colour.
+18. WHEN a Step is an edit that was cancelled or not applied, THE ECG_Line SHALL show the same stroke as a dashed line in the muted colour.
+19. WHEN a Step is a stop, THE ECG_Line SHALL show a short raised plateau that ends in a small bar.
+20. WHEN a Step is a Guard_Event, THE Slot SHALL show a heart glyph on the ECG_Line with two ripple rings.
+21. WHEN a Step has any other kind, THE Slot SHALL show a tiny dot on the baseline.
+22. WHEN a Step is an unpaired PreToolUse or an unpaired PostToolUse, THE ECG_Line SHALL show a stroke that stops in mid-air or starts in mid-air in its Slot.
+23. WHILE the Verdict_Label is `UNVERIFIED`, THE Tail SHALL be a train of heartbeats that keep beating by a CSS animation, labelled "still beating".
+24. WHILE the Verdict_Label is `VERIFIED` or `NO_CHANGES`, THE Tail SHALL be a flat line that fades out toward the right edge, labelled "at rest".
+25. IF the Verdict_Label is not one of the three known values, THEN THE Tail SHALL be a flat line without a label.
+26. THE Tail SHALL reach the right edge of the Heart_Monitor and SHALL be at least 3 Slots long.
+27. WHEN the Viewer draws a session for the first time, THE ECG_Line SHALL draw itself from left to right once in about 1.2 seconds.
+28. WHEN the Selection changes, THE Viewer SHALL NOT replay the drawing animation.
+29. WHEN a Step is cited by a finding with severity `error`, THE Slot of that Step SHALL show a small red flag above it with the finding number.
+30. WHILE a finding is active, THE Slot of each of its evidence Steps SHALL show a flag with the finding number and the Slot's accessible name SHALL end with ", finding N".
+31. WHEN the user hovers a Slot or focuses it, THE Slot SHALL light up.
+32. WHILE a Slot is selected, THE Slot SHALL show a lit background and corner brackets, and `aria-pressed` SHALL be `true`.
+33. THE Slot SHALL be a real `button` whose accessible name is the name `beatFor` gave before this redesign, for example "Step 3, test run, failed, exit code 1".
+34. THE Heart_Monitor SHALL keep a group role with an accessible name that gives the number of Steps and the Verdict_Label.
+35. WHILE the user's `prefers-reduced-motion` setting is `reduce`, THE Heart_Monitor SHALL show the finished ECG_Line and the Tail without any animation, and THE Heart_Monitor SHALL show the text "The heart is still beating: the session ended with unproven changes." or "The heart is at rest." under the panel.
+
+### Requirement 5: Evidence list
+
+**User Story:** As a developer, I want one compact row per step that says what happened in the step, so that I can scan the session without opening anything.
+
+#### Acceptance Criteria
+
+1. THE Evidence_List SHALL show a toolbar with the buttons First, Previous, Next, Last, Next test run and Next edit, each as a small icon plus text.
+2. THE Evidence_List SHALL put the key or keys of each toolbar button in its `title`.
+3. THE Evidence_List SHALL show one muted line "Keys: arrows or j/k to step, t next test, e next edit".
+4. THE Evidence_List SHALL show one Evidence_Row per Step, with the step number, the Kind_Tag, the Primary_Text and the Outcome_Chip at the right.
+5. WHEN a Step is a prompt, THE Primary_Text SHALL be the first line of the prompt.
+6. WHEN a Step is a command or a test run, THE Primary_Text SHALL be the command, and a leading "cd <dir> && " SHALL be shown as the muted text "cd ... && ".
+7. WHEN a Step is an edit or a read, THE Primary_Text SHALL be its path relative to the Project_Dir.
+8. IF the path of an edit or a read is not inside the Project_Dir, or the Project_Dir is `null`, THEN THE Primary_Text SHALL be the path as recorded.
+9. WHEN a Step is a Guard_Event, THE Primary_Text SHALL be the first sentence of its `message`.
+10. WHEN a Step is a session start, a stop or a session end, THE Primary_Text SHALL be empty.
+11. WHEN a test run has exit code 0, THE Outcome_Chip SHALL read "passed", and WHEN its exit code is not 0, THE Outcome_Chip SHALL read "failed (exit N)".
+12. WHEN a command that is not a test run has an exit code, THE Outcome_Chip SHALL read "exit N".
+13. WHEN a Step is an applied edit, THE Outcome_Chip SHALL read "applied", and WHEN it is an edit that was not applied, THE Outcome_Chip SHALL read "cancelled".
+14. WHEN a test run result came from the Go test cache, THE Evidence_Row SHALL show an additional chip "cached".
+15. WHEN a Step has no outcome, THE Evidence_Row SHALL show no Outcome_Chip.
+16. THE Viewer SHALL show the Unavailable_Word on an Evidence_Row only where Kiro could have sent a value and did not: the command of a command or test run, the exit code of a completed command or test run, the path of an edit or a read, and the `message` of a Guard_Event.
+17. THE Viewer SHALL NOT show the Unavailable_Word on the Evidence_Row of a prompt, a session start, a stop or a session end.
+18. WHILE an Evidence_Row is selected, THE Evidence_Row SHALL show a left bar and a lit background and `aria-pressed` SHALL be `true`.
+19. WHEN the user activates an Evidence_Row, THE Viewer SHALL select its Step.
+20. WHEN the Selection changes, THE Evidence_List SHALL scroll the selected row into view and the Viewer SHALL announce the Step through the polite live region as before.
+
+### Requirement 6: Detail panel
+
+**User Story:** As a developer, I want the main thing about the selected step shown large and the technical fields tucked away, so that the diff, the output or the prompt is what I read first.
+
+#### Acceptance Criteria
+
+1. WHILE the viewport is at least 1000 px wide, THE Detail_Panel SHALL stay in view, sticky near the top of the viewport, beside the Evidence_List.
+2. WHEN a Step is selected, THE Detail_Panel SHALL show a title line "Step N · Kind · subject" with the Kind written in words and the subject being the Primary_Text of the Step, and SHALL show chips for the outcome of the Step.
+3. WHEN an edit is selected, THE Detail_Panel SHALL show the diff as a diff block with one row per line, a `+` or `-` gutter, a red tint on removed lines, a green tint on added lines, a muted file header, and long lines scrolling inside the block.
+4. WHEN a command or a test run is selected, THE Detail_Panel SHALL show its output in a terminal-style block and its exit code as a chip.
+5. WHEN a prompt is selected, THE Detail_Panel SHALL show the prompt text as a quotation.
+6. WHEN a Guard_Event is selected, THE Detail_Panel SHALL show its `message` as a quotation written in the heart's voice, and SHALL list each finding of the verdict whose `rule_id` appears in the message.
+7. WHEN a read is selected, THE Detail_Panel SHALL show its path and its output in a terminal-style block.
+8. WHEN a session end is selected, THE Detail_Panel SHALL show its `reason`.
+9. WHERE a Step has a "Next: the edit" or "Next: the rerun" target, THE Detail_Panel SHALL show it as a prominent button under the main block.
+10. THE Detail_Panel SHALL put the Step_Seqs, the `arrived_at` times of the first and last events, the owned and unmatched permission requests, the pairing notes ("no result recorded", "no start recorded") and the raw `payload` and `tool_input` under one disclosure named "Record details", closed by default.
+11. WHEN `tool_response` is longer than 20,000 characters, THE Detail_Panel SHALL show the first 20,000 characters, the full length, and a control that shows the rest.
+12. IF a field of the main block is `null` and Kiro could have sent it, THEN THE Detail_Panel SHALL show the Unavailable_Word in the muted style.
+13. IF a field of the main block is `null` and the Step kind never carries it, THEN THE Detail_Panel SHALL leave it out.
+14. WHEN no Step is selected, THE Detail_Panel SHALL show the text "Select a step to see what it did."
+
+### Requirement 7: Footer and notices
+
+**User Story:** As a developer, I want the page to say plainly what it is, and to warn me about an unsanitized export only when that matters, so that the verdict is not buried under warnings.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL show a footer with the text "Recorded on this machine by Tell-Tale from Kiro hooks. Replay is read-only: nothing here was run again."
+2. WHERE an export has `sanitized` true, THE footer SHALL show the `redactions` count in small text.
+3. WHERE an export has `sanitized` false and the page is on Localhost, THE footer SHALL show the note "This export is not sanitized and may contain paths and secrets" in small text.
+4. WHERE an export has `sanitized` false and the page is not on Localhost, THE Viewer SHALL show the same warning in a bar at the top of the page, above the Header_Bar.
+5. WHEN pairings were ignored, THE footer SHALL show the warning "N pairing(s) ignored".
+6. THE Viewer SHALL NOT show a sanitized or unsanitized notice inside the Verdict_Band.
+7. THE Viewer SHALL label a bundled sample "Sample session" as before.
+8. THE Viewer SHALL set the document title to include the Verdict_Label as before.
+9. THE Viewer SHALL link `favicon.svg` with a `link` tag, and the file SHALL show a small heart on a baseline.
+
+### Requirement 8: Tokens, type and spacing
+
+**User Story:** As a developer, I want a dark candle-lit look that stays easy to read, so that the theme carries meaning and does not get in the way.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL define the page background `#0d0a07` with subtle floorboard seams drawn by CSS gradients.
+2. THE Viewer SHALL define panels with the background `#17110b` and a 1 px border `#2c2117`.
+3. THE Viewer SHALL define the text colour `#ece3d0`, the muted colour `#a39a88`, the amber `#f0b24a`, the calm green `#9fd8b4` and the blood red `#ff5c4d`.
+4. THE Viewer SHALL give every text colour a contrast ratio of at least 4.5:1 (3:1 for text of 24 px or more) against the background it sits on.
+5. THE Viewer SHALL give every ECG_Line colour, control border and focus indicator a contrast ratio of at least 3:1 against the background it sits on.
+6. THE Viewer SHALL set headings in the stack "American Typewriter", "Courier Prime", "Courier New", ui-monospace, serif.
+7. THE Viewer SHALL set body text in the stack Georgia, "Iowan Old Style", "Times New Roman", serif at 16 px.
+8. THE Viewer SHALL set evidence and code in the stack ui-monospace, "SF Mono", Menlo, Consolas, monospace at 13.5 px.
+9. THE Viewer SHALL space its layout on a scale of multiples of 8 px.
+10. THE Viewer SHALL draw buttons as transparent with a 1 px border and SHALL light them on hover.
+11. THE Viewer SHALL center its content with a width of up to 1240 px.
+12. THE Viewer SHALL load no web font file, no CDN resource and no image other than `favicon.svg`.
+
+### Requirement 9: Narrow screens
+
+**User Story:** As a developer, I want the page to work on a phone-sized window, so that I can read a verdict wherever I open it.
+
+#### Acceptance Criteria
+
+1. WHILE the viewport is narrower than 700 px, THE Viewer SHALL lay out all areas in one column.
+2. WHILE the viewport is narrower than 700 px, THE Stamp word SHALL shrink to 36 px.
+3. WHILE the viewport is narrower than 700 px, THE Facts_Grid SHALL show two columns of small items.
+4. WHILE the viewport is narrower than 700 px, THE Heart_Monitor SHALL keep its height and scroll sideways inside its panel.
+5. WHILE the viewport is narrower than 1000 px, THE Detail_Panel SHALL be in normal flow under the Evidence_List.
+6. THE Viewer SHALL lay out without horizontal page scroll and without clipped text at viewport widths of 1400 px, 1280 px and 390 px.
+
+### Requirement 10: Behaviour unchanged
+
+**User Story:** As a developer, I want the redesign to change only how the viewer looks, so that everything I rely on keeps working.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL keep the keyboard map: ArrowRight, ArrowDown and `j` select the next Step; ArrowLeft, ArrowUp and `k` the previous Step; Home the first and End the last; `t` the next test run; `e` the next edit.
+2. WHILE focus is in a text input or inside the Record_Details disclosure, THE Viewer SHALL leave those keys to the browser, and WHILE Ctrl, Alt or Cmd is held, THE Viewer SHALL leave them to the browser.
+3. THE Viewer SHALL insert every string from an export into the page with `textContent` or an attribute value and SHALL NOT use `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, `eval`, `new Function` or a string argument to `setTimeout` or `setInterval`.
+4. THE Viewer SHALL keep the Content-Security-Policy `meta` tag of `index.html` exactly as before, with no `'unsafe-inline'`, no inline `style` attribute, no `style` element and no inline script.
+5. THE Viewer SHALL build the ECG_Line and every SVG element with DOM methods and SHALL set geometry with SVG attributes and styling with CSS classes.
+6. THE Viewer SHALL make no network request other than `/export.json`, `sample/index.json`, files under `sample/` and its own static files.
+7. THE Viewer SHALL read opened files with the File API only and SHALL NOT upload them.
+8. THE Viewer SHALL keep the loading and error messages, the "No session loaded" instructions and the schema checks of `validate.js` as before.
+9. THE Viewer SHALL keep the `export.json` data model, the Step folding and the pairing rules of `steps.js` as before, apart from reading the kind `guard`.
+10. WHILE the user's `prefers-reduced-motion` setting is `reduce`, THE Viewer SHALL show no animation or transition.
+11. THE Viewer SHALL show a focus outline of at least 2 px on every focusable element.
+12. THE Viewer SHALL keep `aria-pressed` on every selectable Slot and Evidence_Row, and SHALL keep the accessible names of Slots and the live-region announcement of the Selection as before.
+13. THE Viewer SHALL convey every state (verdict, step kind, selection, finding marker, diff line type, severity) by text or shape in addition to colour.
+14. THE Viewer SHALL keep every existing test passing, or update it in the same task with the reason stated in the task.
+15. THE Viewer SHALL leave `internal/viewer/embed.go` uncreated and unedited.
