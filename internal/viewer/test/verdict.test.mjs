@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { verdictModel, findingTarget, findingMarks, pageTitle, VERDICT_PHRASES } from '../js/verdict.js';
+import {
+  verdictModel, findingTarget, findingMarks, pageTitle, VERDICT_PHRASES,
+  stampWord, factsModel, verifiedLine, flagsFor, isLocalHost, unsanitizedPlacement,
+} from '../js/verdict.js';
+import { mulberry32, int, pick } from './rng.mjs';
 import { foldSteps, evidenceIndex } from '../js/steps.js';
 
 const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
@@ -32,7 +36,7 @@ test('UNVERIFIED and NO_CHANGES phrases, distinct icon shapes for all three', ()
   const n = verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null);
   const v = verdictModel(sessionOf(sample), null);
   assert.equal(u.phrase, 'the heart is still beating');
-  assert.equal(n.phrase, 'No file was changed');
+  assert.equal(n.phrase, 'nothing was changed');
   assert.equal(new Set([u.icon, n.icon, v.icon]).size, 3);
   assert.deepEqual(Object.keys(VERDICT_PHRASES).sort(), ['NO_CHANGES', 'UNVERIFIED', 'VERIFIED']);
 });
@@ -155,4 +159,136 @@ test('markup in recorded strings stays plain model data', () => {
   assert.equal(m.label, evil);
   assert.equal(m.findings[0].explanation, evil);
   assert.equal(m.known, false);
+});
+
+test('stampWord: the three labels, and the received text for an unknown one', () => {
+  assert.equal(stampWord('VERIFIED'), 'VERIFIED');
+  assert.equal(stampWord('UNVERIFIED'), 'UNVERIFIED');
+  assert.equal(stampWord('NO_CHANGES'), 'NO CHANGES');
+  assert.equal(stampWord('MAYBE'), 'MAYBE');
+  assert.equal(stampWord('toString'), 'toString');
+});
+
+test('verdictModel adds stampWord, facts, noFindingsLine, unsanitized and severityClass', () => {
+  const m = verdictModel(sessionOf(sample), null);
+  assert.equal(m.stampWord, 'VERIFIED');
+  assert.equal(m.facts.length, 7);
+  assert.equal(m.unsanitized, sample.sanitized === false);
+  assert.equal(verdictModel(sessionOf({ ...sample, sanitized: true }), null).unsanitized, false);
+  assert.equal(m.noFindings, 'No findings');
+  assert.match(m.noFindingsLine.text, /^No findings\. The last change \(step 5\) was followed by a passing test run \(step 6\)\.$/);
+  assert.equal(verdictModel(sessionOf({ ...sample, sanitized: false }), null).unsanitized, true);
+  assert.equal(verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null).stampWord, 'NO CHANGES');
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5]), finding([5], { severity: 'warning' }), finding([5], { severity: 'note' }), finding([5], { severity: 'odd' })] });
+  const m2 = verdictModel(s, null);
+  assert.deepEqual(m2.findings.map((f) => f.severityClass), ['error', 'warning', 'note', 'unknown']);
+  assert.equal(m2.noFindingsLine, null);
+});
+
+test('noFindingsLine is plain "No findings." when the verified line cannot be built', () => {
+  const m = verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null);
+  assert.deepEqual(m.noFindingsLine, { text: 'No findings.', links: null });
+  const u = verdictModel(withVerdict({ verdict: 'UNVERIFIED' }), null);
+  assert.equal(u.noFindingsLine.text, 'No findings.');
+});
+
+test('factsModel on the sample', () => {
+  const f = Object.fromEntries(factsModel(sessionOf(sample)).map((x) => [x.key, x]));
+  assert.deepEqual(factsModel(sessionOf(sample)).map((x) => x.key), ['project', 'session', 'started', 'duration', 'steps', 'tests', 'edits']);
+  assert.equal(f.project.value, 'toy-go');
+  assert.equal(f.project.title, '/work/toy-go');
+  assert.equal(f.session.value, 'sess_bb0504ed');
+  assert.equal(f.session.title, sample.session.session_id);
+  assert.equal(f.session.copy, sample.session.session_id);
+  assert.match(f.started.value, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC[+-]\d{2}:\d{2}$/);
+  assert.equal(f.duration.value, '10 seconds');
+  assert.equal(f.steps.value, '8');
+  assert.equal(f.tests.value, '2 (1 passed, 1 failed)');
+  assert.equal(f.edits.value, '1 (1 applied, 0 cancelled)');
+  assert.equal(f.label, undefined);
+  assert.equal(factsModel(sessionOf(sample))[0].label, 'project');
+  assert.equal(factsModel(sessionOf(sample))[5].label, 'test runs');
+});
+
+test('factsModel: null cwd, id or times give null values; project takes the last non-empty segment', () => {
+  const a = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: null, first_seen: null, session_id: null } }));
+  const by = Object.fromEntries(a.map((x) => [x.key, x]));
+  assert.equal(by.project.value, null);
+  assert.equal(by.session.value, null);
+  assert.equal(by.started.value, null);
+  assert.equal(by.duration.value, null);
+  assert.equal(by.session.copy, null);
+  const w = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: 'C:\\work\\app\\' } }));
+  assert.equal(w[0].value, 'app');
+  const bad = factsModel(sessionOf({ ...sample, session: { ...sample.session, last_seen: 'nope' } }));
+  assert.equal(bad[3].value, null);
+});
+
+test('factsModel: a test run without an exit code counts as unknown', () => {
+  const exp = { ...sample, events: sample.events.map((e) => (e.seq === 5 ? { ...e, exit_code: null } : e)) };
+  const tests = factsModel(sessionOf(exp)).find((x) => x.key === 'tests');
+  assert.equal(tests.value, '2 (1 passed, 0 failed), 1 unknown');
+});
+
+test('verifiedLine on the sample, and null when the last test failed or no applied edit exists', () => {
+  const v = verifiedLine(sessionOf(sample));
+  assert.equal(v.edit.number, 5);
+  assert.equal(v.test.number, 6);
+  assert.equal(v.edit.index, 4);
+  assert.equal(v.test.index, 5);
+  const failed = { ...sample, events: sample.events.map((e) => (e.seq === 13 ? { ...e, exit_code: 1 } : e)) };
+  assert.equal(verifiedLine(sessionOf(failed)), null);
+  const cancelled = { ...sample, events: sample.events.map((e) => (e.seq === 10 ? { ...e, applied: false } : e)) };
+  assert.equal(verifiedLine(sessionOf(cancelled)), null);
+});
+
+test('isLocalHost and unsanitizedPlacement', () => {
+  for (const h of ['localhost', '127.0.0.1', '[::1]']) assert.equal(isLocalHost(h), true, h);
+  assert.equal(isLocalHost('example.com'), false);
+  assert.equal(isLocalHost(''), false);
+  assert.equal(unsanitizedPlacement(true, 'example.com'), 'top');
+  assert.equal(unsanitizedPlacement(true, 'localhost'), 'footer');
+  assert.equal(unsanitizedPlacement(false, 'example.com'), 'none');
+  assert.equal(unsanitizedPlacement(false, 'localhost'), 'none');
+});
+
+test('flagsFor: error findings flag their steps, the active finding flags whatever its severity', () => {
+  const s = withVerdict({
+    verdict: 'UNVERIFIED',
+    findings: [finding([5]), finding([10], { severity: 'warning' }), finding([13], { severity: 'note' })],
+  });
+  const at = (seq) => s.evidence.get(seq);
+  const none = flagsFor(s, null);
+  assert.deepEqual([...none.keys()], [at(5)]);
+  assert.deepEqual(none.get(at(5)), [{ number: 1, active: false }]);
+  const act = flagsFor(s, 1);
+  assert.deepEqual(act.get(at(10)), [{ number: 2, active: true }]);
+  const both = flagsFor(s, 0);
+  assert.deepEqual(both.get(at(5)), [{ number: 1, active: true }]);
+  assert.equal(flagsFor(null, 0).size, 0);
+});
+
+test('Property 12: flags only for cited steps (seeded)', () => {
+  const SEQS = [1, 3, 5, 6, 8, 10, 11, 13, 14, 15, 4242];
+  const SEVERITIES = ['error', 'warning', 'note', 'odd'];
+  for (let i = 0; i < 150; i++) {
+    const seed = 1200 + i;
+    const rng = mulberry32(seed);
+    const findings = Array.from({ length: int(rng, 0, 5) }, () => finding(Array.from({ length: int(rng, 0, 4) }, () => pick(rng, SEQS)), { severity: pick(rng, SEVERITIES) }));
+    const s = withVerdict({ verdict: 'UNVERIFIED', findings });
+    const active = findings.length === 0 || int(rng, 0, 3) === 0 ? null : int(rng, 0, findings.length - 1);
+    const want = new Set();
+    findings.forEach((f, n) => {
+      if (f.severity !== 'error' && n !== active) return;
+      for (const q of f.evidence) if (s.evidence.has(q)) want.add(s.evidence.get(q));
+    });
+    const got = flagsFor(s, active);
+    assert.deepEqual([...got.keys()].sort((a, b) => a - b), [...want].sort((a, b) => a - b), `seed ${seed}`);
+    for (const [, list] of got) {
+      const numbers = list.map((x) => x.number);
+      assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b), `seed ${seed} finding order`);
+      assert.equal(new Set(numbers).size, numbers.length, `seed ${seed} no duplicates`);
+      for (const x of list) assert.equal(x.active, x.number - 1 === active, `seed ${seed}`);
+    }
+  }
 });

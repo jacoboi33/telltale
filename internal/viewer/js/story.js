@@ -48,3 +48,17 @@ export function storyStart(session) {
   }
   return null;
 }
+
+/**
+ * The three Steps of the stepper `[failing, edit, rerun]` (strictly increasing indexes),
+ * or null when the session has no failing-test story.
+ */
+export function storySteps(session) {
+  const start = storyStart(session);
+  if (!start || start.form !== 'failing') return null;
+  const { steps } = session;
+  const edit = nextEditLink(steps, start.index);
+  if (edit === null) return null;
+  const rerun = firstAfter(steps, edit, isPassingTest);
+  return rerun === null ? null : [start.index, edit, rerun];
+}

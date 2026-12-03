@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { foldSteps, evidenceIndex } from '../js/steps.js';
-import { storyStart, nextEditLink, nextRerunLink } from '../js/story.js';
+import { storyStart, nextEditLink, nextRerunLink, storySteps } from '../js/story.js';
+import { mulberry32, int, pick } from './rng.mjs';
 
 const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
 
@@ -103,4 +104,46 @@ test('UNVERIFIED with no findings, or evidence in no step, has no story', () => 
   assert.equal(storyStart(sessionOf(none)), null);
   const missing = { ...sample, verdict: { ...sample.verdict, verdict: 'UNVERIFIED', findings: [{ rule_id: 'a', severity: 'error', explanation: 'x', evidence: [999] }] } };
   assert.equal(storyStart(sessionOf(missing)), null);
+});
+
+test('storySteps on the sample: the steps with seq 5, 10 and 13', () => {
+  const s = sessionOf(sample);
+  const [a, b, c] = storySteps(s);
+  assert.ok(s.steps[a].seqs.includes(5));
+  assert.ok(s.steps[b].seqs.includes(10));
+  assert.ok(s.steps[c].seqs.includes(13));
+});
+
+test('storySteps is null for UNVERIFIED, NO_CHANGES and with no failing test run', () => {
+  const unverified = { ...sample, verdict: { ...sample.verdict, verdict: 'UNVERIFIED', findings: [{ rule_id: 'a', severity: 'error', explanation: 'x', evidence: [5] }] } };
+  assert.equal(storySteps(sessionOf(unverified)), null);
+  assert.equal(storySteps(sessionOf(withEvents({ 5: { exit_code: 0 } }))), null);
+  assert.equal(storySteps(null), null);
+});
+
+test('Property 11: the story stepper is ordered (seeded)', () => {
+  let found = 0;
+  for (let i = 0; i < 400; i++) {
+    const seed = 1100 + i;
+    const rng = mulberry32(seed);
+    const steps = Array.from({ length: int(rng, 0, 14) }, (_, n) => {
+      const kind = pick(rng, ['test_run', 'test_run', 'edit', 'edit', 'read']);
+      const post = kind === 'test_run' ? { exit_code: pick(rng, [0, 1, 2, null]) } : kind === 'edit' ? { applied: pick(rng, [true, true, false, null]) } : null;
+      return { stepNumber: n + 1, kind, seqs: [n + 1], pre: null, post, event: null };
+    });
+    const session = { export: { verdict: { verdict: pick(rng, ['VERIFIED', 'VERIFIED', 'UNVERIFIED']), findings: [] } }, steps, evidence: new Map() };
+    const got = storySteps(session);
+    if (got === null) continue;
+    found++;
+    assert.equal(got.length, 3, `seed ${seed}`);
+    assert.ok(got[0] < got[1] && got[1] < got[2], `seed ${seed} increasing`);
+    const exit = (st) => st.post?.exit_code ?? null;
+    assert.equal(steps[got[0]].kind, 'test_run', `seed ${seed}`);
+    assert.ok(exit(steps[got[0]]) !== null && exit(steps[got[0]]) !== 0, `seed ${seed} failing`);
+    assert.equal(steps[got[1]].kind, 'edit', `seed ${seed}`);
+    assert.equal(steps[got[1]].post.applied, true, `seed ${seed} applied`);
+    assert.equal(steps[got[2]].kind, 'test_run', `seed ${seed}`);
+    assert.equal(exit(steps[got[2]]), 0, `seed ${seed} passing`);
+  }
+  assert.ok(found > 20, `the generator reaches the non-null case (${found})`);
 });

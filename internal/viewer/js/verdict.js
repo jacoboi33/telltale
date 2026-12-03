@@ -1,16 +1,19 @@
 // Verdict block. `verdictModel`, `findingTarget`, `findingMarks` and `pageTitle` are pure
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
-import { formatTimestamp } from './format.js';
+import { formatTimestamp, durationWords } from './format.js';
+import { field } from './steps.js';
 import { storyStart } from './story.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
   UNVERIFIED: 'the heart is still beating',
-  NO_CHANGES: 'No file was changed',
+  NO_CHANGES: 'nothing was changed',
 };
 
 // One icon shape per label, drawn by `iconSvg`. Unknown labels get their own.
 const ICONS = { VERIFIED: 'check', UNVERIFIED: 'pulse', NO_CHANGES: 'dash' };
+const STAMP_WORDS = { VERIFIED: 'VERIFIED', UNVERIFIED: 'UNVERIFIED', NO_CHANGES: 'NO CHANGES' };
+const SEVERITY_CLASSES = ['error', 'warning', 'note'];
 const NOT_IN_EXPORT = 'event not in this export';
 const NOT_SANITIZED = 'This export is not sanitized and may contain paths and secrets';
 
@@ -59,6 +62,94 @@ export function findingMarks(session, index) {
   return marks;
 }
 
+/** The word on the Stamp: `NO CHANGES` for NO_CHANGES, the received text for an unknown label. */
+export function stampWord(label) {
+  return owns(STAMP_WORDS, label) ? STAMP_WORDS[label] : label;
+}
+
+const stepsOf = (session) => (Array.isArray(session?.steps) ? session.steps : []);
+const exitOf = (step) => field(step, 'exit_code');
+const isApplied = (step) => step.kind === 'edit' && field(step, 'applied') === true;
+
+/**
+ * Last applied edit followed by the last test run when that run passed:
+ * `{ edit: { index, number }, test: { index, number } }`, else null.
+ */
+export function verifiedLine(session) {
+  const steps = stepsOf(session);
+  let edit = -1;
+  let test = -1;
+  steps.forEach((st, i) => {
+    if (isApplied(st)) edit = i;
+    if (st.kind === 'test_run') test = i;
+  });
+  if (edit === -1 || test <= edit || exitOf(steps[test]) !== 0) return null;
+  return {
+    edit: { index: edit, number: steps[edit].stepNumber },
+    test: { index: test, number: steps[test].stepNumber },
+  };
+}
+
+const lastSegment = (path) => (typeof path === 'string' ? path.split(/[/\\]/).filter((p) => p !== '').pop() ?? null : null);
+
+/** Seven facts for the band. `value` is null when unavailable. */
+export function factsModel(session) {
+  const exp = session.export;
+  const steps = stepsOf(session);
+  const id = typeof exp.session.session_id === 'string' && exp.session.session_id !== '' ? exp.session.session_id : null;
+  const cwd = typeof exp.session.cwd === 'string' && exp.session.cwd !== '' ? exp.session.cwd : null;
+  const tests = steps.filter((st) => st.kind === 'test_run');
+  const passed = tests.filter((st) => exitOf(st) === 0).length;
+  const failed = tests.filter((st) => exitOf(st) !== null && exitOf(st) !== 0).length;
+  const unknown = tests.length - passed - failed;
+  const edits = steps.filter((st) => st.kind === 'edit');
+  const applied = edits.filter((st) => field(st, 'applied') === true).length;
+  const cancelled = edits.filter((st) => field(st, 'applied') === false).length;
+  const fact = (key, label, value, title = null, copy = null) => ({ key, label, value, title, copy });
+  return [
+    fact('project', 'project', lastSegment(cwd), cwd),
+    fact('session', 'session', id === null ? null : id.slice(0, 13), id, id),
+    fact('started', 'started', formatTimestamp(exp.session.first_seen)),
+    fact('duration', 'duration', durationWords(exp.session.first_seen, exp.session.last_seen)),
+    fact('steps', 'steps', String(steps.length)),
+    fact('tests', 'test runs', `${tests.length} (${passed} passed, ${failed} failed)${unknown > 0 ? `, ${unknown} unknown` : ''}`),
+    fact('edits', 'edits', `${edits.length} (${applied} applied, ${cancelled} cancelled)`),
+  ];
+}
+
+/**
+ * Map of step index -> [{ number, active }] in finding order. Steps holding evidence of an
+ * `error` finding or of the active finding are flagged; `active` marks the active finding.
+ */
+export function flagsFor(session, activeFindingIndex) {
+  const flags = new Map();
+  if (!session) return flags;
+  findingsOf(session).forEach((f, i) => {
+    const active = activeFindingIndex === i;
+    if (f?.severity !== 'error' && !active) return;
+    const seen = new Set();
+    for (const seq of evidenceOf(f)) {
+      const at = session.evidence.get(seq);
+      if (at === undefined || seen.has(at)) continue;
+      seen.add(at);
+      if (!flags.has(at)) flags.set(at, []);
+      flags.get(at).push({ number: i + 1, active });
+    }
+  });
+  return flags;
+}
+
+/** True for the hosts that mean this machine. */
+export function isLocalHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
+}
+
+/** Where the "not sanitized" notice goes: `top` bar, `footer` note or `none`. */
+export function unsanitizedPlacement(unsanitized, hostname) {
+  if (!unsanitized) return 'none';
+  return isLocalHost(hostname) ? 'footer' : 'top';
+}
+
 export function verdictModel(session, activeFindingIndex) {
   const exp = session.export;
   const label = exp.verdict.verdict;
@@ -69,6 +160,7 @@ export function verdictModel(session, activeFindingIndex) {
     severity: f.severity,
     explanation: f.explanation,
     active: activeFindingIndex === i,
+    severityClass: SEVERITY_CLASSES.includes(f.severity) ? f.severity : 'unknown',
     evidence: evidenceOf(f).map((seq) => {
       const stepIndex = session.evidence.get(seq);
       return stepIndex === undefined
@@ -76,8 +168,18 @@ export function verdictModel(session, activeFindingIndex) {
         : { seq, stepIndex, missing: null };
     }),
   }));
+  const verified = label === 'VERIFIED' ? verifiedLine(session) : null;
   return {
     label,
+    stampWord: stampWord(label),
+    facts: factsModel(session),
+    unsanitized: exp.sanitized === false,
+    noFindingsLine: findings.length > 0 ? null : {
+      text: verified
+        ? `No findings. The last change (step ${verified.edit.number}) was followed by a passing test run (step ${verified.test.number}).`
+        : 'No findings.',
+      links: verified,
+    },
     known,
     phrase: known ? VERDICT_PHRASES[label] : null,
     icon: known ? ICONS[label] : 'unknown',

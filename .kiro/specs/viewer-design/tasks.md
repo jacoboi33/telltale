@@ -47,7 +47,7 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
   - **Validates: Properties 1, 2, 3, 4, 5, 6 and 7**
   - _Requirements: 4.2, 4.3, 4.4, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 4.14, 4.15, 4.16, 4.17, 4.18, 4.19, 4.20, 4.21, 4.22, 4.23, 4.24, 4.25, 4.26, 4.33, 10.9_
 
-- [ ] 3. Verdict, facts and story models (pure)
+- [x] 3. Verdict, facts and story models (pure)
   - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
   - Extend `internal/viewer/test/verdict.test.mjs` first. Update the phrase test: `NO_CHANGES` now reads `nothing was changed` (Requirement 2.4; the old text was "No file was changed"). Add examples: `stampWord` is `VERIFIED`, `UNVERIFIED`, `NO CHANGES`, and the received text for an unknown label; `factsModel` on the sample gives `toy-go` (title `/work/toy-go`), `sess_bb0504ed` (title the full id), a start time with a UTC offset, `10 seconds`, `8`, `2 (1 passed, 1 failed)`, `1 (1 applied, 0 cancelled)`; a null `cwd` or `first_seen` gives `null` values; a test run without an exit code adds `, 1 unknown`; `verifiedLine` on the sample gives step numbers 5 and 6 and returns `null` when the last test run failed or no applied edit exists; `isLocalHost` is true for `localhost`, `127.0.0.1`, `[::1]` and false for `example.com`; `unsanitizedPlacement(true, 'example.com')` is `top`, with `localhost` is `footer`, and `unsanitizedPlacement(false, …)` is `none`.
   - **Property 12: Flags only for cited steps** (seeded, 100+ iterations): `flagsFor` flags a step only if it holds evidence of an `error` finding or of the active finding, and flags all of those.
