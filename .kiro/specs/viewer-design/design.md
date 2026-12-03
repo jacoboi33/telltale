@@ -963,3 +963,9 @@ The 4-second timer of the third round (see the third round above) showed the not
 ### 35. The "No findings" line without stray spaces (task 35)
 
 The line was already built from text nodes and links (`noFindingsNode`), so its text content was right. The spaces in "( step 4 )" and "step 7 ." came from the stylesheet: `.step-link` carried `padding: 0 var(--s1)` (4 px a side), which put a gap on both sides of each link in the sentence. A step link now has `padding: 0`. The evidence links in finding cards keep their padding. `noFindingsNode` is exported so the test can read the text content of the three samples.
+
+## Amendments (2026-12-03, review round)
+
+### 36. Validate shapes, guard the render (task 36)
+
+`validate.js` checked that `verdict` existed, so `"verdict": null` passed and then threw while drawing, leaving a blank page. It now checks what the renderer reads: `verdict` an object with a label of VERIFIED, UNVERIFIED or NO_CHANGES, a string `summary`, a `findings` array whose members are objects with string `rule_id`, `explanation` and `severity` and an `evidence` array; `session` an object; every event an object with an integer `seq` and a string `kind`. A wrong member gives the `not_export` error with a detail such as `verdict.findings[2].severity is not a string`. `session.session_id` may be missing or null, because the design shows an unavailable id as "unavailable" (the error box is for what cannot be drawn, not for what Kiro did not send); a value that is not text is refused. The empty-events check still comes first, so an empty export keeps its own message. Whatever still throws goes to the error box: `render`, `chooseSession`, `chooseSample`, `chooseProjectSession`, `openFiles` and `start` run inside `guarded`, which also catches the rejection of an async function. The box says "This session could not be shown" and the message of the error.

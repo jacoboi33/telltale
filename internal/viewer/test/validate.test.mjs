@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { validateText, validateExport } from '../js/validate.js';
 
@@ -147,5 +147,120 @@ test('validateExport takes an already parsed value and never throws', () => {
 test('validateText never throws on any string input', () => {
   for (const t of ['', ' ', '{', '\u0000', 'undefined', '{"a":1}', '[1,2']) {
     assert.doesNotThrow(() => validateText(t, 'x.json'));
+  }
+});
+
+// V1: the renderer reads these members, so each is checked and a wrong one is named.
+const damaged = (mutate) => {
+  const o = sample();
+  mutate(o);
+  return check(o, 'x.json');
+};
+
+test('a verdict that is not an object is refused and named', () => {
+  for (const v of [null, 'VERIFIED', 7, [], true]) {
+    const r = damaged((o) => { o.verdict = v; });
+    assert.equal(r.ok, false, JSON.stringify(v));
+    assert.equal(r.kind, 'not_export');
+    assert.match(r.detail, /verdict is not an object/);
+  }
+});
+
+test('a verdict label that is missing, not a string or unknown is refused and named', () => {
+  for (const v of [undefined, null, 3, 'MAYBE', '']) {
+    const r = damaged((o) => { o.verdict.verdict = v; });
+    assert.equal(r.ok, false, String(v));
+    assert.match(r.detail, /verdict\.verdict/);
+  }
+  for (const label of ['VERIFIED', 'UNVERIFIED', 'NO_CHANGES']) {
+    assert.equal(damaged((o) => { o.verdict.verdict = label; }).ok, true, label);
+  }
+});
+
+test('a verdict summary that is not a string is refused and named', () => {
+  for (const v of [undefined, null, 4, {}]) {
+    const r = damaged((o) => { o.verdict.summary = v; });
+    assert.equal(r.ok, false, String(v));
+    assert.match(r.detail, /verdict\.summary is not a string/);
+  }
+});
+
+test('findings that are an object, null or missing are refused and named', () => {
+  for (const v of [{}, null, undefined, 'none']) {
+    const r = damaged((o) => { o.verdict.findings = v; });
+    assert.equal(r.ok, false, String(v));
+    assert.match(r.detail, /verdict\.findings is not an array/);
+  }
+});
+
+test('a finding with a wrong member is refused with its index and member', () => {
+  const cases = [
+    ['rule_id', 5, /verdict\.findings\[0\]\.rule_id is not a string/],
+    ['explanation', null, /verdict\.findings\[0\]\.explanation is not a string/],
+    ['severity', undefined, /verdict\.findings\[0\]\.severity is not a string/],
+    ['evidence', {}, /verdict\.findings\[0\]\.evidence is not an array/],
+    ['evidence', null, /verdict\.findings\[0\]\.evidence is not an array/],
+  ];
+  for (const [member, value, re] of cases) {
+    const r = damaged((o) => {
+      o.verdict.findings = [{ rule_id: 'R', explanation: 'e', severity: 'error', evidence: [1], evidence_steps: [1] }];
+      if (value === undefined) delete o.verdict.findings[0][member];
+      else o.verdict.findings[0][member] = value;
+    });
+    assert.equal(r.ok, false, member);
+    assert.match(r.detail, re);
+  }
+  for (const f of [null, 'x', 4, []]) {
+    const r = damaged((o) => { o.verdict.findings = [f]; });
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /verdict\.findings\[0\] is not an object/);
+  }
+});
+
+test('a session that is not an object, or has a session_id that is not text, is refused and named', () => {
+  for (const v of [null, 'x', 3, []]) {
+    const r = damaged((o) => { o.session = v; });
+    assert.equal(r.ok, false, JSON.stringify(v));
+    assert.match(r.detail, /session is not an object/);
+  }
+  const r = damaged((o) => { o.session.session_id = 12; });
+  assert.equal(r.ok, false);
+  assert.match(r.detail, /session\.session_id is not text/);
+  // Kiro may not send an id: that stays "unavailable" and is not an error.
+  assert.equal(damaged((o) => { o.session.session_id = null; }).ok, true);
+  assert.equal(damaged((o) => { delete o.session.session_id; }).ok, true);
+});
+
+test('events that are not objects, or have no string kind, are refused with their index', () => {
+  for (const bad of [null, 'x', 4, []]) {
+    const r = damaged((o) => { o.events[4] = bad; });
+    assert.equal(r.ok, false);
+    assert.match(r.detail, /events\[4\]/);
+  }
+  for (const kind of [undefined, null, 3]) {
+    const r = damaged((o) => {
+      if (kind === undefined) delete o.events[2].kind;
+      else o.events[2].kind = kind;
+    });
+    assert.equal(r.ok, false, String(kind));
+    assert.match(r.detail, /events\[2\]\.kind is not a string/);
+  }
+});
+
+test('a truncated export is invalid JSON and names the file', () => {
+  const cut = sampleText.slice(0, Math.floor(sampleText.length / 2));
+  const r = validateText(cut, 'half.json');
+  assert.equal(r.ok, false);
+  assert.equal(r.kind, 'invalid_json');
+  assert.equal(r.fileName, 'half.json');
+});
+
+test('every bundled sample and fixture still passes the stricter check', () => {
+  for (const dir of ['fixtures', '../sample']) {
+    const base = new URL(`./${dir}/`, import.meta.url);
+    for (const f of readdirSync(fileURLToPath(base)).filter((n) => n.endsWith('.export.json'))) {
+      const r = validateText(readFileSync(fileURLToPath(new URL(f, base)), 'utf8'), f);
+      assert.equal(r.ok, true, `${dir}/${f}: ${r.detail}`);
+    }
   }
 });

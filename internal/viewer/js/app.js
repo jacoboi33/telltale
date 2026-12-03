@@ -12,7 +12,7 @@ import * as keyboard from './keyboard.js';
 import { target } from './nav.js';
 import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
-import { renderErrors, renderSourceNote, clearStartNote } from './errors.js';
+import { renderErrors, renderSourceNote, clearStartNote, guarded, renderFailure } from './errors.js';
 import { parseLink, stepIndex, sampleName, viewLink } from './link.js';
 
 const state = createState();
@@ -49,13 +49,13 @@ export function setActiveSession(index) {
   state.activeFindingIndex = null;
 }
 
-function chooseSession(index) {
+const chooseSession = guarded((index) => {
   setActiveSession(index);
   render();
-}
+}, showFailure);
 
 // The sample switch replaces the loaded sample, so the Session switch does not collect them.
-async function chooseSample(file) {
+const chooseSample = guarded(async (file) => {
   const entry = state.samples.find((e) => e.file === file);
   if (!entry) return;
   const r = await loadSample((u) => fetch(u), entry);
@@ -66,11 +66,11 @@ async function chooseSample(file) {
     setError([r.error]);
   }
   render();
-}
+}, showFailure);
 
 // The switch over the project's sessions. The page shows one server session at a time, so the
 // chosen one replaces the one before it. A failed load keeps what is on screen.
-async function chooseProjectSession(id) {
+const chooseProjectSession = guarded(async (id) => {
   const r = await loadServerSession((u) => fetch(u), id);
   if (r.ok) {
     state.sessions = state.sessions.filter((s) => !s.fromServer);
@@ -80,7 +80,7 @@ async function chooseProjectSession(id) {
     setError([r.error]);
   }
   render();
-}
+}, showFailure);
 
 export function select(index) {
   state.selection = index;
@@ -138,7 +138,16 @@ function el(id) {
   return document.getElementById(id);
 }
 
-function render() {
+// Whatever throws while a session is read or drawn ends in the error box, never a blank page.
+function showFailure(err) {
+  const loading = document.getElementById('loading');
+  if (loading) loading.hidden = true;
+  renderErrors(el('alert'), [renderFailure(err)]);
+}
+
+const render = guarded(renderAll, showFailure);
+
+function renderAll() {
   // The first render ends the loading line (js/boot.js shows a failure note if this never runs).
   const loading = document.getElementById('loading');
   if (loading) loading.hidden = true;
@@ -177,12 +186,12 @@ function announceSelection() {
   el('announce').textContent = evidence.announcement(step);
 }
 
-async function openFiles(files) {
+const openFiles = guarded(async (files) => {
   const { sessions, errors } = await loadFiles(files);
   addSessions(sessions);
   setError(errors);
   render();
-}
+}, showFailure);
 
 async function start() {
   document.documentElement.setAttribute('data-telltale-started', '');
@@ -215,4 +224,4 @@ async function start() {
   render();
 }
 
-if (typeof document !== 'undefined') start();
+if (typeof document !== 'undefined') guarded(start, showFailure)();

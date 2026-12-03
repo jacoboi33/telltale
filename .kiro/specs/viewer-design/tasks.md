@@ -234,6 +234,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then export `noFindingsNode` and set the padding.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 36. Validate the shapes the renderer relies on; render failures end in the error box (V1)
+  - Tests first: damaged exports are refused with a message that names the member: `verdict` null, a string or an array; a `verdict.verdict` that is missing or not VERIFIED, UNVERIFIED or NO_CHANGES; `summary` not a string; `findings` an object, null or missing; a finding that is null or lacks `rule_id`, `explanation`, `severity` or an `evidence` array; a `session` that is not an object or has a `session_id` that is not text; events that are null, strings or arrays, or have no string `kind`; a truncated file is invalid JSON and names the file; every bundled sample and fixture still passes. `guarded` hands a throw (or a rejection) to a handler and never rethrows, also when the handler throws; `renderFailure` shapes the error; `app.js` guards the first render and every session switch.
+  - Then add `shapeProblem` to `validate.js`, and `guarded` and `renderFailure` to `errors.js`, and use them in `app.js`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

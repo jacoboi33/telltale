@@ -60,3 +60,30 @@ export function renderSourceNote(root, session) {
 export function clearStartNote(doc) {
   for (const note of doc.querySelectorAll('.start-failed')) note.remove();
 }
+
+// The error object for a render that threw, shaped like the others so errorLines and renderErrors show it.
+export function renderFailure(err) {
+  const text = err instanceof Error ? err.message : String(err);
+  return { ok: false, kind: 'render_failed', message: 'This session could not be shown', detail: text, fileName: null };
+}
+
+// fn that never throws: a throw, or a rejection when fn is async, goes to onError instead (and an
+// onError that throws is ignored), so a bad export ends in the error box and not in a blank page.
+export function guarded(fn, onError) {
+  const handle = (err) => {
+    try {
+      onError(err);
+    } catch {
+      // nothing is left to show it with
+    }
+  };
+  return (...args) => {
+    try {
+      const result = fn(...args);
+      return result && typeof result.then === 'function' ? result.catch(handle) : result;
+    } catch (err) {
+      handle(err);
+      return undefined;
+    }
+  };
+}
