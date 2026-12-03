@@ -50,3 +50,29 @@ export function changeCount(files) {
   if (files === null || files === undefined || files.length === 0) return 'changed files unavailable';
   return `changed ${files.length} ${files.length === 1 ? 'file' : 'files'}`;
 }
+
+// The lines of a test run's output that say it failed, as the recorder reads them (internal/norm
+// outcome.go): a line that starts with "not ok", "--- FAIL", "FAIL" (alone or followed by a tab or
+// a space) or "panic:", or says " failed" ("2 failed, 3 passed"; "0 failed" is not a failure).
+const FAILED_WORD = / failed/;
+const ZERO_FAILED = /(?:^|\D)0 failed/;
+
+function isFailureLine(raw) {
+  const line = raw.replace(/^[ \t]+/, '').replace(/\r$/, '');
+  return (
+    line.startsWith('not ok') ||
+    line.startsWith('--- FAIL') ||
+    line === 'FAIL' ||
+    line.startsWith('FAIL\t') ||
+    line.startsWith('FAIL ') ||
+    line.startsWith('panic:') ||
+    (FAILED_WORD.test(line) && !ZERO_FAILED.test(line))
+  );
+}
+
+/** The 0-based index of the first line of `text` that is a failure marker, or null. */
+export function firstFailureLine(text) {
+  if (typeof text !== 'string') return null;
+  const found = text.split('\n').findIndex(isFailureLine);
+  return found === -1 ? null : found;
+}

@@ -269,6 +269,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then export the key map as `KEY_MAP` and add `linkUpdate` to `link.js`, used by `syncLink`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 43. A failed test run opens at its first failure line (V8)
+  - Tests first (`test/failureline.test.mjs`): `firstFailureLine` finds `--- FAIL`, `FAIL` (alone, with a tab or a space), `not ok`, `panic:` and ` failed` (not `0 failed`), the first one wins, and words inside a line are not markers; `splitAtLine` and `focusWindow` cut the text so that before, line and after join back, and a long text gives a window of 20,000 characters with the line inside it, also at the start and the end; the detail model of a run ruled failed (also a masked failure) carries `failure` with the 1-based line and the view, and does not open at the end; a passing run, a failed run with no marker, a run with no outcome and a command that is not a test run are as before; the panel scrolls `[data-open-at-failure]` to the `mark.failure-line`, the stylesheet gives it a light red background, and the text goes in as text nodes.
+  - Then add `firstFailureLine`, `splitAtLine`, `focusWindow`, `outputModel` and `showFailure`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

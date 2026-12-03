@@ -2,9 +2,9 @@
 // build the DOM, putting every recorded value in with textContent.
 import { field } from './steps.js';
 import { parseDiff } from './diff.js';
-import { formatTimestamp, truncateText, truncateTail } from './format.js';
+import { formatTimestamp, truncateText, truncateTail, focusWindow, splitAtLine } from './format.js';
 import { nextEditLink, nextRerunLink, guardNextLink } from './story.js';
-import { isMaskedFailure, isCommandChange, changedFiles } from './outcome.js';
+import { isMaskedFailure, isCommandChange, changedFiles, testOutcome, firstFailureLine } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
 import { h, chipsNode } from './dom.js';
 
@@ -74,6 +74,23 @@ function endpoint(e) {
   return { seq: e.seq, arrivedAt: formatTimestamp(e.arrived_at) };
 }
 
+// The output block of a command. A test run's result is at the end of its output, so it opens there and a
+// long one is cut at its start. A run the recorder ruled failed opens at its first failure marker instead,
+// which for `go test ./... | head -30; cat file` is far from the end; `failure` carries the text around it.
+function outputModel(step, parsed) {
+  const text = parsed.output;
+  const testRun = step.kind === 'test_run';
+  const line = testRun && testOutcome(step) === 'failed' ? firstFailureLine(text) : null;
+  const failure = line === null ? null : { line: line + 1, view: focusWindow(text, line) };
+  return {
+    text,
+    wrapped: parsed.wrapped,
+    opensAtEnd: testRun && failure === null,
+    tail: testRun && failure === null && typeof text === 'string' ? truncateTail(text) : null,
+    failure,
+  };
+}
+
 export function detailModel(step, events) {
   const bySeq = new Map(events.map((e) => [e.seq, e]));
   const names = FIELDS[step.kind] ?? [];
@@ -105,7 +122,7 @@ export function detailModel(step, events) {
     stepNumber: step.stepNumber,
     fields,
     commandBlock: isCommand && command !== null ? commandModel(String(command)) : null,
-    output: parsed === null ? null : { text: parsed.output, wrapped: parsed.wrapped, opensAtEnd: testRun, tail: testRun && typeof parsed.output === 'string' ? truncateTail(parsed.output) : null },
+    output: parsed === null ? null : outputModel(step, parsed),
     maskedFailure: isMaskedFailure(step) ? MASKED_FAILURE : null,
     changedFiles: isCommandChange(step) ? { files: (changedFiles(step) ?? []).length > 0 ? changedFiles(step) : null } : null,
     guardNote: step.kind === 'guard' ? GUARD_NOTE : null,
@@ -197,6 +214,38 @@ function showTail(output) {
   return wrap;
 }
 
+// An output that opens at its first failure line, which is marked. A window around the line is shown when
+// the output is long, and "Show all" puts the whole text in.
+function showFailure(output) {
+  const { view } = output.failure;
+  const pre = h('pre', 'terminal-body');
+  pre.dataset.openAtFailure = '';
+  const fill = ({ before, marked, after }) => pre.replaceChildren(before, h('mark', 'failure-line', marked), after);
+  fill(view);
+  const wrap = h('div', 'terminal-response');
+  wrap.append(pre);
+  if (view.truncated) {
+    const n = (v) => v.toLocaleString('en-US');
+    wrap.append(h('p', 'truncation-note', `Showing characters ${n(view.from + 1)} to ${n(view.to)} of ${n(view.length)}, around the first failure.`));
+    const b = h('button', null, 'Show all');
+    b.type = 'button';
+    b.addEventListener('click', () => {
+      fill(splitAtLine(output.text, output.failure.line - 1));
+      scrollToFailure(pre);
+      b.remove();
+      wrap.querySelector('.truncation-note')?.remove();
+    });
+    wrap.append(b);
+  }
+  return wrap;
+}
+
+// Puts the marked line a little below the top of its scroll box.
+function scrollToFailure(pre) {
+  const mark = pre.querySelector('.failure-line');
+  if (mark) pre.scrollTop = Math.max(0, mark.offsetTop - 24);
+}
+
 // The terminal block: the command line (unless `withCommand` is false) and the output.
 function terminal(step, m, withCommand = true) {
   const t = h('div', 'terminal');
@@ -204,6 +253,7 @@ function terminal(step, m, withCommand = true) {
   if (line) t.append(line);
   if (m.output) {
     if (m.output.text === '') t.append(h('p', 'terminal-empty unavailable', 'No output.'));
+    else if (m.output.failure) t.append(showFailure(m.output));
     else if (m.output.tail) t.append(showTail(m.output));
     else t.append(showRest({ ...truncateText(m.output.text), value: m.output.text }));
     return t;
@@ -403,4 +453,5 @@ export function render(state) {
   shownStep = state.selection;
   shownSession = session;
   for (const pre of root.querySelectorAll('[data-open-at-end]')) pre.scrollTop = pre.scrollHeight;
+  for (const pre of root.querySelectorAll('[data-open-at-failure]')) scrollToFailure(pre);
 }
