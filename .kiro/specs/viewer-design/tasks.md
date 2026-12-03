@@ -106,12 +106,63 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
   - Serve with `python3 -m http.server -d internal/viewer 8000` and walk the checklist once at 1400 px, 1280 px and 390 px; fill one row of the run record.
   - _Requirements: 8.4, 8.5, 9.6, 10.1, 10.2, 10.3, 10.4, 10.6, 10.10, 10.11, 10.13, 10.14, 10.15_
 
+## Amendment tasks, 2026-12-02
+
+Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 2026-12-02". The same scope rule holds for each: work stays inside `internal/viewer/` and `docs/`; do not create or edit `internal/viewer/embed.go`; no inline `style`, no `<style>`, no inline script, no `element.style` call; every string goes in with `textContent` or an attribute value. Each task writes its tests first and is done when `node --test internal/viewer/` and `go test ./...` pass after its last edit. Each task is one commit with a message that starts "kiro: viewer-design task N:".
+
+- [ ] 10. Outcome and change model, and the new waveforms (pure)
+  - Create `internal/viewer/test/fixtures.mjs` (`withOutcomes`, `loadSample`) and the hand-written exports under `internal/viewer/test/fixtures/`: `change-by-command.export.json` (a failing test, then `sed ... && go test ./...` that passes and changes `mathx/median.go`), `masked-failure.export.json` (exit code 0, outcome failed; a plain command change of two files; a test run with outcome null), `tracking-limited.export.json` (findings `TEST_ORDER_UNKNOWN` and `CHANGE_TRACKING_LIMITED`, a command change with `changed_files` null) and `sanitized.export.json` (`cwd` `$PROJECT`, a guard event). Move the existing tests that read the sample to `withOutcomes` (reason in design.md).
+  - Write `outcome.test.mjs` first: one example for each row of the `outcome.js` table, including a missing member, an unknown outcome string, a command change read from the post event only, and an unpaired pre.
+  - Extend `ecg.test.mjs` first: exact points and tones of the five `change-*` shapes; they are pairwise different from all other shapes; **Property 16**.
+  - Extend `beats.test.mjs` first: shape by outcome (`passed`, `failed`, `null`, masked failure), the combined shapes, `changed`, accessible names with `result unavailable` and `changed N files`.
+  - Create `internal/viewer/js/outcome.js`. Add `tones` support and the five shapes to `ecg.js`. Edit `beats.js` (`shapeOf`, `glyphOf`, `outcomeText`, `changed`).
+  - **Validates: Properties 13 (shape, glyph, name) and 16**
+  - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.8, 12.6, 12.7_
+
+- [ ] 11. Rows, facts, verdict line, story and navigation on outcomes and changes (pure)
+  - Extend tests first: `rows.test.mjs` (chips for passed, failed, masked, null outcome, `changed 1 file`, `changed N files`, `changed files unavailable`, `unavailableFields` with `test_outcome`, the guard title; Property 8 updated), `verdict.test.mjs` (`changes` fact, outcome counts, `verifiedLine` with `same`), `story.test.mjs` (the three plans, the one-part plan, `nextEditLink`, `nextRerunLink`, Property 11 updated), `nav.test.mjs` (**Property 14**: `e` stops on Command_Changes).
+  - Edit `rows.js`, `verdict.js`, `story.js` and `nav.js` to use `outcome.js`. `verdict.js` render shows the combined "also ran the tests" line.
+  - **Validates: Properties 13 and 14**
+  - _Requirements: 11.1, 11.3, 11.4, 11.7, 11.9, 12.1, 12.2, 12.3, 12.4, 12.8, 12.9_
+
+- [ ] 12. Step numbers for people
+  - Extend `verdict.test.mjs` first: evidence entries carry `stepNumber` and `label`; a finding that cites seqs 5 and 6 of one Step shows one link; a seq in no Step is `event not in this export`; **Property 18**.
+  - Edit `verdict.js` (model and `evidenceNode`) to show "Evidence: step N". Search every DOM module for `seq`, `title` and `aria-label` and confirm that only Record_Details shows a seq; add a static test in `safety.test.mjs` that fails when a DOM module other than `detail.js` builds visible text with `seq`.
+  - _Requirements: 13.1, 13.2, 13.3, 13.4_
+
+- [ ] 13. Samples, project placeholder, session switch and width
+  - Extend tests first: `loader.test.mjs` (a missing sample file is skipped with one warning and not listed; an invalid one too; the first readable one loads; descriptions are carried), `errors.test.mjs` (`sourceNote`), `shell.test.mjs` (three entries in order with the exact labels and descriptions; keys `description`, `file`, `label`; first file is `median-fix.export.json`), `verdict.test.mjs` (`$PROJECT` gives `hidden: true`; `$PROJECT/sub` gives `sub`), `sessions.test.mjs` (the session switch shows for two sessions and not for one, via a pure `showSessionSwitch`), `theme.test.mjs` (`max-width: 1320px`), `safety.test.mjs` (`1320 px`).
+  - Edit `loader.js`, `errors.js`, `app.js`, `picker.js`, `sessions.js`, `verdict.js`, `styles.css` (`.wrap`, `.hidden-value`) and `sample/index.json`. Do not create the other sample files.
+  - _Requirements: 16.1, 16.2, 16.3, 17.1, 17.2, 17.3, 17.4, 17.5_
+
+- [ ] 14. Heart monitor strip: layout, scrollbars and labels
+  - Extend `ecg.test.mjs` first: `layoutFor` examples and **Property 15**; `assemble` with a slot width of 132 and a beat width; `tailSlotsFor` and `scrollLeftFor` updated (design.md).
+  - Extend `theme.test.mjs` first: `.tick-kind` is 11 px with letter-spacing, `.tick-num` is 13 px, `scrollbar-width: thin`, `scrollbar-color` from tokens, `::-webkit-scrollbar` rules, `color-scheme: dark`, `.slot` has `max-width: 132px`, no fixed height on `.monitor-scroll`.
+  - Edit `ecg.js` (`layoutFor`, stretch, `TAIL_MIN_SLOTS` 4), `trace.js` (single `.tail`, pencil span, measured width, SVG-only rebuild on resize) and `styles.css` (strip flex rules, label row, scrollbars on every scrolling box).
+  - Check in Chrome at 1400, 1280 and 390 px with a short and a long session: no scrollbar for a short one, a dark thin scrollbar under the labels for a long one.
+  - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 12.7_
+
+- [ ] 15. Detail panel
+  - Extend `detail.test.mjs` first: `parseOutput` examples and **Property 17**; `detailModel` gives `output`, `maskedFailure`, `changedFiles`, `toolResponse`; the guard title (also in `rows.test.mjs`).
+  - Edit `detail.js` (guard title and note, output unwrapping, masked-failure line, "Files changed by this command", raw `tool_response`, no "Next: the rerun" on a test-run change) and `rows.js` (`titleFor` for guard), and style the new blocks.
+  - _Requirements: 11.5, 12.4, 12.5, 12.10, 15.1, 15.2, 15.3, 15.4_
+
+- [ ] 16. Initial selection
+  - Extend `story.test.mjs` first: `initialSelection` for UNVERIFIED (error finding, then first finding, then 0), VERIFIED (story, then last change, then 0), NO_CHANGES, an unknown label and no Steps.
+  - Edit `story.js` and `app.js` (`setActiveSession`). The placeholder shows only when there are no Steps.
+  - _Requirements: 15.5, 15.6_
+
+- [ ] 17. Checklist and final verification
+  - Edit `docs/viewer-checklist.md` for Requirements 11 to 17 and keep every topic `safety.test.mjs` looks for.
+  - Run `node --test internal/viewer/`, `gofmt -l .`, `go vet ./...` and `go test ./...`. Walk the checklist once in Chrome with the fixtures at 1400, 1280 and 390 px.
+  - _Requirements: 14.6, 16.3, 17.3_
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
 - Property tests belong to their module's task. None is optional.
 - Avoid writing `style=` anywhere in `js/*.js`, including comments and variable names such as `const style =`: `safety.test.mjs` matches `\bstyle\s*=`.
-- Dependency order: 1, 2 and 3 can run in any order, then 4 → 5 → 6 → 7 → 8 → 9.
+- Dependency order: 1, 2 and 3 can run in any order, then 4 → 5 → 6 → 7 → 8 → 9. Amendments: 10, then 11, then 12 and 13, then 14 and 15 (different files), then 16, then 17. They are run one after another in that numeric order.
 
 ## Task Dependency Graph
 
@@ -124,7 +175,13 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
     { "id": 3, "tasks": ["6"] },
     { "id": 4, "tasks": ["7"] },
     { "id": 5, "tasks": ["8"] },
-    { "id": 6, "tasks": ["9"] }
+    { "id": 6, "tasks": ["9"] },
+    { "id": 7, "tasks": ["10"] },
+    { "id": 8, "tasks": ["11", "13"] },
+    { "id": 9, "tasks": ["12"] },
+    { "id": 10, "tasks": ["14", "15"] },
+    { "id": 11, "tasks": ["16"] },
+    { "id": 12, "tasks": ["17"] }
   ]
 }
 ```

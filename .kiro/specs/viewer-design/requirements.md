@@ -285,3 +285,114 @@ These choices were made without a product owner available. The full list with re
 13. THE Viewer SHALL convey every state (verdict, step kind, selection, finding marker, diff line type, severity) by text or shape in addition to colour.
 14. THE Viewer SHALL keep every existing test passing, or update it in the same task with the reason stated in the task.
 15. THE Viewer SHALL leave `internal/viewer/embed.go` uncreated and unedited.
+
+## Amendments, 2026-12-02
+
+A second browser review, with three real exports, found that the redesign works and the heart monitor is its best part. It also found: the recorder now decides whether a test run passed (`test_outcome`) and which commands changed the code (`counts_as_change`, `changed_files`), and the viewer still reads exit codes only; finding cards say "seq 6" where a person counts steps; the monitor strip shows a white scrollbar that hides half of the tick labels and the tail label, and the tick labels are too small; the guard step repeats its message in its title; command output shows Kiro's wrapper text; the page opens with an empty detail panel; a sanitized project shows the raw `$PROJECT`; and the bundled sample is a toy.
+
+This section adds Requirements 11 to 17. Where one of them contradicts an earlier criterion, it names that criterion and the later text wins. The same hard limits hold: work stays inside `internal/viewer/` and `docs/`, `embed.go` is not created or edited, no inline style or script, recorded text is shown as text, and every existing test passes or is updated with the reason stated in its task.
+
+### Amendment assumptions
+
+- A19. An export that lacks `test_outcome`, `changed_files` or `counts_as_change` (every export made before the recorder change) is read as if each were `null`, `null` and `false`. A test run in such an export therefore has no known result: the chip reads "result unavailable" and its spike has the gap. The exit code is not used as a fallback, because the recorder's `test_outcome` replaces it by design.
+- A20. A command change is read from the `PostToolUse` event only. A command with only a `PreToolUse` has no recorded result, so nothing proves it changed anything.
+- A21. Slot width is no longer fixed at 84 px (this amends A4 of the design): the Slots grow evenly up to 132 px to use the spare width of the panel. The Waveforms stay defined on an 84 px slot and are stretched sideways to the real slot width.
+- A22. The session switch already hides for fewer than two sessions. Requirement 16 keeps that rule and adds a test for it.
+
+### Glossary additions
+
+- **Test_Outcome**: `test_outcome` of the Step's result event: `"passed"`, `"failed"` or `null`. A member that is missing counts as `null`.
+- **Masked_Failure**: A test run whose Test_Outcome is `"failed"` and whose `exit_code` is `0`.
+- **Change_Step**: A Step that is an applied edit made with an edit tool, or a command or test run whose result event has `counts_as_change` `true`.
+- **Command_Change**: A Change_Step that is a command or test run.
+- **Changed_Files**: `changed_files` of a Command_Change: an array of project-relative paths, or `null`.
+- **Step_Number**: `stepNumber` of a Step. The only number a person reads. `seq` is a record number and appears only in Record_Details.
+
+### Requirement 11: Test outcome decides the test run
+
+**User Story:** As a developer, I want a test run to be drawn and counted by whether the tests passed, so that a test that failed behind an exit code of 0 is not shown as a pass.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL read the Test_Outcome, not `exit_code`, to decide the Waveform, the Outcome_Chip, the glyph, the accessible name, the "test runs" fact and the Story_Stepper parts of a test run.
+2. WHEN the Test_Outcome is `"passed"`, THE Viewer SHALL draw the clean spike in green, show the chip "passed" and the glyph `✓`.
+3. WHEN the Test_Outcome is `"failed"`, THE Viewer SHALL draw the jagged double spike in red, show the glyph `✗`, and show the chip "failed (exit N)" when `exit_code` is a number other than 0, else the chip "failed".
+4. WHEN the Test_Outcome is `null` and the test run has a result event, THE Viewer SHALL draw the spike with the gap, show the glyph `?` and show the chip "result unavailable" in the muted style, and the "test runs" fact SHALL count the run as unknown.
+5. WHEN a test run is a Masked_Failure, THE Detail_Panel SHALL show the line "The command's exit code was 0, but its output shows the tests failed." under the title.
+6. WHEN a test run has no result event, THE Viewer SHALL show the chip "no result recorded" and the shape for an unpaired start, as before.
+7. THE Viewer SHALL show the Findings `TEST_ORDER_UNKNOWN` (severity `error`) and `CHANGE_TRACKING_LIMITED` (severity `note`) as it shows every other finding.
+8. THE Viewer SHALL read a missing `test_outcome`, `changed_files` or `counts_as_change` as `null`, `null` and `false` and SHALL NOT show an error for it.
+9. THE Viewer SHALL show the Unavailable_Word on a test run's Evidence_Row only when the result event has no Test_Outcome, and SHALL name that field "test_outcome" in the unavailable-fields list.
+
+### Requirement 12: Changes made by commands
+
+**User Story:** As a developer, I want a command that rewrote my files to count as a change, so that "was the last change tested?" is answered about everything that changed the code and not only about edit-tool edits.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL treat a Command_Change as a change in the same way as an applied edit in every place a change is used: the "Next edit" control and `e` key, the "changes" fact, the middle part of the Story_Stepper, the "No findings" line and the "Next: the edit" and "Next: the rerun" buttons.
+2. WHEN the user activates "Next edit" or presses `e`, THE Viewer SHALL select the next Step that is an edit or a Command_Change.
+3. THE Facts_Grid SHALL show "changes" in place of "edits", with the value "N (A by edit tool, B by command)", where A counts applied edits and B counts Command_Changes. This amends Requirement 2.17.
+4. WHEN a Step is a Command_Change, THE Evidence_Row SHALL show a second chip "changed 1 file" or "changed N files", and WHEN `changed_files` is `null` or empty, the chip "changed files unavailable" in the muted style.
+5. WHEN a Step is a Command_Change, THE Detail_Panel SHALL list its Changed_Files under the heading "Files changed by this command", above the output, as text, or the Unavailable_Word when there are none recorded.
+6. WHEN a Step is a Command_Change, THE ECG_Line SHALL show, inside its one Slot, the amber biphasic stroke of an applied edit immediately followed by the Waveform the command would have without the change: the command pulse (with the dip when its exit code is not 0), or the test spike in its outcome colour.
+7. WHEN a Step is a Command_Change, THE Tick_Label SHALL be the normal Tick_Label with a small pencil glyph before the Kind_Tag, and THE accessible name of the Slot SHALL end with the text "changed N files" or "changed files unavailable".
+8. WHEN one Step is both a Command_Change and a test run with the Test_Outcome `"passed"`, THE Story_Stepper SHALL show "1 The failing test" and "2 The fix and rerun" when a failing test run comes before it, and a single part "1 The fix and rerun" when none does.
+9. WHEN the last Change_Step is itself the last passing test run, THE "No findings" line SHALL read "No findings. The last change (step N) also ran the tests, and they passed." with one step link.
+10. WHEN a Step is a Command_Change that is also a test run, THE Detail_Panel SHALL NOT show the "Next: the rerun" button.
+
+### Requirement 13: Step numbers, never seq numbers
+
+**User Story:** As a developer, I want every number on the page to be a step number I can find in the list, so that I do not have to translate record numbers.
+
+#### Acceptance Criteria
+
+1. THE Finding_Card SHALL name its evidence as "Evidence: step N", with one link per Step, and SHALL NOT repeat a Step that holds more than one cited event.
+2. WHEN a cited `seq` is in no Step, THE Finding_Card SHALL show the text "event not in this export" without a number.
+3. THE Viewer SHALL show only Step_Numbers in finding cards, step links, the "No findings" line, detail titles, tooltips, accessible names and live-region announcements.
+4. THE Viewer SHALL show a `seq` only inside Record_Details.
+
+### Requirement 14: Heart monitor strip
+
+**User Story:** As a developer, I want the strip to fit the panel when the session is short, and to scroll without hiding its labels when it is long, so that I can always read what each beat is.
+
+#### Acceptance Criteria
+
+1. WHILE the Slots at 84 px and a Tail of at least four beats fit the panel, THE Strip SHALL be exactly as wide as the panel and the panel SHALL show no scrollbar.
+2. WHILE the Slots and a Tail of four beats fit, THE Slots SHALL grow evenly to share the spare width, up to 132 px each, and the Tail SHALL take the rest. This amends Requirements 4.4 and 4.26.
+3. WHILE they do not fit, THE Slots SHALL be 84 px wide, the Tail SHALL be four beats, and the Strip SHALL scroll horizontally.
+4. THE Viewer SHALL give the Tick_Labels and the Tail label their own row at the bottom of the Strip, inside the scrolling area and above the scrollbar, so that the scrollbar covers none of them.
+5. THE Viewer SHALL draw the Kind_Tag at 11 px, letter-spaced, in the muted colour, and the step number at 13 px.
+6. THE Viewer SHALL draw every scrolling box dark and thin: the Strip, the terminal output, the diff, the Detail_Panel and the page. It SHALL set `scrollbar-width: thin`, set `scrollbar-color` from the tokens, and add `::-webkit-scrollbar` rules, and SHALL NOT show a white scrollbar anywhere.
+7. WHEN the panel is resized, THE Viewer SHALL redraw the ECG_Line to the new width without replaying the drawing animation.
+
+### Requirement 15: Detail panel
+
+**User Story:** As a developer, I want the detail panel to show what the step did without repeating itself or showing Kiro's wrapper text, and to open on a useful step.
+
+#### Acceptance Criteria
+
+1. THE Detail_Panel SHALL title a guard Step "Step N · Guard · Tell-Tale spoke" and SHALL show the message once, in the quotation. This amends Requirement 6.2.
+2. WHEN the Step is a guard Step, THE Detail_Panel SHALL show under the quotation the muted line "Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent."
+3. WHEN a command or test run `tool_response` has the form "Output:\n…\n\nExit Code: N", THE Detail_Panel SHALL show only the text between as the output, show the exit code only as the chip, and keep the whole `tool_response` under Record_Details.
+4. WHEN the `tool_response` does not have that form, THE Detail_Panel SHALL show the text as it is.
+5. WHEN a session is loaded or chosen and nothing is selected, THE Viewer SHALL select the most useful Step: for `UNVERIFIED`, the first Step cited by the first finding with severity `error`; for `VERIFIED`, the first Step of the story, or else the last Change_Step; for `NO_CHANGES`, the first Step. When the rule finds no Step, it SHALL select the first Step.
+6. THE Detail_Panel SHALL show "Select a step to see what it did." only when the session has no Steps.
+
+### Requirement 16: Facts, header and width
+
+#### Acceptance Criteria
+
+1. WHEN `session.cwd` is `"$PROJECT"`, THE Facts_Grid SHALL show the project value "hidden in this export" in muted italics. The same placeholder inside a path SHALL be shown as it is.
+2. WHEN fewer than two sessions are loaded, THE Tools SHALL NOT show the session switch. The sample switch is unaffected.
+3. THE Viewer SHALL centre its content with a width of up to 1320 px. This amends Requirement 8.11.
+
+### Requirement 17: Samples
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL read from `sample/index.json` a list of samples, each with `label`, `description` and `file`, and show the label in the sample switch.
+2. WHILE a sample is shown, THE Viewer SHALL show under the header the line "Sample: LABEL. DESCRIPTION".
+3. THE file `sample/index.json` SHALL list "Fixed and proven", "Said done, never tested" and "Caught at the door", in that order, with the descriptions given in `design.md`.
+4. IF a listed sample file is missing or is not a valid export, THEN THE Viewer SHALL skip it, write a console warning, leave it out of the sample switch and SHALL NOT show an error box.
+5. THE Viewer SHALL load the first listed sample that can be read when no `/export.json` is served.

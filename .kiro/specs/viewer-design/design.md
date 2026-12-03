@@ -712,3 +712,130 @@ Items the viewer needs that `internal/export/schema.go` does not carry. The sche
 - **A16.** `internal/viewer/embed.go` is owned by another spec and does not exist at this commit. If it lists files by name, `favicon.svg` must be added there by that spec. This spec does not touch it.
 - **A17.** The Tick_Label glyphs `✓`, `✗` and `?` rely on system fonts; they are inside the `aria-hidden` visual label and the same information is in the accessible name.
 - **A18.** `.kiro/specs/viewer-design/.config.kiro` is created because the spec format needs it. It is left out of the single commit on purpose (the instruction was to commit the three spec documents only).
+
+## Amendments, 2026-12-02
+
+These changes follow Requirements 11 to 17. Where they differ from the text above, this section wins.
+
+### New pure module `outcome.js`
+
+All reading of the new export members lives in one file so that no other module guesses.
+
+| Function | Result |
+| --- | --- |
+| `testOutcome(step)` | `"passed"`, `"failed"` or `null`: `field(step, 'test_outcome')` for a `test_run` Step, `null` for any other kind and for any other value |
+| `isMaskedFailure(step)` | `testOutcome(step) === 'failed'` and `field(step, 'exit_code') === 0` |
+| `isCommandChange(step)` | kind `command` or `test_run`, `step.post` present, `step.post.counts_as_change === true` (A20) |
+| `isEditChange(step)` | kind `edit` and `field(step, 'applied') === true` |
+| `isChange(step)` | `isEditChange \|\| isCommandChange` |
+| `isEditStop(step)` | kind `edit` (any, as before) or `isCommandChange`; the stop of "Next edit" |
+| `changedFiles(step)` | the strings of `step.post.changed_files` when it is an array, else `null` |
+| `changeCount(files)` | `changed 1 file`, `changed N files`, or `changed files unavailable` when `files` is `null` or empty |
+
+`isFailingTest` and `isPassingTest` in `story.js` and every count in `verdict.js` call `testOutcome`. Nothing else reads `exit_code` of a test run, except the chip text "failed (exit N)", the accessible name and the guard.
+
+### Waveforms for a Command_Change
+
+Five new shapes join the table. Each is the amber edit stroke followed at once by the command's own shape, compressed to fit one 84 px slot. A wave may now carry `tones`, a list of `[x, tone]` pairs: the gradient changes colour hard at each `x`.
+
+| Shape id | Points (slot-local, y up is negative) | Tones | Gap |
+| --- | --- | --- | --- |
+| `change-command` | (0,0) (10,0) (14,22) (19,-36) (24,0) (28,0) (32,-34) (56,-34) (60,0) (84,0) | 0 edit, 26 base | none |
+| `change-command-fail` | (0,0) (6,0) (10,22) (15,-36) (20,0) (22,0) (26,-34) (44,-34) (48,0) (52,20) (62,20) (68,0) (84,0) | 0 edit, 22 bad | none |
+| `change-test-pass` | (0,0) (18,0) (22,26) (28,-40) (34,0) (38,0) (43,8) (52,-88) (61,14) (66,0) (84,0) | 0 edit, 36 ok | none |
+| `change-test-fail` | (0,0) (2,0) (6,22) (11,-36) (16,0) (18,0) (22,8) (28,-80) (33,-24) (38,-70) (44,52) (49,-14) (54,30) (60,0) (84,0) | 0 edit, 17 bad | none |
+| `change-test-unknown` | (0,0) (18,0) (22,26) (28,-40) (34,0) (38,0) (43,8) (52,-84) (60,-84,gap) (67,14) (72,0) (84,0) | 0 edit, 36 base | one |
+
+`beatFor` picks the shape: an unpaired Step keeps its unpaired shape; otherwise a Command_Change gives `change-` plus the shape it would have had (`command`, `command-fail`, `test-pass`, `test-fail`, `test-unknown`). `beatFor` also returns `changed: true` and `tag` unchanged; the DOM puts the pencil `✎` in its own `aria-hidden` span before the tag. A test run's shape comes from `testOutcome`: passed `test-pass`, failed `test-fail`, `null` `test-unknown`.
+
+Accessible name: `Step N, kind, outcome` plus `, changed N files` or `, changed files unavailable`. A test run's outcome text is `passed`, `failed` or `result unavailable`, with `, exit code N` after `passed` and `failed` when the code is known.
+
+### Row chips
+
+`chipsFor` order: outcome chip, `cached`, then the change chip. A test run: `passed` (ok), `failed (exit N)` or `failed` (bad), `result unavailable` (muted, unavailable) when the Step has a result event and no outcome. A command keeps `exit N` and `exit unavailable`. The change chip is `changeCount(files)` with tone `edit`; `changed files unavailable` is muted and marked unavailable. `unavailableFields` for a test run becomes `command` and `test_outcome` (outcome only with a result event); a Command_Change with no files adds `changed_files`.
+
+### Verdict, facts and story
+
+- `factsModel`: the `edits` fact becomes `changes`, label `changes`, value `N (A by edit tool, B by command)`. The `tests` fact counts `passed`, `failed` and `unknown` by `testOutcome`. The `project` fact has `hidden: true` and value `hidden in this export` when `cwd` is `"$PROJECT"`; the DOM puts it in `.hidden-value` (muted italic).
+- `verifiedLine`: last Change_Step `c`, last test run `t`; both set, `t >= c`, `testOutcome(t) === 'passed'`. `t === c` is the combined case (Requirement 12.9) and the model marks it `same: true`.
+- `storyPlan(session)` in `story.js` returns `{ indexes, labels }` or `null`, and `storySteps` returns its `indexes`. Only `VERIFIED` sessions have a plan. For the first failing test `i` that has a Change_Step `j` after it: if `j` is also a passing test, the plan is `[i, j]` with the labels `1 The failing test`, `2 The fix and rerun`; else the plan needs a passing test `k` after `j` and is `[i, j, k]` with the old three labels. If no failing test starts a plan, the first Step that is both a Command_Change and a passing test gives `[j]` with `1 The fix and rerun`. `nextEditLink` goes from a failing test to the next Change_Step; `nextRerunLink` goes from a Change_Step that is not itself a test run to the next test run.
+- `initialSelection(session)` in `story.js` is pure: UNVERIFIED gives `findingTarget` of the first `error` finding, else of the first finding with evidence in a Step, else `0`; VERIFIED gives `storyPlan.indexes[0]`, else the last Change_Step, else `0`; NO_CHANGES and any other label give `0`; no Steps give `null`. `app.js` calls it in `setActiveSession`.
+
+### Step numbers
+
+`verdictModel` evidence entries gain `stepNumber` (the Step's `stepNumber`, `null` when missing) and `label` (`step N`, or `event not in this export`). The DOM shows `Evidence: step 4, step 5` with one link per distinct Step. `seq` is read only by `detail.js` in Record_Details.
+
+### Strip layout
+
+CSS decides the widths and the DOM stays free of inline style. `.strip` is a flex row with `min-width: 100%` and `width: max-content`. `.slot` is `flex: 1 1 0; min-width: 84px; max-width: 132px`. One `.tail` element after the slots is `flex: 4 1 0; min-width: 336px` and holds the tail label. The browser then does what Requirement 14 asks: Slots share the spare width up to 132 px, the tail takes the rest, and below 84 px per Slot the Strip is wider than the panel and scrolls.
+
+The SVG is drawn from the same rule in pure code, `layoutFor(viewportWidth, stepCount)`:
+
+```
+slot = clamp(viewportWidth / (stepCount + 4), 84, 132)
+width = max(viewportWidth, (stepCount + 4) * 84)       when it fits: exactly viewportWidth
+tailWidth = width - stepCount * slot
+tailSlots = floor(tailWidth / slot)                    at least 4
+beat = tailWidth / tailSlots                           each tail beat, between one and two slots wide
+```
+
+`assemble(shapes, tailKind, tailSlots, slotWidth = 84, beatWidth = slotWidth)` stretches every Waveform's x by `slotWidth / 84` (or `beatWidth / 84` in the tail). Marks keep their size and move with the slot centre. `tailSlotsFor(viewportWidth, stepCount)` returns `layoutFor(...).tailSlots`; `scrollLeftFor` takes the slot width as a fourth argument. `trace.js` measures the scroll area's inner width (`getBoundingClientRect().width` minus the 2 px border, floored), calls `layoutFor`, builds the SVG, and rebuilds only the SVG when a `ResizeObserver` reports a new width.
+
+Rows inside the Strip: the plot area is 160 px (`PLOT_HEIGHT`); under it the label row is 52 px: step number (13 px), Kind_Tag (11 px, `letter-spacing: 0.08em`, muted), glyph. The tail label sits in the same row. The scroll area has no fixed height: it is 212 px of content plus the scrollbar below it, so the scrollbar never covers a label. The panel loses its fixed 224 px height.
+
+Scrollbars: `:root` sets `color-scheme: dark`; every element sets `scrollbar-width: thin; scrollbar-color: var(--control) var(--glass)`; `::-webkit-scrollbar` rules (10 px, track `--glass`, thumb `--control` with a 2 px `--glass` border) cover older WebKit. No new token is needed.
+
+### Detail panel
+
+- `titleFor` for kind `guard` returns `Step N · Guard · Tell-Tale spoke`. The row text still uses the first sentence of the message.
+- `parseOutput(text)` in `detail.js` (pure): `/^Output:\n([\s\S]*)\n\nExit Code: (-?\d+)\s*$/` gives `{ output, exitCode }` with trailing newlines of `output` removed; no match gives `{ output: text, exitCode: null, wrapped: false }`. Only command and test-run output is parsed; a `read_file` response is shown as it is. An empty output shows "No output." in the muted style.
+- `detailModel` gains `output` (`{ text, wrapped }`), `maskedFailure`, `changedFiles` (`null` or the array) and `changeChip`, and `raw` entries gain `toolResponse`. Record details shows `tool_response` as the raw string.
+- Order in a command's main block: the masked-failure line, the command line, "Files changed by this command" with the list, then the output block.
+- The guard block adds `p.guard-note` under the quotation.
+
+### Samples
+
+`sample/index.json`, one entry per line so that replacing one is a one-line change:
+
+```json
+[
+  {"label": "Fixed and proven", "description": "Kiro saw the test fail, fixed the bug and ran the tests again.", "file": "median-fix.export.json"},
+  {"label": "Said done, never tested", "description": "Kiro changed the code and stopped. Nothing shows the change works.", "file": "untested.export.json"},
+  {"label": "Caught at the door", "description": "Kiro tried to finish without testing. Tell-Tale spoke up.", "file": "caught.export.json"}
+]
+```
+
+When the recordings arrive, the first line's `file` becomes `proven.export.json`. `loadInitial(fetchFn, setStatus, warn = console.warn)` reads every listed file, validates it, skips and warns about each file that is missing or invalid, and returns only the readable entries as `samples` (with `description`). It loads the first readable one. `sourceNote(session)` in `errors.js` is pure: `Sample: LABEL. DESCRIPTION`, `Sample: LABEL.` without a description, `Sample session` when the label is unknown, and an empty string for a file the user opened.
+
+### Existing tests that must change, and why
+
+| Test | Change | Reason |
+| --- | --- | --- |
+| All tests that read `sample/median-fix.export.json` and expect pass or fail from an exit code (`rows`, `story`, `verdict`, `beats`, `ecg`, `nav`, `detail`, `sessions`) | Read the sample through `withOutcomes` in `test/fixtures.mjs`, which adds `test_outcome` from `exit_code`, `counts_as_change: false` and `changed_files: null` | The sample predates the members; the viewer now reads `test_outcome` only. The sample file itself is a byte copy of a Go fixture and stays as it is |
+| Hand-built test run events in `rows`, `beats`, `story`, `nav` tests | Gain `test_outcome` next to `exit_code` | Same |
+| `ecg.test.mjs`: `tailSlotsFor`, `assemble` width tests, Property 7 | New minimum tail of 4, `layoutFor` rules, widths in the grown-slot case | Requirement 14 |
+| `beats.test.mjs`: shape count, Property 4 | The new shapes and the outcome-based test shapes | Requirements 11 and 12 |
+| `verdict.test.mjs`: facts example, `verifiedLine`, evidence model | `changes` fact, `same` flag, `stepNumber` and `label` | Requirements 12 and 13 |
+| `story.test.mjs`: Property 11 | Generator carries `test_outcome`; combined-step cases added | Requirement 12 |
+| `shell.test.mjs`: sample index test | Three entries with `description` | Requirement 17 |
+| `theme.test.mjs`: content width | 1320 px | Requirement 16.3 |
+| `safety.test.mjs`: checklist topics | `1320 px` replaces `1240 px` | Requirement 16.3 |
+| `detail.test.mjs`, `rows.test.mjs`: guard title | `Step N · Guard · Tell-Tale spoke` | Requirement 15.1 |
+
+### Correctness properties added
+
+- **Property 13: Outcome decides the test run.** For random test runs with random `exit_code` and `test_outcome`, the shape, chip, glyph, fact count and story use `test_outcome` only: changing `exit_code` while keeping `test_outcome` never changes them (except the number inside "failed (exit N)").
+- **Property 14: A change is a change.** For random step lists, `target('edit', …)` stops exactly on the Steps for which `isEditStop` is true, and the `changes` fact equals A plus B.
+- **Property 15: The strip fits or scrolls.** For random widths and step counts, `layoutFor` gives `width === viewportWidth` when `(n + 4) * 84 <= viewportWidth`, else `(n + 4) * 84`; the slot is between 84 and 132; `tailSlots >= 4`; `n * slot + tailWidth === width`.
+- **Property 16: Combined waveforms stay well formed.** Every new shape starts at `[0,0]`, ends at `[84,0]`, has non-decreasing x, y in `[-90, 54]`, and is different from every other shape.
+- **Property 17: Output unwrapping loses nothing.** For random output texts and exit codes, `parseOutput('Output:\n' + t + '\n\nExit Code: ' + n)` gives `t` (without trailing newlines) and `n`.
+- **Property 18: No seq on the page.** For random sessions, no string in the `verdictModel` findings, `factsModel`, `rowViewModel` or `titleFor` output contains the text `seq`.
+
+### Assumptions added
+
+- **A19 to A22**: see the requirements amendments.
+- **A23.** The middle story part keeps the text "The edit" for a Command_Change. The label of a part is not worth a second wording; the chip and the pencil glyph already say a command made the change.
+- **A24.** A cancelled edit still stops "Next edit" (as before) but is not a Change_Step.
+- **A25.** The initial selection is silent apart from the polite announcement that every selection already makes.
+- **A26.** Samples are probed with a full fetch of each listed file at load. They are small, and the browser cache answers the second fetch when the user picks one.
+- **A27.** Until `proven.export.json` exists, the first sample is the old `median-fix` export. It has no `test_outcome`, so by A19 its two test runs read "result unavailable" and the page shows VERIFIED with no story. This is a known gap that the replacement of one line of `index.json` closes.
