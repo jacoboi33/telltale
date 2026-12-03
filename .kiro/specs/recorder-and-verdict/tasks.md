@@ -135,7 +135,7 @@
   - **Requirements:** REQ-11 (AC 65)
   - **Done when:** `go test ./...` passes and `make test` exits 0.
 
-- [ ] 20. Run it for real
+- [x] 20. Run it for real
   - Write `scripts/smoke.sh`: build the binary, replay `testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl` one payload at a time into `telltale record` with `cwd` rewritten to a temp directory outside the repo, then check: `verdict` prints UNVERIFIED and exits 3; the Stop payload piped to `stop-guard` exits 1 with the message on stderr; a second `stop-guard` is silent and exits 0; `sessions` lists the session; `export --sanitize --out FILE` has `sanitized` true and a `guard` event with a message. Exit non-zero on any wrong result. Time 20 `record` calls and print the median.
   - Fix what breaks. Write the median in design.md.
   - **Requirements:** REQ-1 (AC 6), REQ-4, REQ-5, REQ-11 (AC 66)

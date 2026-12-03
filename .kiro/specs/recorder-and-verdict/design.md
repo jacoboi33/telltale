@@ -722,3 +722,13 @@ Three targets and no `.PHONY` line, since the spec asks for nothing else. No fil
 ### 20. Real run and timing (task 20)
 
 `scripts/smoke.sh` builds the binary into a temp directory, replays the fixture, and checks each result. It needs `jq` to rewrite `cwd`. Results are recorded in the section "Measured `record` time" below.
+
+### Measured `record` time (REQ-1 AC 6, non-functional requirement: under 50 ms)
+
+Median wall time of `telltale record` is **10.2 ms**, under the 50 ms target. Four runs of `scripts/smoke.sh` gave medians of 10.6, 10.2, 10.0 and 10.4 ms.
+
+Method: the script forks and execs the binary built with `CGO_ENABLED=0`, with one PostToolUse payload from `stop-exit2-ignored.hooks.jsonl` on stdin, and times the process from fork to exit. One untimed call comes first and creates `.telltale/telltale.db`, because AC 6 excludes the first run. The median is taken over the next 20 calls, which all append to the same session. Machine: macOS, darwin/arm64, Go 1.27.1, local SSD, no other load. The number says nothing about slower disks or a database with many thousands of events.
+
+### Result of the real run (task 20)
+
+`scripts/smoke.sh` passed on its first run, so no fix was needed. With the script's verdict check changed to expect exit 0, it failed with exit 1 and named the check, which shows it does not pass by default. The recorded session ends with 11 events: the 8 fixture payloads, the Stop that `stop-guard` recorded, the `TelltaleGuard` event, and the second Stop.
