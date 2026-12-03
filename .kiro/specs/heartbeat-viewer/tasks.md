@@ -62,7 +62,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Extend `internal/viewer/test/steps.test.mjs` with the evidence-link lookup cases only if they are not already covered by task 3.
   - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 3.3, 3.4, 7.1, 7.8, 7.9, 8.12, 9.8_
 
-- [ ] 7. Evidence list, selection and keyboard
+- [x] 7. Evidence list, selection and keyboard
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/nav.test.mjs` first for a pure `nav.js`: first, last, previous, next, next test run and next edit return the right index or `null`, and say when a control is disabled.
   - Create `internal/viewer/js/nav.js` (pure), `internal/viewer/js/evidence.js` (one row per Step with step number, `seq` range, type, command or path, outcome; the six labelled controls; the visible key legend) and `internal/viewer/js/keyboard.js` (single listener, key map from design.md, ignores text inputs, the raw disclosure and modifier keys).

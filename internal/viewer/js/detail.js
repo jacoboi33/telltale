@@ -130,6 +130,7 @@ function seqLine(label, p) {
 
 function rawBlock(raw) {
   const d = h('details', 'raw');
+  d.setAttribute('data-raw-disclosure', '');
   d.append(h('summary', null, 'Raw payload and tool_input'));
   for (const r of raw) {
     d.append(h('h4', null, `${r.hookEventName} (seq ${r.seq})`));

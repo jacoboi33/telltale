@@ -5,6 +5,9 @@ import { loadInitial, loadFiles } from './loader.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
 import * as verdict from './verdict.js';
+import * as evidence from './evidence.js';
+import * as keyboard from './keyboard.js';
+import { target } from './nav.js';
 import { foldSteps, evidenceIndex } from './steps.js';
 import { renderErrors, renderNoSession, renderSourceNote } from './errors.js';
 
@@ -57,6 +60,21 @@ function selectEvidence(n, stepIndex) {
   select(stepIndex);
 }
 
+// Step controls and keys: both paths call this, so they share one disable rule.
+export function navigate(action) {
+  const session = state.sessions[state.activeSessionIndex];
+  if (!session) return;
+  const next = target(action, session.steps, state.selection);
+  if (next !== null) select(next);
+}
+
+export const goFirst = () => navigate('first');
+export const goPrev = () => navigate('prev');
+export const goNext = () => navigate('next');
+export const goLast = () => navigate('last');
+export const goNextTestRun = () => navigate('testRun');
+export const goNextEdit = () => navigate('edit');
+
 export function setError(errors) {
   state.error = errors.length > 0 ? errors : null;
 }
@@ -71,9 +89,21 @@ function render() {
   document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
   verdict.render(state);
   trace.render(state);
+  evidence.render(state);
   detail.render(state);
+  announceSelection();
   if (state.sessions.length === 0) renderNoSession(el('picker'), openFiles);
   else el('picker').replaceChildren();
+}
+
+let announced = null;
+
+function announceSelection() {
+  if (state.selection === announced) return;
+  announced = state.selection;
+  const session = state.sessions[state.activeSessionIndex];
+  const step = session && state.selection !== null ? session.steps[state.selection] : null;
+  el('announce').textContent = evidence.announcement(step);
 }
 
 async function openFiles(files) {
@@ -86,6 +116,8 @@ async function openFiles(files) {
 async function start() {
   verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding });
   trace.mount(el('trace'), { onSelect: select });
+  evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
+  keyboard.mount(navigate);
   detail.mount(el('detail'));
   state.loading = true;
   const result = await loadInitial((u) => fetch(u), (t) => {
