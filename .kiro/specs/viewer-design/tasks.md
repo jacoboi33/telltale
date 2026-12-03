@@ -216,7 +216,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first (`link.test.mjs`, `loader.test.mjs`): `parseLink` for each parameter, a bad step (`#step=0`, `#step=x`, `#step=1.5`), no query; `sampleIndex` for `proven`, `untested`, `caught`, an unknown name (first), `null` and an empty list; `stepIndex`; `viewLink` keeps other parameters; `loadInitial` with `{ sample: 'caught' }` opens that sample, with an unknown name opens the first, and requests no file other than the listed ones.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
-- [ ] 32. The step in the address
+- [x] 32. The step in the address
   - Tests first: `app.js` calls `history.replaceState` and neither `pushState` nor assigns `location.hash` (static scan in `link.test.mjs`); the `stepIndex` cases of task 31 cover the selection.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 

@@ -13,6 +13,7 @@ import { target } from './nav.js';
 import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
 import { renderErrors, renderSourceNote } from './errors.js';
+import { parseLink, stepIndex, sampleName, viewLink } from './link.js';
 
 const state = createState();
 let localMode = false;
@@ -151,6 +152,19 @@ function render() {
   detail.render(state);
   announceSelection();
   picker.render(state);
+  syncLink();
+}
+
+// The address always names the view: ?sample=NAME for a bundled sample and #step=N for the selected
+// step. replaceState adds no history entry.
+function syncLink() {
+  const session = state.sessions[state.activeSessionIndex];
+  const step = session && state.selection !== null ? session.steps[state.selection] : null;
+  const next = viewLink(location.search, {
+    sample: session && session.isSample ? sampleName(session.fileName) : null,
+    step: step ? step.stepNumber : null,
+  });
+  if (next !== location.search + location.hash) history.replaceState(null, '', location.pathname + next);
 }
 
 let announced = null;
@@ -183,15 +197,18 @@ async function start() {
   detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
   const staticMode = isStaticMode(document);
+  const link = parseLink(location.search, location.hash);
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;
-  }, undefined, { staticMode });
+  }, undefined, { staticMode, sample: link.sample });
   state.loading = false;
   localMode = result.localMode;
   state.samples = result.samples ?? [];
   if (localMode) state.projectSessions = await loadProjectSessions((u) => fetch(u), { staticMode });
   document.body.dataset.mode = localMode ? 'local' : 'static';
   addSessions(result.sessions);
+  const linked = link.step === null ? null : stepIndex(state.sessions[state.activeSessionIndex]?.steps ?? [], link.step);
+  if (linked !== null) state.selection = linked;
   setError(result.error ? [result.error] : []);
   render();
 }

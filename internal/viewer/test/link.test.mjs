@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { parseLink, sampleIndex, stepIndex, viewLink } from '../js/link.js';
+import { parseLink, prefersLessMotion, sampleIndex, sampleName, stepIndex, viewLink } from '../js/link.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 
@@ -57,4 +57,48 @@ test('viewLink sets the sample and step and keeps other parameters', () => {
 test('viewLink drops the sample for a session that is not a sample, and the hash without a step', () => {
   assert.equal(viewLink('?sample=proven&motion=off', { sample: null, step: null }), '?motion=off');
   assert.equal(viewLink('', { sample: null, step: null }), '');
+});
+
+test('sampleName strips .export.json and is null for any other file', () => {
+  assert.equal(sampleName('caught.export.json'), 'caught');
+  assert.equal(sampleName('export.json'), null);
+  assert.equal(sampleName('.export.json'), null);
+  assert.equal(sampleName(null), null);
+});
+
+test('app.js writes the address with replaceState only', () => {
+  const app = read('js/app.js');
+  assert.match(app, /history\.replaceState\(/);
+  assert.doesNotMatch(app, /pushState/);
+  assert.doesNotMatch(app, /location\.hash\s*=/);
+  assert.doesNotMatch(app, /location\.(href|search)\s*=/);
+});
+
+test('app.js reads the link once and selects the linked step', () => {
+  const app = read('js/app.js');
+  assert.match(app, /parseLink\(location\.search, location\.hash\)/);
+  assert.match(app, /stepIndex\(/);
+});
+
+const root = (off) => ({ getAttribute: (n) => (n === 'data-motion' && off ? 'off' : null) });
+const media = (matches) => () => ({ matches });
+
+test('prefersLessMotion: the attribute alone, the media query alone, neither', () => {
+  assert.equal(prefersLessMotion(root(true), media(false)), true);
+  assert.equal(prefersLessMotion(root(false), media(true)), true);
+  assert.equal(prefersLessMotion(root(false), media(false)), false);
+  assert.equal(prefersLessMotion(root(false), undefined), false);
+});
+
+test('styles.css switches animation and transition off under data-motion="off"', () => {
+  const css = read('styles.css');
+  const block = css.match(/:root\[data-motion="off"\] \*[^{]*\{([^}]*)\}/);
+  assert.ok(block, 'the rule is missing');
+  assert.match(block[1], /animation:\s*none\s*!important/);
+  assert.match(block[1], /transition:\s*none\s*!important/);
+});
+
+test('trace.js asks prefersLessMotion and app.js sets data-motion', () => {
+  assert.match(read('js/trace.js'), /prefersLessMotion\(/);
+  assert.match(read('js/app.js'), /setAttribute\('data-motion', 'off'\)/);
 });
