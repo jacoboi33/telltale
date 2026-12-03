@@ -2,7 +2,7 @@
 
 Run this before a release of the viewer. The DOM modules have no automated browser test, so this list is the check for them. `node --test internal/viewer/test/*.test.mjs` covers the pure modules and the static safety scan.
 
-Serve the viewer from a static host or `telltale open`. For example, from the repository root: `python3 -m http.server -d internal/viewer 8000`, then open `http://localhost:8000/`. With a static server, `/export.json` answers 404 and the viewer loads the bundled sample.
+Serve the viewer from a static host or `telltale open`. The hand-written fixtures in `internal/viewer/test/fixtures/` (`change-by-command`, `masked-failure`, `tracking-limited`, `sanitized`) cover the recorder members `test_outcome`, `changed_files` and `counts_as_change`; open them with Open export. For example, from the repository root: `python3 -m http.server -d internal/viewer 8000`, then open `http://localhost:8000/`. With a static server, `/export.json` answers 404 and the viewer loads the bundled sample.
 
 Mark each box when it passes. Note the browser and date at the end.
 
@@ -18,6 +18,11 @@ Check at 1400 px, 1280 px and 390 px wide.
 - [ ] At 390 px, the stamp, the verdict phrase and the summary are visible without scrolling.
 - [ ] At 390 px, the evidence list and the detail panel are stacked in one column, and the facts are in two columns of small items.
 - [ ] At 390 px, the monitor keeps its height and scrolls sideways inside its own panel, not the page.
+- [ ] At 1400 px with a short session (the sample, 8 steps), the strip is exactly as wide as the monitor panel: no scrollbar, slots wider than 84 px (at most 132 px), and the tail fills the rest.
+- [ ] With a long session, the strip scrolls. Its scrollbar is dark and thin and sits below the tick labels and the "still beating" or "at rest" label; it covers none of them.
+- [ ] No scrollbar on the page is white: the page, the monitor strip, the terminal output, the diff and the detail panel.
+- [ ] The kind tags under the ticks (PROMPT, START, TEST ...) read at 11 px, letter-spaced and muted; the step numbers are 13 px.
+- [ ] Resizing the window redraws the line to the new width without drawing it again from the left.
 - [ ] With a long session (more than 150 steps), the monitor scrolls inside its panel and the page does not.
 - [ ] Selecting a slot that is off screen scrolls it into view inside the monitor panel.
 
@@ -48,7 +53,7 @@ Check at 1400 px, 1280 px and 390 px wide.
 
 Use a greyscale filter, or forced-colors / high-contrast mode.
 
-- [ ] The shapes of the monitor can be told apart: prompt, read, command, command with non-zero exit, passing test run, failing test run, test run with unknown exit, applied edit, cancelled edit, stop, guard and other.
+- [ ] The shapes of the monitor can be told apart: prompt, read, command, command with non-zero exit, passing test run, failing test run, test run with unknown result, applied edit, cancelled edit, stop, guard, other, and a command that changed the code (edit stroke then pulse or spike).
 - [ ] The selected slot is marked by more than colour (corner brackets).
 - [ ] The three stamp words (VERIFIED, UNVERIFIED, NO CHANGES) differ by text and icon shape.
 - [ ] Diff lines are readable: removed lines start with `-`, added lines start with `+`.
@@ -83,12 +88,30 @@ Each message appears in the alert region. The page is never blank.
 - [ ] Hostile text: a prompt containing `<img src=x onerror=alert(1)>` shows as literal text and runs nothing.
 - [ ] Rows for prompt, start, stop and end steps never show "unavailable".
 - [ ] A command step recorded without an exit code shows the chip "exit unavailable". A pre event with no result shows "no result recorded".
-- [ ] A hand-edited export with a `guard` event (kind `guard`, `hook_event_name` `TelltaleGuard`, a `message`) shows the heart glyph on its slot, a row with the guard message's first sentence, and the full message as a quotation in the detail panel.
+- [ ] A hand-edited export with a `guard` event (kind `guard`, `hook_event_name` `TelltaleGuard`, a `message`) shows the heart glyph on its slot, a row with the guard message's first sentence, and the full message as a quotation in the detail panel. The detail title is "Step N · Guard · Tell-Tale spoke" and does not repeat the message. Under the quotation one muted line reads "Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent." (fixture `sanitized`, step 4).
+- [ ] `sanitized`: the project fact reads "hidden in this export" in muted italics, not `$PROJECT`. The command `cd $PROJECT && ls` keeps the placeholder as it is.
+- [ ] A command's output in the detail panel shows only the text between Kiro's "Output:" and "Exit Code: N"; the exit code is only a chip. Record details holds the whole `tool_response`. Output without the wrapper shows as it is (fixture `sanitized`, step 3).
+
+## 6a. Test outcomes and changes made by commands
+
+- [ ] `masked-failure`, step 4 (exit code 0, `test_outcome` failed): the jagged red spike, the chip "failed", the glyph ✗, and in the detail panel the line "The command's exit code was 0, but its output shows the tests failed."
+- [ ] `masked-failure`, step 5 (`test_outcome` null): the chip "result unavailable" and the spike with a gap at its tip. The "test runs" fact reads "2 (0 passed, 1 failed), 1 unknown".
+- [ ] An export without `test_outcome` (the bundled `median-fix` sample) loads with no error. Its test runs read "result unavailable".
+- [ ] `masked-failure`, step 3 (`gofmt -w .`, `counts_as_change` true): its slot shows the amber edit stroke followed by the command pulse, the tick label has a pencil before CMD, the row has a second chip "changed 2 files", and the detail panel lists both files under "Files changed by this command" above the output.
+- [ ] `tracking-limited`, step 3: the chip "changed files unavailable", and "unavailable" under "Files changed by this command". The findings TEST_ORDER_UNKNOWN (error) and CHANGE_TRACKING_LIMITED (note) show as ordinary finding cards.
+- [ ] The "changes" fact reads "N (A by edit tool, B by command)". `e` and "Next edit" stop on a command that changed the code.
+- [ ] `change-by-command` (VERIFIED, `sed ... && go test ./...` changes the code and passes): the stepper reads "1 The failing test" and "2 The fix and rerun", the no-findings line reads "No findings. The last change (step 4) also ran the tests, and they passed.", and step 4's slot shows the edit stroke followed by the green spike. Step 4 has no "Next: the rerun" button.
+
+## 6b. Step numbers
+
+- [ ] Every finding card says "Evidence: step N", one link per step, never "seq". A cited event in no step reads "event not in this export" with no number.
+- [ ] Detail titles, the no-findings line, slot tooltips and accessible names, and the announcement name step numbers only. A seq appears only inside "Record details".
 
 ## 7. Story in three clicks (sample)
 
-Load the bundled `median-fix` sample. It is labelled "Sample session", shows VERIFIED, "No findings" and 8 slots. The stepper reads "1 The failing test", "2 The edit", "3 The passing rerun".
+Open `median-fix` with its recorder members added (or, once it is in place, the "Fixed and proven" sample `proven.export.json`). The line under the header reads "Sample: Fixed and proven. Kiro saw the test fail, fixed the bug and ran the tests again." It shows VERIFIED, "No findings" and 8 slots. The stepper reads "1 The failing test", "2 The edit", "3 The passing rerun". Until `proven.export.json` exists, the bundled `median-fix` file has no `test_outcome`, so its test runs read "result unavailable" and no stepper shows; that is expected (design.md, A27).
 
+- [ ] On load, the first story step (the failing test run) is already selected and the detail panel shows it, not "Select a step to see what it did.".
 - [ ] Click "1 The failing test". Step with seq 5 (the failing test run) is selected and the stepper marks part 1 as current.
 - [ ] Click "Next: the edit" in the detail panel, or "2 The edit". Step with seq 10 is selected.
 - [ ] Click "Next: the rerun", or "3 The passing rerun". Step with seq 13 is selected.
@@ -96,14 +119,16 @@ Load the bundled `median-fix` sample. It is labelled "Sample session", shows VER
 
 ## 8. Session picker and opening files
 
-- [ ] With one session loaded, the session picker is hidden.
+- [ ] With one session loaded, the session picker is hidden. The sample switch still shows when more than one sample can be read.
+- [ ] On load with nothing selected, UNVERIFIED selects the first step cited by the first error finding (`masked-failure`: step 4); NO_CHANGES selects step 1.
 - [ ] Open export opens the file dialog. Open two or more export files at once. The picker lists each by session id, verdict label and first seen, oldest first.
 - [ ] Two files with the same session id are told apart by export time and file name.
 - [ ] Choosing another session replaces the band, monitor, list and detail, and clears the selection.
 - [ ] Open one valid and one invalid file together. The valid one loads and the error names the invalid file.
 - [ ] Drag a `.json` file over the page: the drop veil covers the page. Dropping anywhere loads it like Open export. Leaving the window hides the veil.
 - [ ] Drag selected text over the page: no drop veil shows.
-- [ ] When `sample/index.json` lists more than one sample, the sample switch lists them by label and loads the chosen one.
+- [ ] When `sample/index.json` lists more than one sample, the sample switch lists them by label ("Fixed and proven", "Said done, never tested", "Caught at the door") and loads the chosen one, and the line under the header changes to that sample's "Sample: LABEL. DESCRIPTION".
+- [ ] A listed sample whose file is missing (today `untested.export.json` and `caught.export.json`) is left out of the switch with one Console warning each, and no error box shows.
 
 ## 9. Browsers
 

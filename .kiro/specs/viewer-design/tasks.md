@@ -152,7 +152,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Edit `story.js` and `app.js` (`setActiveSession`). The placeholder shows only when there are no Steps.
   - _Requirements: 15.5, 15.6_
 
-- [ ] 17. Checklist and final verification
+- [x] 17. Checklist and final verification
   - Edit `docs/viewer-checklist.md` for Requirements 11 to 17 and keep every topic `safety.test.mjs` looks for.
   - Run `node --test internal/viewer/`, `gofmt -l .`, `go vet ./...` and `go test ./...`. Walk the checklist once in Chrome with the fixtures at 1400, 1280 and 390 px.
   - _Requirements: 14.6, 16.3, 17.3_
