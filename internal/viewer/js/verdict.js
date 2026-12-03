@@ -150,6 +150,21 @@ export function unsanitizedPlacement(unsanitized, hostname) {
   return isLocalHost(hostname) ? 'footer' : 'top';
 }
 
+/**
+ * Notices outside the band: `warning` for the top bar, `footer` for the footer note.
+ * Redactions count, the unsanitized notice on localhost, and the ignored pairings.
+ */
+export function noticesModel(session, hostname) {
+  if (!session) return { warning: null, footer: [] };
+  const m = verdictModel(session, null);
+  const placement = unsanitizedPlacement(m.unsanitized, hostname);
+  const footer = [];
+  if (m.redactions !== null) footer.push(`${m.redactions} ${m.redactions === 1 ? 'redaction' : 'redactions'}`);
+  if (placement === 'footer') footer.push(NOT_SANITIZED);
+  if (m.pairingsWarning) footer.push(m.pairingsWarning);
+  return { warning: placement === 'top' ? NOT_SANITIZED : null, footer };
+}
+
 export function verdictModel(session, activeFindingIndex) {
   const exp = session.export;
   const label = exp.verdict.verdict;
@@ -225,11 +240,23 @@ function iconSvg(name) {
 }
 
 let root = null;
+let notices = { warning: null, footerNote: null };
 let handlers = { onEvidence: () => {}, onFinding: () => {}, onStory: () => {} };
 
-export function mount(el, h) {
+/** `extra` holds the `warning` and `footerNote` elements that `render` fills. */
+export function mount(el, h, extra = {}) {
   root = el;
   handlers = h;
+  notices = { warning: extra.warning ?? null, footerNote: extra.footerNote ?? null };
+}
+
+function renderNotices(session, hostname) {
+  const n = noticesModel(session, hostname);
+  if (notices.warning) {
+    notices.warning.textContent = n.warning ?? '';
+    notices.warning.hidden = n.warning === null;
+  }
+  if (notices.footerNote) notices.footerNote.textContent = n.footer.join(' · ');
 }
 
 function h(tag, className, content) {
@@ -276,8 +303,9 @@ function findingItem(f) {
   return li;
 }
 
-export function render(state) {
+export function render(state, { hostname = '' } = {}) {
   const session = state.sessions[state.activeSessionIndex];
+  renderNotices(session, hostname);
   if (!session) {
     root.replaceChildren();
     return;
@@ -297,10 +325,7 @@ export function render(state) {
   row(dl, 'project', m.project);
   row(dl, 'first seen', m.firstSeen);
   row(dl, 'last seen', m.lastSeen);
-  if (m.redactions !== null) row(dl, 'redactions', m.redactions);
   frag.append(dl);
-  if (m.sanitizedNote) frag.append(h('p', 'note sanitize-note', m.sanitizedNote));
-  if (m.pairingsWarning) frag.append(h('p', 'note pairings-warning', m.pairingsWarning));
 
   const story = storyStart(session);
   if (story) {

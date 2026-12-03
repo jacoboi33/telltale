@@ -123,7 +123,7 @@ function render() {
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
   document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
   el('band').hidden = !state.sessions[state.activeSessionIndex];
-  verdict.render(state);
+  verdict.render(state, { hostname: location.hostname });
   trace.render(state);
   evidence.render(state);
   detail.render(state);
@@ -149,10 +149,13 @@ async function openFiles(files) {
 }
 
 async function start() {
-  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStory: followStory });
+  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStory: followStory }, {
+    warning: el('warning'),
+    footerNote: el('footer-note'),
+  });
   trace.mount(el('trace'), { onSelect: select });
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
-  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample });
+  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample }, el('empty'));
   keyboard.mount(navigate);
   detail.mount(el('detail'), { onSelect: select });
   state.loading = true;

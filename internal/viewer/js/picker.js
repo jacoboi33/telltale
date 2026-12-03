@@ -1,4 +1,4 @@
-// DOM: session picker, sample switch, file picker and drop area.
+// DOM: header tools (Open export button, sample and session switches) and the page-wide drop.
 // Built once in mount and updated in render, so a render triggered by choosing an
 // option does not rebuild the control and drop keyboard focus.
 // Files are read with the File API by the caller and never uploaded.
@@ -28,30 +28,75 @@ function selectField(labelText, id, onChange) {
   return { wrap, select };
 }
 
-export function mount(root, h) {
+/** True when a drag carries files (not text or links). */
+export function carriesFiles(dataTransfer) {
+  const types = dataTransfer?.types;
+  return types !== undefined && types !== null && Array.from(types).includes('Files');
+}
+
+/**
+ * Page-wide drop: shows `veil` while files are dragged over the page and hands dropped
+ * files to `onFiles`. A depth counter copes with enter/leave events from child elements.
+ */
+export function attachDrop(doc, veil, onFiles) {
+  let depth = 0;
+  const hide = () => {
+    depth = 0;
+    veil.hidden = true;
+  };
+  doc.addEventListener('dragenter', (e) => {
+    if (!carriesFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    depth += 1;
+    veil.hidden = false;
+  });
+  doc.addEventListener('dragover', (e) => {
+    if (!carriesFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    veil.hidden = false;
+  });
+  doc.addEventListener('dragleave', (e) => {
+    if (!carriesFiles(e.dataTransfer)) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) veil.hidden = true;
+  });
+  doc.addEventListener('drop', (e) => {
+    if (!carriesFiles(e.dataTransfer)) return;
+    e.preventDefault();
+    hide();
+    onFiles(Array.from(e.dataTransfer.files ?? []));
+  });
+}
+
+let dropAttached = false;
+
+/** `noticeRoot` receives the "No session loaded" notice; it defaults to the picker itself. */
+export function mount(root, h, noticeRoot) {
   handlers = h;
-  const notice = el('div', 'no-session');
+  const notice = noticeRoot ?? el('div', 'no-session');
   const session = selectField('Session', 'session-select', (v) => handlers.onSession(Number(v)));
   const sample = selectField('Sample', 'sample-select', (v) => handlers.onSample(v));
 
-  const drop = el('label', 'drop-area');
-  const text = el('span', null, 'Choose export files or drop them here');
   const input = document.createElement('input');
   input.type = 'file';
   input.accept = '.json,application/json';
   input.multiple = true;
+  input.hidden = true;
+  input.setAttribute('aria-label', 'Export files');
   input.addEventListener('change', () => {
     handlers.onFiles(Array.from(input.files ?? []));
     input.value = '';
   });
-  drop.addEventListener('dragover', (e) => e.preventDefault());
-  drop.addEventListener('drop', (e) => {
-    e.preventDefault();
-    handlers.onFiles(Array.from(e.dataTransfer?.files ?? []));
-  });
-  drop.append(text, input);
+  const open = el('button', 'open-export', 'Open export');
+  open.type = 'button';
+  open.addEventListener('click', () => input.click());
 
-  root.replaceChildren(notice, session.wrap, sample.wrap, drop);
+  root.replaceChildren(...(noticeRoot ? [] : [notice]), sample.wrap, session.wrap, open, input);
+  if (!dropAttached) {
+    const veil = document.getElementById('dropveil');
+    if (veil) attachDrop(document, veil, (files) => handlers.onFiles(files));
+    dropAttached = true;
+  }
   parts = { notice, session, sample };
   optionsKey = '';
 }

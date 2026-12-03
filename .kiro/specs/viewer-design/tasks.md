@@ -66,7 +66,7 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
   - Edit `internal/viewer/js/app.js` only to show and hide `#band` and to pass nothing new yet. No other behaviour change.
   - _Requirements: 7.1, 7.9, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.12, 9.6, 10.4, 10.11_
 
-- [ ] 5. Header tools, page-wide drop, footer and warnings
+- [x] 5. Header tools, page-wide drop, footer and warnings
   - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
   - Edit `internal/viewer/js/picker.js`: remove `label.drop-area`; build the Open export `button` and the hidden multi-file `input` (accept `.json,application/json`); keep the sample and session selects (same ids, labels and option text) and the `renderNoSession` notice, now mounted into the third `mount` argument when it is given; add the page-wide drag listeners on `document` described in design.md ("`picker.js` page-wide drop"): veil only for drags that carry files, depth counter, `preventDefault` on drop of files, files handed to `handlers.onFiles`, input cleared after use.
   - Edit `internal/viewer/js/verdict.js` `mount` and `render` minimally to fill `#footer-note` (redactions count, the unsanitized notice on localhost, the "N pairing(s) ignored" warning) and `#warning` (unsanitized notice when not on localhost), using `unsanitizedPlacement` and the existing model strings. Remove the sanitized and pairings notes from the verdict block so they appear in no other place.

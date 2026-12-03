@@ -56,6 +56,12 @@ h1, h2, h3, summary { font-family: var(--font-heading); }
 .tagline { margin: 0; color: var(--muted); }
 .header-tools { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: var(--s1) var(--s2); }
 .picker-field { display: flex; align-items: center; gap: var(--s1); color: var(--muted); }
+.picker-field[hidden] { display: none; }
+.picker-field select { max-width: 280px; min-height: 32px; background: var(--panel); color: var(--text); border: 1px solid var(--control); border-radius: 4px; padding: 0 var(--s1); font: inherit; font-size: 14px; }
+.open-export { min-height: 32px; padding: 0 var(--s2); background: transparent; color: var(--text); border: 1px solid var(--control); border-radius: 4px; font: inherit; font-size: 14px; cursor: pointer; }
+.open-export:hover { border-color: var(--amber); color: var(--amber); background: var(--selection); }
+.no-session h2 { margin: 0 0 var(--s1); font-size: 20px; }
+.no-session p { margin: 0; color: var(--muted); }
 
 main { padding-top: var(--s1); padding-bottom: var(--s3); display: grid; gap: var(--s2); }
 main > * { min-width: 0; }
