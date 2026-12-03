@@ -145,3 +145,81 @@ func TestOpenUnknownSessionExits1(t *testing.T) {
 		t.Fatalf("code=%d err=%q", code, errb.String())
 	}
 }
+
+// getWithHost requests path from the server at base with a chosen Host header.
+func getWithHost(t *testing.T, base, path, host string) (*http.Response, string) {
+	t.Helper()
+	req, err := http.NewRequest("GET", base+path, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Host = host
+	r, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Body.Close()
+	b, _ := io.ReadAll(r.Body)
+	return r, string(b)
+}
+
+func TestOpenAnswersOnlyItsOwnHostNames(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base, stop := startOpen(t, s.root, "--no-browser", "--port", "0")
+	defer stop()
+	port := base[strings.LastIndex(base, ":")+1:]
+	for _, host := range []string{"127.0.0.1:" + port, "localhost:" + port, "[::1]:" + port, "LOCALHOST:" + port} {
+		for _, path := range []string{"/", "/sessions.json", "/export.json"} {
+			if r, _ := getWithHost(t, base, path, host); r.StatusCode != 200 {
+				t.Errorf("Host %q %s: status %d, want 200", host, path, r.StatusCode)
+			}
+		}
+	}
+	for _, host := range []string{"evil.example", "evil.example:" + port, "127.0.0.1", "localhost", "127.0.0.1:1", "localhost:1", "127.0.0.1.evil.example:" + port, ""} {
+		for _, path := range []string{"/", "/sessions.json", "/export.json"} {
+			r, body := getWithHost(t, base, path, host)
+			if host == "" {
+				continue // Go sends the dialled address when Host is empty
+			}
+			if r.StatusCode != 403 || strings.Contains(body, "session_id") {
+				t.Errorf("Host %q %s: status %d body %q, want 403 and no data", host, path, r.StatusCode, body)
+			}
+		}
+	}
+}
+
+func TestOpenSendsHardeningHeaders(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base, stop := startOpen(t, s.root, "--no-browser", "--port", "0")
+	defer stop()
+	for _, path := range []string{"/", "/sessions.json", "/export.json"} {
+		r, _ := get(t, base+path)
+		if got := r.Header.Get("Cross-Origin-Resource-Policy"); got != "same-origin" {
+			t.Errorf("%s: Cross-Origin-Resource-Policy = %q", path, got)
+		}
+	}
+	for _, path := range []string{"/sessions.json", "/export.json"} {
+		r, _ := get(t, base+path)
+		if r.Header.Get("X-Content-Type-Options") != "nosniff" || r.Header.Get("Cache-Control") != "no-store" {
+			t.Errorf("%s: headers = %v", path, r.Header)
+		}
+	}
+	r, _ := getWithHost(t, base, "/export.json", "evil.example")
+	if r.Header.Get("Cross-Origin-Resource-Policy") != "same-origin" {
+		t.Error("a refused request carries the policy header too")
+	}
+}
+
+func TestAllowedHost(t *testing.T) {
+	for host, want := range map[string]bool{
+		"127.0.0.1:7999": true, "localhost:7999": true, "[::1]:7999": true,
+		"127.0.0.1": false, "127.0.0.1:7998": false, "evil.example:7999": false,
+		"[::1]": false, "::1:7999": false, "": false,
+	} {
+		if got := allowedHost(host, "7999"); got != want {
+			t.Errorf("allowedHost(%q) = %v, want %v", host, got, want)
+		}
+	}
+}

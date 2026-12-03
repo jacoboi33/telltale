@@ -284,6 +284,11 @@
   - Then extract `guardMessage` with the fallback.
   - **Done when:** `go test ./...` passes.
 
+- [x] 49. `telltale open` answers only its own Host names, with hardening headers (G4)
+  - Tests first: a real `open --port 0` server answers `127.0.0.1:<port>`, `localhost:<port>` and `[::1]:<port>` (any letter case) with 200 on `/`, `/sessions.json` and `/export.json`, and any other Host (another name, no port, another port, a look-alike prefix) with 403 and no recording in the body; `allowedHost` table; every response carries `Cross-Origin-Resource-Policy: same-origin`, the two JSON endpoints also `X-Content-Type-Options: nosniff` and `Cache-Control: no-store`.
+  - Then add `allowedHost` and `restrictHosts` and wrap the mux in `runOpen` with the port actually bound.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

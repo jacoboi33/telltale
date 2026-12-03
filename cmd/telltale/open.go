@@ -12,6 +12,7 @@ import (
 	"os/exec"
 	"runtime"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/jacoboi33/telltale/internal/export"
@@ -120,6 +121,31 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 	return mux
 }
 
+// allowedHost reports whether a Host header names this server: 127.0.0.1, localhost or [::1],
+// each with the server's port.
+func allowedHost(host, port string) bool {
+	h, p, err := net.SplitHostPort(host)
+	if err != nil || p != port {
+		return false
+	}
+	h = strings.ToLower(h)
+	return h == "127.0.0.1" || h == "localhost" || h == "::1"
+}
+
+// restrictHosts refuses (403) any request whose Host is not one of this server's own names, so a
+// web page that rebinds its DNS name to 127.0.0.1 cannot read the recordings. It also tells browsers
+// not to share any response with another origin.
+func restrictHosts(next http.Handler, port string) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		if !allowedHost(r.Host, port) {
+			http.Error(w, "forbidden host", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
@@ -127,6 +153,8 @@ func writeJSON(w http.ResponseWriter, v any) {
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
 	w.Write(append(b, '\n'))
 }
 
@@ -155,7 +183,8 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
 	}
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	_, boundPort, _ := net.SplitHostPort(ln.Addr().String())
+	srv := &http.Server{Handler: restrictHosts(mux, boundPort), ReadHeaderTimeout: 10 * time.Second}
 	url := "http://" + ln.Addr().String()
 	fmt.Fprintln(stdout, url)
 	if !*noBrowser {

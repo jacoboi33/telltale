@@ -992,3 +992,7 @@ The amendment headings of the seventh and eighth rounds here, and of the third a
 ### 48. Guard message fallback and fail-open tests (task 48)
 
 An UNVERIFIED verdict without an error finding gave "telltale:  Run the tests before you finish.". `guardMessage` now falls back to the verdict summary. The fail-open rule (a database error exits 0, never sends the agent round again) had no test; it has two: a directory where the database file belongs, and a trigger that aborts inserts into `stop_guards`.
+
+### 49. Host check on the local server (task 49)
+
+The server listens on 127.0.0.1 only, but answered any Host header, so a page using DNS rebinding could read `/export.json` and `/sessions.json` from the user's browser. `restrictHosts` wraps the handler in `runOpen` and answers 403 unless Host is `127.0.0.1`, `localhost` or `[::1]` with the bound port. The wrapper sits outside `newOpenHandler`, so the handler tests are unchanged, and the tests go through a real listener.
