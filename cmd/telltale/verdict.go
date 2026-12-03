@@ -79,43 +79,61 @@ func runVerdict(args []string, stdout, stderr io.Writer, projectDir string) int 
 // computeVerdict loads a session from the project's database and rules on it.
 // An empty sessionID selects the most recent session.
 func computeVerdict(projectDir, sessionID string) (rules.Verdict, error) {
+	l, err := loadSession(projectDir, sessionID)
+	return l.verdict, err
+}
+
+// loadedSession is everything derived from one session's stored events.
+type loadedSession struct {
+	row      store.SessionRow
+	events   []norm.NormEvent
+	pairings []norm.Pairing
+	verdict  rules.Verdict
+}
+
+// loadSession reads one session from the project's database and normalises
+// it. An empty sessionID selects the most recent session.
+func loadSession(projectDir, sessionID string) (loadedSession, error) {
 	path := dbPath(projectDir)
 	if _, err := os.Stat(path); err != nil {
-		return rules.Verdict{}, fmt.Errorf("no recordings found at %s", path)
+		return loadedSession{}, fmt.Errorf("no recordings found at %s", path)
 	}
 	st, err := store.Open(path)
 	if err != nil {
-		return rules.Verdict{}, err
+		return loadedSession{}, err
 	}
 	defer st.Close()
 	sessions, err := st.GetSessions()
 	if err != nil {
-		return rules.Verdict{}, err
+		return loadedSession{}, err
 	}
+	var l loadedSession
 	found := false
 	for i, s := range sessions {
 		if sessionID == "" && i == 0 {
 			sessionID = s.SessionID
 		}
 		if s.SessionID == sessionID {
-			found = true
+			l.row, found = s, true
 		}
 	}
 	if !found {
 		if sessionID == "" {
-			return rules.Verdict{}, fmt.Errorf("no sessions recorded in %s", path)
+			return loadedSession{}, fmt.Errorf("no sessions recorded in %s", path)
 		}
-		return rules.Verdict{}, fmt.Errorf("no session with ID %q", sessionID)
+		return loadedSession{}, fmt.Errorf("no session with ID %q", sessionID)
 	}
 	events, err := st.GetEvents(sessionID)
 	if err != nil {
-		return rules.Verdict{}, err
+		return loadedSession{}, err
 	}
-	norms := make([]norm.NormEvent, len(events))
+	l.events = make([]norm.NormEvent, len(events))
 	for i, e := range events {
-		norms[i] = norm.ClassifyEvent(e)
+		l.events[i] = norm.ClassifyEvent(e)
 	}
-	return rules.RunVerdict(sessionID, norms, norm.PairEvents(events)), nil
+	l.pairings = norm.PairEvents(events)
+	l.verdict = rules.RunVerdict(sessionID, l.events, l.pairings)
+	return l, nil
 }
 
 func joinInts(n []int) string {

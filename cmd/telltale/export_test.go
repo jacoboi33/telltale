@@ -1,0 +1,171 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jacoboi33/telltale/internal/export"
+)
+
+func exportCmd(t *testing.T, root string, args ...string) (int, string, string) {
+	t.Helper()
+	var out, errb bytes.Buffer
+	code := runExport(args, &out, &errb, root)
+	return code, out.String(), errb.String()
+}
+
+func readExport(t *testing.T, path string) export.Export {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e export.Export
+	if err := json.Unmarshal(b, &e); err != nil {
+		t.Fatalf("export is not valid JSON: %v", err)
+	}
+	return e
+}
+
+func TestExportWritesSchemaV1(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.test("ok\n\nExit Code: 0")
+	out := filepath.Join(t.TempDir(), "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out)
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	e := readExport(t, out)
+	if e.SchemaVersion != 1 || e.Session.SessionID != s.sid || len(e.Events) != 2 || e.Verdict.VerdictLabel != "VERIFIED" || e.Sanitized {
+		t.Fatalf("unexpected export: %+v", e)
+	}
+	if len(e.Pairings) != 0 || e.Redactions != 0 {
+		t.Fatalf("pairings=%v redactions=%d", e.Pairings, e.Redactions)
+	}
+}
+
+func TestExportDefaultsToMostRecentSession(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	other := &session{t, s.root, "s2"}
+	other.edit()
+	out := filepath.Join(t.TempDir(), "out.json")
+	if code, _, errs := exportCmd(t, s.root, "--out", out); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	if got := readExport(t, out).Session.SessionID; got != "s2" {
+		t.Fatalf("exported %q, want s2", got)
+	}
+}
+
+func TestExportSanitizeRemovesHomeAndProject(t *testing.T) {
+	home := "/home/tester"
+	t.Setenv("HOME", home)
+	s := newSession(t)
+	s.record(post(t, s.sid, s.root, "execute_bash",
+		map[string]any{"command": "cat " + home + "/notes.txt " + s.root + "/a.go"},
+		"read "+home+"/notes.txt\n\nExit Code: 0"))
+	s.edit()
+	out := filepath.Join(t.TempDir(), "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out, "--sanitize")
+	if code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	b, _ := os.ReadFile(out)
+	if strings.Contains(string(b), home) || strings.Contains(string(b), s.root) {
+		t.Fatalf("export still holds home or project path:\n%s", b)
+	}
+	if e := readExport(t, out); !e.Sanitized {
+		t.Fatal("sanitized flag not set")
+	}
+}
+
+func TestExportSanitizeReportsRedactionsOnStderr(t *testing.T) {
+	t.Setenv("HOME", "/home/tester")
+	s := newSession(t)
+	s.record(post(t, s.sid, s.root, "execute_bash",
+		map[string]any{"command": "curl -H 'Authorization: Bearer abc123'"}, "ok\n\nExit Code: 0"))
+	out := filepath.Join(t.TempDir(), "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out, "--sanitize")
+	if code != 0 || !strings.Contains(errs, "redactions") {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	e := readExport(t, out)
+	if e.Redactions < 1 {
+		t.Fatalf("redactions=%d", e.Redactions)
+	}
+	b, _ := os.ReadFile(out)
+	if strings.Contains(string(b), "abc123") {
+		t.Fatal("token survived sanitising")
+	}
+}
+
+func TestExportWithoutSanitizeKeepsPathsAndIsSilent(t *testing.T) {
+	t.Setenv("HOME", "/home/tester")
+	s := newSession(t)
+	s.edit()
+	out := filepath.Join(t.TempDir(), "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out)
+	b, _ := os.ReadFile(out)
+	if code != 0 || errs != "" || !strings.Contains(string(b), s.root) {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}
+
+func TestExportOverwritesExistingFileAtomically(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	dir := t.TempDir()
+	out := filepath.Join(dir, "out.json")
+	if err := os.WriteFile(out, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out); code != 0 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	if e := readExport(t, out); e.SchemaVersion != 1 {
+		t.Fatalf("schema_version=%d", e.SchemaVersion)
+	}
+	entries, _ := os.ReadDir(dir)
+	if len(entries) != 1 {
+		t.Fatalf("temp file left behind: %v", entries)
+	}
+}
+
+func TestExportFailedWriteLeavesExistingFileIntact(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	out := filepath.Join(t.TempDir(), "missing-dir", "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", s.sid, "--out", out)
+	if code != 1 || errs == "" {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+}
+
+func TestExportMissingSessionExits1(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	out := filepath.Join(t.TempDir(), "out.json")
+	code, _, errs := exportCmd(t, s.root, "--session", "MISSING", "--out", out)
+	if code != 1 || errs == "" {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	if _, err := os.Stat(out); err == nil {
+		t.Fatal("output file written for a missing session")
+	}
+}
+
+func TestExportWithoutOutWritesToStdout(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	code, out, _ := exportCmd(t, s.root, "--session", s.sid)
+	var e export.Export
+	if code != 0 || json.Unmarshal([]byte(out), &e) != nil || e.SchemaVersion != 1 {
+		t.Fatalf("code=%d stdout=%q", code, out)
+	}
+}

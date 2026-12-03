@@ -75,7 +75,7 @@
   - **Requirements:** REQ-3 (AC 15–21)
   - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 11. `telltale export` command
+- [x] 11. `telltale export` command
   - Write `cmd/telltale/export.go` with `--session`, `--out`, `--sanitize` flags.
   - Write integration tests in `cmd/telltale/export_test.go`: median-fix session export unmarshals without error with schema_version=1; `--sanitize` output does not contain home dir; `--out` to existing file overwrites atomically; `--session MISSING` exits 1.
   - **Requirements:** REQ-5 (AC 27–33)

@@ -14,7 +14,7 @@ func main() {
 // run dispatches a subcommand and returns the process exit code.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict> ...")
+		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export> ...")
 		return 1
 	}
 	wd, err := os.Getwd()
@@ -29,6 +29,8 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runStopGuard(stdin, stderr, wd)
 	case "verdict":
 		return runVerdict(args[1:], stdout, stderr, wd)
+	case "export":
+		return runExport(args[1:], stdout, stderr, wd)
 	default:
 		fmt.Fprintf(stderr, "telltale: unknown command %q\n", args[0])
 		return 1

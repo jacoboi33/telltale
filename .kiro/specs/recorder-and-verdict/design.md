@@ -676,3 +676,7 @@ Six problems were identified in a spec review. All three documents (requirements
 ### Task 10: `verdict` finds its database from the working directory
 
 `verdict` has no payload, so REQ-9 AC 54 (project root from `cwd`) cannot apply. It reads `<working directory>/.telltale/telltale.db` and exits 1 with a message if that file does not exist, rather than creating an empty database. Its `--json` object has the four keys REQ-3 AC 20 names plus `summary`, matching the export's verdict object. `findings` is always an array, never `null`.
+
+### Task 11: `export` defaults the session and the output
+
+REQ-5 shows `--session` and `--out` as required. `export` follows `verdict` instead: without `--session` it uses the most recent session, and without `--out` it writes the JSON to stdout. An unknown session exits 1 before any file is touched. With `--sanitize` the home directory comes from `os.UserHomeDir()` and the project root from the session's stored `cwd` (not the process working directory); the redaction count goes to stderr as `telltale: N redactions made`. Without `--sanitize` stderr is silent. `verdict` and `export` share one `loadSession` helper in `cmd/telltale`.
