@@ -84,7 +84,7 @@ const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-f
 const folded = foldSteps(sample.events, sample.pairings).steps;
 
 test('announcement names step number, type and outcome', () => {
-  const step = { stepNumber: 3, kind: 'test_run', seqs: [6, 7], pre: null, post: { seq: 7, exit_code: 1 }, event: null, unpaired: null };
+  const step = { stepNumber: 3, kind: 'test_run', seqs: [6, 7], pre: null, post: { seq: 7, exit_code: 1, test_outcome: 'failed' }, event: null, unpaired: null };
   assert.equal(announcement(step), 'Step 3, test run, failed, exit code 1');
   assert.equal(announcement(null), '');
 });

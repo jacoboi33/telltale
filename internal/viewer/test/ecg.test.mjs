@@ -32,6 +32,11 @@ const EXPECTED = {
   'unpaired-pre': [[0, 0], [20, 0], [28, -14], [50, -14], [56, 0, 1], [84, 0]],
   'unpaired-post': [[0, 0], [34, -14, 1], [56, -14], [64, 0], [84, 0]],
   other: [[0, 0], [84, 0]],
+  'change-command': [[0, 0], [10, 0], [14, 22], [19, -36], [24, 0], [28, 0], [32, -34], [56, -34], [60, 0], [84, 0]],
+  'change-command-fail': [[0, 0], [6, 0], [10, 22], [15, -36], [20, 0], [22, 0], [26, -34], [44, -34], [48, 0], [52, 20], [62, 20], [68, 0], [84, 0]],
+  'change-test-pass': [[0, 0], [18, 0], [22, 26], [28, -40], [34, 0], [38, 0], [43, 8], [52, -88], [61, 14], [66, 0], [84, 0]],
+  'change-test-fail': [[0, 0], [2, 0], [6, 22], [11, -36], [16, 0], [18, 0], [22, 8], [28, -80], [33, -24], [38, -70], [44, 52], [49, -14], [54, 30], [60, 0], [84, 0]],
+  'change-test-unknown': [[0, 0], [18, 0], [22, 26], [28, -40], [34, 0], [38, 0], [43, 8], [52, -84], [60, -84, 1], [67, 14], [72, 0], [84, 0]],
   'tail-beat': [[0, 0], [8, 0], [12, -6], [16, 0], [26, 0], [30, 8], [35, -58], [40, 12], [44, 0], [54, 0], [60, -10], [66, -14], [72, -10], [78, 0], [84, 0]],
   'tail-rest': [[0, 0], [84, 0]],
 };
@@ -58,9 +63,9 @@ for (const id of ALL) {
   });
 }
 
-test('the table has exactly the 16 step shapes plus the two tail shapes', () => {
+test('the table has exactly the 21 step shapes (16 plus 5 change shapes) and the two tail shapes', () => {
   assert.deepEqual(Object.keys(WAVES).sort(), ALL.sort());
-  assert.equal(SHAPES.length, 16);
+  assert.equal(SHAPES.length, 21);
   for (const id of SHAPES) assert.ok(id in WAVES, id);
   assert.deepEqual(ALL.filter((id) => !SHAPES.includes(id)).sort(), ['tail-beat', 'tail-rest']);
 });
@@ -127,6 +132,49 @@ test('Property 5: heights follow the story', () => {
   assert.equal(gapsIn('command'), 0);
 });
 
+// The tone table of the five change shapes: the amber edit stroke, then the command's own colour.
+const CHANGE_TONES = {
+  'change-command': [[0, 'edit'], [26, 'base']],
+  'change-command-fail': [[0, 'edit'], [22, 'bad']],
+  'change-test-pass': [[0, 'edit'], [36, 'ok']],
+  'change-test-fail': [[0, 'edit'], [17, 'bad']],
+  'change-test-unknown': [[0, 'edit'], [36, 'base']],
+};
+
+test('the change shapes carry a tone table: amber first, then the outcome colour', () => {
+  for (const [id, tones] of Object.entries(CHANGE_TONES)) {
+    assert.deepEqual(WAVES[id].tones, tones, id);
+    assert.equal(WAVES[id].tone, tones[1][1], `${id} wave tone is the command's own colour`);
+    assert.deepEqual(WAVES[id].marks, [], id);
+  }
+  for (const id of ALL.filter((x) => !(x in CHANGE_TONES))) assert.equal(WAVES[id].tones, undefined, id);
+});
+
+// Feature: viewer-design, Property 16: Combined waveforms stay well formed
+test('Property 16: a change shape is the edit stroke followed by the command shape', () => {
+  const edit = (id) => WAVES[id].points.filter((p) => p[0] <= WAVES[id].tones[1][0]);
+  for (const id of Object.keys(CHANGE_TONES)) {
+    const pts = WAVES[id].points;
+    // The stroke goes down first (positive y) and then up (negative y), as the applied edit does.
+    const e = edit(id);
+    const down = e.findIndex((p) => p[1] > 0);
+    const up = e.findIndex((p) => p[1] < 0);
+    assert.ok(down >= 0 && up > down, `${id} biphasic edit stroke`);
+    assert.equal(e.at(-1)[1], 0, `${id} the stroke returns to the baseline before the command shape`);
+    // The command's own shape follows inside the same slot and ends on the baseline.
+    assert.ok(pts.at(-2)[0] <= 72, `${id} leaves a flat run at the end`);
+    assert.equal(gapsIn(id), id === 'change-test-unknown' ? 1 : 0, id);
+  }
+  const others = ALL.filter((x) => !(x in CHANGE_TONES));
+  for (const id of Object.keys(CHANGE_TONES)) {
+    for (const o of others) assert.notDeepEqual(WAVES[id].points, WAVES[o].points, `${id} vs ${o}`);
+  }
+  assert.ok(-minY('change-test-pass') >= 80 && -minY('change-test-fail') >= 80);
+  assert.ok(maxY('change-test-fail') >= 48 && maxY('change-command-fail') > 0);
+  assert.ok(WAVES['change-command'].points.filter((p) => p[0] > 26).every((p) => p[1] <= 0), 'the pulse of a plain command change has no dip');
+  assert.ok(WAVES['change-command-fail'].points.filter((p) => p[0] > 50).some((p) => p[1] > 0), 'a failing command change keeps its dip');
+});
+
 test('waveFor returns the entry, and the "other" entry for an unknown id', () => {
   assert.equal(waveFor('read'), WAVES.read);
   assert.equal(waveFor('no-such-shape'), WAVES.other);
@@ -150,6 +198,22 @@ test('assemble on eight sample shapes with a rest tail of 3', () => {
   assert.equal(a.toneStops.length, 22);
   assert.deepEqual(a.toneStops.slice(0, 2), [{ offset: 0, tone: 'base' }, { offset: 84 / 924, tone: 'base' }]);
   assert.equal(a.tailD, '');
+});
+
+test('assemble gives a change slot two tone segments with a hard edge at the split', () => {
+  const a = assemble(['change-test-pass', 'read'], 'rest', 4);
+  assert.equal(a.width, 6 * 84);
+  assert.deepEqual(a.slots[0], { shape: 'change-test-pass', x0: 0, x1: 84, tone: 'ok' });
+  const w = 6 * 84;
+  assert.deepEqual(a.toneStops.slice(0, 4), [
+    { offset: 0, tone: 'edit' },
+    { offset: 36 / w, tone: 'edit' },
+    { offset: 36 / w, tone: 'ok' },
+    { offset: 84 / w, tone: 'ok' },
+  ]);
+  assert.deepEqual(a.toneStops.slice(4, 6), [{ offset: 84 / w, tone: 'base' }, { offset: 168 / w, tone: 'base' }]);
+  const offsets = a.toneStops.map((t) => t.offset);
+  assert.ok(offsets.every((o, i) => i === 0 || o >= offsets[i - 1]), 'offsets never decrease');
 });
 
 test('assemble writes numbers with at most one decimal and no repeated slot-boundary point', () => {
@@ -219,7 +283,7 @@ test('Properties 1 and 2: the path never moves left; gaps are the only breaks', 
     assert.equal(a.gapCount, expectedGaps, msg);
     assert.equal((a.d.match(/M/g) || []).length, 1 + a.gapCount, msg);
     assert.equal((a.d.match(/[^ML\d.,-]/g) || []).length, 0, msg);
-    assert.equal(a.toneStops.length, 2 * (shapes.length + tail), msg);
+    assert.equal(a.toneStops.length, 2 * (shapes.length + tail + shapes.filter((id) => WAVES[id].tones).length), msg);
   }
 });
 

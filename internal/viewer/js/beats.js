@@ -2,6 +2,7 @@
 // The drawing itself is the waveform in ecg.js; trace.js assembles the one ECG path.
 import { field } from './steps.js';
 import { waveFor, WAVES } from './ecg.js';
+import { testOutcome, isCommandChange, changedFiles, changeCount } from './outcome.js';
 
 // Every shape id a Step can have; the two tail shapes of the waveform table are not Steps.
 export const SHAPES = Object.keys(WAVES).filter((id) => !id.startsWith('tail-'));
@@ -18,9 +19,10 @@ const TAGS = {
   guard: 'GUARD',
 };
 
-function glyphOf(step, exitCode) {
+function glyphOf(step) {
   if (step.kind !== 'test_run') return '';
-  return exitCode === null ? '?' : exitCode === 0 ? '✓' : '✗';
+  const outcome = testOutcome(step);
+  return outcome === null ? '?' : outcome === 'passed' ? '✓' : '✗';
 }
 
 const KIND_LABEL = {
@@ -39,9 +41,17 @@ const KIND_LABEL = {
 function shapeOf(step, exitCode) {
   if (step.unpaired === 'pre') return 'unpaired-pre';
   if (step.unpaired === 'post') return 'unpaired-post';
+  const own = ownShape(step, exitCode);
+  return isCommandChange(step) ? `change-${own}` : own;
+}
+
+// The shape a command or test run has by its result alone; a change adds the edit stroke.
+function ownShape(step, exitCode) {
   switch (step.kind) {
-    case 'test_run':
-      return exitCode === null ? 'test-unknown' : exitCode === 0 ? 'test-pass' : 'test-fail';
+    case 'test_run': {
+      const outcome = testOutcome(step);
+      return outcome === null ? 'test-unknown' : outcome === 'passed' ? 'test-pass' : 'test-fail';
+    }
     case 'edit':
       return field(step, 'applied') === true ? 'edit-applied' : 'edit-cancelled';
     case 'command':
@@ -65,8 +75,9 @@ function outcomeText(step, shape, exitCode) {
   if (step.unpaired === 'pre') return 'no result recorded';
   if (step.unpaired === 'post') return 'no start recorded';
   if (step.kind === 'test_run') {
-    if (exitCode === null) return 'exit code unavailable';
-    return `${exitCode === 0 ? 'passed' : 'failed'}, exit code ${exitCode}`;
+    const outcome = testOutcome(step);
+    if (outcome === null) return 'result unavailable';
+    return exitCode === null ? outcome : `${outcome}, exit code ${exitCode}`;
   }
   if (step.kind === 'edit') return shape === 'edit-applied' ? 'applied' : 'not applied';
   if (step.kind === 'command' && exitCode !== null) return `exit code ${exitCode}`;
@@ -75,14 +86,16 @@ function outcomeText(step, shape, exitCode) {
 
 /**
  * @returns {{ shape: string, label: string, outcome: string, accessibleName: string,
- *             nonColourCue: string, wave: object, tag: string, glyph: string }}
+ *             nonColourCue: string, wave: object, tag: string, glyph: string, changed: boolean }}
  */
 export function beatFor(step) {
   const exitCode = field(step, 'exit_code');
   const shape = shapeOf(step, exitCode);
   const label = KIND_LABEL[step.kind] ?? 'other';
   const outcome = outcomeText(step, shape, exitCode);
-  const accessibleName = ['Step ' + step.stepNumber, label, outcome].filter(Boolean).join(', ');
+  const changed = isCommandChange(step);
+  const change = changed ? changeCount(changedFiles(step)) : '';
+  const accessibleName = ['Step ' + step.stepNumber, label, outcome, change].filter(Boolean).join(', ');
   return {
     shape,
     label,
@@ -91,7 +104,8 @@ export function beatFor(step) {
     nonColourCue: waveFor(shape).cue,
     wave: waveFor(shape),
     tag: TAGS[step.kind] ?? 'OTHER',
-    glyph: glyphOf(step, exitCode),
+    glyph: glyphOf(step),
+    changed,
   };
 }
 

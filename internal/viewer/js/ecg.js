@@ -9,7 +9,9 @@ export const PLOT_HEIGHT = 160;
 export const BASELINE_Y = 100;
 export const TAIL_MIN_SLOTS = 3;
 
-const wave = (tone, cue, points, marks = []) => ({ tone, cue, points, marks });
+// `tones` (optional) lists [x, tone] pairs: the line changes colour, with a hard edge, at each x.
+// Without it the whole slot has `tone`.
+const wave = (tone, cue, points, marks = [], tones = undefined) => (tones ? { tone, cue, points, marks, tones } : { tone, cue, points, marks });
 
 const GUARD_MARKS = [
   { type: 'path', d: 'M0,8 C-14,-2 -9,-13 0,-6 C9,-13 14,-2 0,8 Z', tx: 42, ty: -44, class: 'guard-heart' },
@@ -34,6 +36,12 @@ export const WAVES = {
   'unpaired-pre': wave('base', 'rises and stops in mid-air', [[0, 0], [20, 0], [28, -14], [50, -14], [56, 0, 1], [84, 0]]),
   'unpaired-post': wave('base', 'starts in mid-air', [[0, 0], [34, -14, 1], [56, -14], [64, 0], [84, 0]]),
   other: wave('base', 'tiny dot on the baseline', [[0, 0], [84, 0]], [{ type: 'circle', cx: 42, cy: 0, r: 3, class: 'other-dot' }]),
+  // A command that changed the code: the amber edit stroke, then the command's own shape.
+  'change-command': wave('base', 'edit stroke, then a flat-topped pulse', [[0, 0], [10, 0], [14, 22], [19, -36], [24, 0], [28, 0], [32, -34], [56, -34], [60, 0], [84, 0]], [], [[0, 'edit'], [26, 'base']]),
+  'change-command-fail': wave('bad', 'edit stroke, then a flat-topped pulse with a dip below the baseline', [[0, 0], [6, 0], [10, 22], [15, -36], [20, 0], [22, 0], [26, -34], [44, -34], [48, 0], [52, 20], [62, 20], [68, 0], [84, 0]], [], [[0, 'edit'], [22, 'bad']]),
+  'change-test-pass': wave('ok', 'edit stroke, then a tall clean spike', [[0, 0], [18, 0], [22, 26], [28, -40], [34, 0], [38, 0], [43, 8], [52, -88], [61, 14], [66, 0], [84, 0]], [], [[0, 'edit'], [36, 'ok']]),
+  'change-test-fail': wave('bad', 'edit stroke, then a tall jagged double spike', [[0, 0], [2, 0], [6, 22], [11, -36], [16, 0], [18, 0], [22, 8], [28, -80], [33, -24], [38, -70], [44, 52], [49, -14], [54, 30], [60, 0], [84, 0]], [], [[0, 'edit'], [17, 'bad']]),
+  'change-test-unknown': wave('base', 'edit stroke, then a tall spike with a gap at its tip', [[0, 0], [18, 0], [22, 26], [28, -40], [34, 0], [38, 0], [43, 8], [52, -84], [60, -84, 1], [67, 14], [72, 0], [84, 0]], [], [[0, 'edit'], [36, 'base']]),
   'tail-beat': wave('bad', 'one heartbeat per slot (tail, UNVERIFIED)', [[0, 0], [8, 0], [12, -6], [16, 0], [26, 0], [30, 8], [35, -58], [40, 12], [44, 0], [54, 0], [60, -10], [66, -14], [72, -10], [78, 0], [84, 0]]),
   'tail-rest': wave('base', 'flat line (tail, VERIFIED, NO_CHANGES)', [[0, 0], [84, 0]]),
 };
@@ -72,7 +80,11 @@ export function assemble(shapes, tailKind, tailSlots) {
     const x0 = i * SLOT_WIDTH;
     const x1 = x0 + SLOT_WIDTH;
     slots.push({ shape: id, x0, x1, tone: w.tone });
-    toneStops.push({ offset: x0 / width, tone: w.tone }, { offset: x1 / width, tone: w.tone });
+    const segments = w.tones ?? [[0, w.tone]];
+    segments.forEach(([from, tone], k) => {
+      const to = k + 1 < segments.length ? segments[k + 1][0] : SLOT_WIDTH;
+      toneStops.push({ offset: (x0 + from) / width, tone }, { offset: (x0 + to) / width, tone });
+    });
     w.points.forEach((p, j) => {
       if (i > 0 && j === 0) return;
       points.push({ x: x0 + p[0], y: BASELINE_Y + p[1], gap: p[2] === 1 ? 1 : 0 });
