@@ -2,6 +2,7 @@
 // named functions below; later tasks add select, selectFinding and the renderers.
 import { createState } from './state.js';
 import { loadInitial, loadFiles } from './loader.js';
+import * as trace from './trace.js';
 import { renderErrors, renderNoSession, renderSourceNote } from './errors.js';
 
 const state = createState();
@@ -24,6 +25,11 @@ export function addSessions(sessions) {
   state.activeFindingIndex = null;
 }
 
+export function select(index) {
+  state.selection = index;
+  render();
+}
+
 export function setError(errors) {
   state.error = errors.length > 0 ? errors : null;
 }
@@ -35,6 +41,7 @@ function el(id) {
 function render() {
   renderErrors(el('alert'), state.error ?? []);
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
+  trace.render(state);
   if (state.sessions.length === 0) renderNoSession(el('picker'), openFiles);
   else el('picker').replaceChildren();
 }
@@ -47,6 +54,7 @@ async function openFiles(files) {
 }
 
 async function start() {
+  trace.mount(el('trace'), { onSelect: select });
   state.loading = true;
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;

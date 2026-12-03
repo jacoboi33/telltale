@@ -268,7 +268,7 @@ helper reads its `prompt` or `reason`.
 
 ## Beat shapes
 
-`beats.js` is pure: `beatFor(step) -> { shape, label, nonColourCue }`. Shapes
+`beats.js` is pure: `beatFor(step) -> { shape, label, outcome, accessibleName, nonColourCue, parts }`, where `parts` is the list of path, circle and rect primitives `trace.js` draws. `tailFor(verdictLabel)` and `traceLabel(count, label)` give the trailing line and the group's accessible name. Shapes
 are drawn in `trace.js` as `<path>`/`<use>` inside each beat's `<button>`
 wrapper. All coordinates are local to a per-beat `<g>` so the shape functions
 can be unit-tested as path-string builders independent of absolute position.
@@ -281,7 +281,7 @@ can be unit-tested as path-string builders independent of absolute position.
 | `command` (non-test) | mid spike | `M0,0 L6,-14 L12,0` simple triangle | medium height, smooth sides |
 | test run, `exit_code === 0` | tall clean spike | `M0,0 L4,-28 L8,0` single sharp triangle | tallest smooth spike |
 | test run, `exit_code !== 0` | tall jagged spike | `M0,0 L3,-20 L5,-10 L7,-28 L9,-14 L11,0` zig-zag | tall spike with internal zig-zag notches |
-| test run, `exit_code` unavailable | tall gapped spike | two separate `<path>`s: `M0,0 L4,-28` and `M4,-28 L8,0` with a 2px gap between them | visible break in the line at the peak |
+| test run, `exit_code` unavailable | tall gapped spike | two separate `<path>`s: `M0,0 L3.5,-24.5` and `M4.5,-24.5 L8,0`, which leaves a 1-unit gap at the peak | visible break in the line at the peak |
 | `edit`, `applied === true` | filled chevron | `M0,0 L6,-16 L12,0 Z` filled triangle | solid fill, flat base (distinct from test spikes by width) |
 | `edit`, `applied === false` (cancelled) | hollow chevron with slash | same triangle outline, unfilled, plus a short diagonal line through it | outline + strikethrough mark |
 | unpaired `PreToolUse` | half bracket, open right | `M0,0 L4,-10 L8,-10` (stops mid-air, no return to baseline) | shape does not close back to baseline |
@@ -291,6 +291,10 @@ can be unit-tested as path-string builders independent of absolute position.
 | `other` (unknown kind) | neutral dash | flat short horizontal dash | shortest, flattest mark, used nowhere else |
 | trailing pulse, `UNVERIFIED` | repeating low wave | `<path>` with a CSS animation shifting a sine-like wavy `d`, or an SVG `<animate>` on `stroke-dashoffset`; disabled under reduced motion | labelled text "the heart is still beating" beside it |
 | trailing line, `VERIFIED`/`NO_CHANGES` | flat line | straight `M0,0 L40,0` | labelled text "the heart is at rest" beside it |
+
+An unpaired step takes the half-bracket shape whatever its kind, because the missing half is the outcome. A tail for an unknown Verdict_Label is a flat line with no text, so the viewer does not claim the heart is at rest.
+
+The beats are HTML `button` elements, which cannot sit inside an SVG without `foreignObject`. The trace is therefore a `div` with `role="group"` and the accessible name from `traceLabel`, holding one `button` per beat (each with its own small `svg`) followed by a tail `svg`. The `div` scrolls horizontally inside its container.
 
 Each beat is rendered as:
 

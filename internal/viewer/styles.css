@@ -5,3 +5,16 @@ body {
 }
 .error { border: 2px solid; padding: 0.5em 1em; margin: 0.5em 0; }
 .drop-area { display: block; border: 2px dashed; padding: 1em; }
+
+/* Heartbeat trace (task 4; task 10 restyles). */
+.trace-scroll { overflow-x: auto; max-width: 100%; }
+.trace-line { display: flex; align-items: flex-end; width: max-content; }
+.beat { background: none; border: 2px solid transparent; color: inherit; padding: 0; cursor: pointer; }
+.beat:focus-visible { outline: 3px solid; outline-offset: 2px; }
+.beat[aria-pressed="true"] { outline: 2px dashed; outline-offset: 1px; }
+.trace-tail { flex: none; }
+.pulse-line--animated { stroke-dasharray: 6 4; animation: pulse 2s linear infinite; }
+@keyframes pulse { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

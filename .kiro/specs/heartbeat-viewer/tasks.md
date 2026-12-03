@@ -36,7 +36,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - **Validates: Properties 1 and 3**
   - _Requirements: 1.9, 1.10, 4.8, 4.9, 4.11, 4.14, 9.7, 9.8, 10.9, 10.10, 1.6_
 
-- [ ] 4. Beat mapping and SVG heartbeat trace
+- [x] 4. Beat mapping and SVG heartbeat trace
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/beats.test.mjs` first: one example per row of the beat table in design.md (the eight shapes in Requirement 2.2 must be pairwise different), the gapped spike for an unavailable exit code, and the accessible name text such as "Step 3, test run, failed, exit code 1".
   - **Property 4: Beat shape is a pure function of step kind and outcome** (seeded, 100+ iterations).
