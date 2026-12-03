@@ -9,7 +9,7 @@ import (
 
 // script is a command as long as the ones Kiro writes when it edits files with python.
 func script(head string) string {
-	return "cd /Users/jacob/Projects/telltale/internal/viewer && " + head + " <<'EOF'\n" +
+	return "cd /Users/somebody/Projects/telltale/internal/viewer && " + head + " <<'EOF'\n" +
 		strings.Repeat("import re, sys, json  # a line of an inline script that rewrites a file\n", 30) + "EOF"
 }
 
@@ -30,7 +30,7 @@ func buildLongSession(t *testing.T) *session {
 		s.command("go test ./... 2>&1 | tail -5", "ok  \tx\t(cached)\n\nExit Code: 0")
 	}
 	s.edit()
-	s.command("cd /Users/jacob/Projects/telltale && gofmt -l .; go vet ./... 2>&1|tail -5; go test -count=1 ./internal/rules/... ./internal/norm/... ./internal/export/... ./cmd/telltale/... 2>&1 | tail -15; node --test internal/viewer/ 2>&1 | grep -E \"^# |^not ok|not ok\" | head -20; cat internal/viewer/sample/index.json",
+	s.command("cd /Users/somebody/Projects/telltale && gofmt -l .; go vet ./... 2>&1|tail -5; go test -count=1 ./internal/rules/... ./internal/norm/... ./internal/export/... ./cmd/telltale/... 2>&1 | tail -15; node --test internal/viewer/ 2>&1 | grep -E \"^# |^not ok|not ok\" | head -20; cat internal/viewer/sample/index.json",
 		"--- FAIL: TestX (0.00s)\nFAIL\n# fail 3\n\nExit Code: 0")
 	return s
 }

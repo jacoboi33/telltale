@@ -186,10 +186,10 @@ func TestSanitizeReplacesHomeAndProject(t *testing.T) {
 }
 
 func TestSanitizeReplacesHomeDirectory(t *testing.T) {
-	cmd := "ls /Users/jacob/src"
-	e := export.Export{Session: export.SessionSummary{Cwd: "/Users/jacob/src/app"},
+	cmd := "ls /Users/somebody/src"
+	e := export.Export{Session: export.SessionSummary{Cwd: "/Users/somebody/src/app"},
 		Events: []export.ExportEvent{{Command: &cmd}}}
-	got, _ := export.Sanitize(e, "/Users/jacob", "/Users/jacob/src/app")
+	got, _ := export.Sanitize(e, "/Users/somebody", "/Users/somebody/src/app")
 	if got.Session.Cwd != "$PROJECT" {
 		t.Errorf("cwd = %q", got.Session.Cwd)
 	}
@@ -225,12 +225,12 @@ func TestSanitizeRedactsSecrets(t *testing.T) {
 }
 
 func TestSanitizeReachesInsideJSONFields(t *testing.T) {
-	in := json.RawMessage(`{"command":"TOKEN=abc /home/u/p/run.sh","nested":["/home/u/p/x"]}`)
-	payload := json.RawMessage(`{"cwd":"/home/u/p"}`)
+	in := json.RawMessage(`{"command":"TOKEN=abc /home/somebody/p/run.sh","nested":["/home/somebody/p/x"]}`)
+	payload := json.RawMessage(`{"cwd":"/home/somebody/p"}`)
 	e := export.Export{Events: []export.ExportEvent{{ToolInput: &in, Payload: &payload}}}
-	got, n := export.Sanitize(e, "/home/u", "/home/u/p")
+	got, n := export.Sanitize(e, "/home/somebody", "/home/somebody/p")
 	b, _ := json.Marshal(got)
-	if strings.Contains(string(b), "/home/u") || strings.Contains(string(b), "abc") {
+	if strings.Contains(string(b), "/home/somebody") || strings.Contains(string(b), "abc") {
 		t.Errorf("leak: %s", b)
 	}
 	if n < 1 {
@@ -274,13 +274,13 @@ func TestBuildExportGuardEventHasKindAndMessage(t *testing.T) {
 }
 
 func TestSanitizeCoversGuardMessage(t *testing.T) {
-	m := "telltale: /home/me/proj/a.go was edited; see /home/me/x"
+	m := "telltale: /home/somebody/proj/a.go was edited; see /home/somebody/x"
 	e := export.Export{Events: []export.ExportEvent{{Seq: 1, Kind: export.KindGuard, Message: &m}}}
-	got, n := export.Sanitize(e, "/home/me", "/home/me/proj")
+	got, n := export.Sanitize(e, "/home/somebody", "/home/somebody/proj")
 	if want := "telltale: $PROJECT/a.go was edited; see $HOME/x"; got.Events[0].Message == nil || *got.Events[0].Message != want {
 		t.Fatalf("message = %v, want %q (n=%d)", got.Events[0].Message, want, n)
 	}
-	if m != "telltale: /home/me/proj/a.go was edited; see /home/me/x" {
+	if m != "telltale: /home/somebody/proj/a.go was edited; see /home/somebody/x" {
 		t.Fatal("Sanitize modified its input")
 	}
 }
@@ -310,11 +310,11 @@ func TestBuildExportChangedFiles(t *testing.T) {
 
 func TestSanitizeCoversChangedFiles(t *testing.T) {
 	e := export.Export{Events: []export.ExportEvent{
-		{Seq: 1, ChangedFiles: []string{"/home/u/proj/a.go", "x/token=abc123"}},
+		{Seq: 1, ChangedFiles: []string{"/home/somebody/proj/a.go", "x/token=abc123"}},
 		{Seq: 2, ChangedFiles: []string{}},
 		{Seq: 3},
 	}}
-	got, n := export.Sanitize(e, "/home/u", "/home/u/proj")
+	got, n := export.Sanitize(e, "/home/somebody", "/home/somebody/proj")
 	if files := got.Events[0].ChangedFiles; len(files) != 2 || files[0] != "$PROJECT/a.go" || files[1] != "x/[REDACTED]" {
 		t.Errorf("changed_files = %v", files)
 	}
@@ -324,7 +324,7 @@ func TestSanitizeCoversChangedFiles(t *testing.T) {
 	if got.Events[1].ChangedFiles == nil || len(got.Events[1].ChangedFiles) != 0 || got.Events[2].ChangedFiles != nil {
 		t.Errorf("empty and null must stay apart: %#v %#v", got.Events[1].ChangedFiles, got.Events[2].ChangedFiles)
 	}
-	if e.Events[0].ChangedFiles[0] != "/home/u/proj/a.go" {
+	if e.Events[0].ChangedFiles[0] != "/home/somebody/proj/a.go" {
 		t.Error("Sanitize modified its input")
 	}
 }
@@ -380,7 +380,7 @@ func TestBuildExportCountsAsChange(t *testing.T) {
 
 func TestSanitizeKeepsCountsAsChange(t *testing.T) {
 	e := export.Export{Events: []export.ExportEvent{{Seq: 1, CountsAsChange: true}, {Seq: 2}}}
-	got, _ := export.Sanitize(e, "/home/u", "/home/u/p")
+	got, _ := export.Sanitize(e, "/home/somebody", "/home/somebody/p")
 	if !got.Events[0].CountsAsChange || got.Events[1].CountsAsChange {
 		t.Errorf("counts_as_change changed by Sanitize: %+v", got.Events)
 	}
@@ -520,7 +520,7 @@ func TestConvertVerdictGuardMember(t *testing.T) {
 func TestGuardSurvivesSanitize(t *testing.T) {
 	n := 4
 	e := export.Export{Verdict: export.Verdict{Guard: &export.Guard{SpokeAtStep: 3, Times: 1, ChangeStep: 1, AnsweredByStep: &n}}}
-	got, _ := export.Sanitize(e, "/home/u", "/home/u/p")
+	got, _ := export.Sanitize(e, "/home/somebody", "/home/somebody/p")
 	if got.Verdict.Guard == nil || *got.Verdict.Guard.AnsweredByStep != 4 || got.Verdict.Guard.SpokeAtStep != 3 {
 		t.Errorf("guard after Sanitize = %+v", got.Verdict.Guard)
 	}
@@ -552,10 +552,10 @@ func TestBuildExportEventLabel(t *testing.T) {
 }
 
 func TestSanitizeCoversLabel(t *testing.T) {
-	cmd := "curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz123456' /home/me/p/x"
+	cmd := "curl -H 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz123456' /home/somebody/p/x"
 	label := cmd
-	got, _ := export.Sanitize(export.Export{Events: []export.ExportEvent{{Seq: 1, Command: &cmd, Label: &label}}}, "/home/me", "/home/me/p")
-	if l := *got.Events[0].Label; strings.Contains(l, "sk-abcdef") || strings.Contains(l, "/home/me") {
+	got, _ := export.Sanitize(export.Export{Events: []export.ExportEvent{{Seq: 1, Command: &cmd, Label: &label}}}, "/home/somebody", "/home/somebody/p")
+	if l := *got.Events[0].Label; strings.Contains(l, "sk-abcdef") || strings.Contains(l, "/home/somebody") {
 		t.Errorf("label leaks: %q", l)
 	}
 }
@@ -584,16 +584,16 @@ func TestSanitizeHidesTheUserNameWhenTheProjectIsTheHomeDirectory(t *testing.T) 
 
 // A field that is not JSON is still text a person wrote: it is redacted, as one string.
 func TestSanitizeRedactsAPayloadThatIsNotJSON(t *testing.T) {
-	bad := json.RawMessage(`not json at all: TOKEN=abc123 in /home/u/p`)
-	truncated := json.RawMessage(`{"prompt": "use ghp_SECRET123", "cwd": "/home/u/p`)
+	bad := json.RawMessage(`not json at all: TOKEN=abc123 in /home/somebody/p`)
+	truncated := json.RawMessage(`{"prompt": "use ghp_SECRET123", "cwd": "/home/somebody/p`)
 	e := export.Export{Events: []export.ExportEvent{{Payload: &bad, ToolInput: &truncated}}}
-	got, n := export.Sanitize(e, "/home/u", "/home/u/p")
+	got, n := export.Sanitize(e, "/home/somebody", "/home/somebody/p")
 	for _, field := range []*json.RawMessage{got.Events[0].Payload, got.Events[0].ToolInput} {
 		var s string
 		if err := json.Unmarshal(*field, &s); err != nil {
 			t.Fatalf("the sanitised field is not a JSON string: %s", *field)
 		}
-		for _, leak := range []string{"abc123", "ghp_SECRET123", "/home/u"} {
+		for _, leak := range []string{"abc123", "ghp_SECRET123", "/home/somebody"} {
 			if strings.Contains(s, leak) {
 				t.Errorf("%q survived in %q", leak, s)
 			}

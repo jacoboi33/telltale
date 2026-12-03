@@ -34,6 +34,11 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Tests first, for every package under `internal/` below 85% (only `internal/store` was, at 76.6%): the error paths that could lose data or leak a path.
   - **Done when:** `go test ./...` passes and every `internal/` package is at 85% or more.
 
+- [x] 7. No real home path in tracked files
+  - Test first: `cmd/telltale/homepath_test.go` lists tracked files with `git ls-files` (skips without git) and fails on any `/Users/<name>` or `/home/<name>` where the name is not `somebody` or `a`; unit tests of the matcher.
+  - Then replace the real user name in `longsession_test.go`, `export_test.go`, `label_test.go` and the recorder-and-verdict design.md with `somebody`, and the other fake home names in the export tests likewise.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -43,7 +48,8 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
     { "id": 1, "tasks": ["3"] },
     { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" },
     { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" },
-    { "id": 4, "tasks": ["6"], "description": "Review round: Go coverage" }
+    { "id": 4, "tasks": ["6"], "description": "Review round: Go coverage" },
+    { "id": 5, "tasks": ["7"], "description": "Release round: home paths" }
   ]
 }
 ```

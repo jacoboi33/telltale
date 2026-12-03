@@ -66,7 +66,7 @@ func TestExportDefaultsToMostRecentSession(t *testing.T) {
 }
 
 func TestExportSanitizeRemovesHomeAndProject(t *testing.T) {
-	home := "/home/tester"
+	home := "/home/somebody"
 	t.Setenv("HOME", home)
 	s := newSession(t)
 	s.record(post(t, s.sid, s.root, "execute_bash",
@@ -88,7 +88,7 @@ func TestExportSanitizeRemovesHomeAndProject(t *testing.T) {
 }
 
 func TestExportSanitizeReportsRedactionsOnStderr(t *testing.T) {
-	t.Setenv("HOME", "/home/tester")
+	t.Setenv("HOME", "/home/somebody")
 	s := newSession(t)
 	s.record(post(t, s.sid, s.root, "execute_bash",
 		map[string]any{"command": "curl -H 'Authorization: Bearer abc123'"}, "ok\n\nExit Code: 0"))
@@ -108,7 +108,7 @@ func TestExportSanitizeReportsRedactionsOnStderr(t *testing.T) {
 }
 
 func TestExportWithoutSanitizeKeepsPathsAndIsSilent(t *testing.T) {
-	t.Setenv("HOME", "/home/tester")
+	t.Setenv("HOME", "/home/somebody")
 	s := newSession(t)
 	s.edit()
 	out := filepath.Join(t.TempDir(), "out.json")
