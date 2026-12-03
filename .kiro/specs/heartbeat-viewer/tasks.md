@@ -4,16 +4,16 @@
 
 The viewer is built as plain HTML, CSS and ES modules under `internal/viewer/`. Pure modules (`validate.js`, `steps.js`, `format.js`, `beats.js`, `diff.js`, `story.js`) are written test-first with `node --test` and no dependencies. Property-style tests use the seeded mulberry32 generator in `internal/viewer/test/rng.mjs`, at least 100 iterations each, and put the seed in the assertion message. DOM modules are checked by the manual checklist in task 11.
 
-Scope rule for every task: work stays inside `internal/viewer/` and `docs/`. Do not create or edit `internal/viewer/embed.go`. Do not change Go code or the export schema. Add no `package.json`, no npm dependency, no framework and no build step.
+Scope rule for every task: work stays inside `internal/viewer/` and `docs/`. Do not create or edit `internal/viewer/embed.go`. Do not change Go code or the export schema. Add no `package.json` except `internal/viewer/js/package.json` (`{ "type": "module" }` only, so Node 20 loads the `.js` modules as ES modules), no npm dependency, no framework and no build step.
 
 Order: task 1 first, then each task after its dependencies (see the dependency graph). Tasks that edit the same file are in different waves. No task is optional.
 
 ## Tasks
 
-- [ ] 1. Shell, CSP, sample and test generator
+- [x] 1. Shell, CSP, sample and test generator
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Create `internal/viewer/index.html` with `lang="en"`, a `title`, the CSP `meta` tag from design.md (default-src 'none', script-src/style-src/connect-src/img-src 'self', base-uri 'none', form-action 'none'), an empty skeleton of regions (status live region, alert region, verdict, trace, evidence, detail, picker), a link to `styles.css` and one `<script type="module" src="js/app.js">`. Use relative URLs only. No inline script or style.
-  - Create `internal/viewer/js/app.js` (stub that owns the state object from design.md and exports no DOM-wide globals), `internal/viewer/js/state.js`, and a minimal `internal/viewer/styles.css` (task 10 replaces it).
+  - Create `internal/viewer/js/package.json` (`{ "type": "module" }` only; see design A11), `internal/viewer/js/app.js` (stub that owns the state object from design.md and exports no DOM-wide globals), `internal/viewer/js/state.js`, and a minimal `internal/viewer/styles.css` (task 10 replaces it).
   - Create `internal/viewer/sample/median-fix.export.json` as a byte copy of `testdata/export/median-fix.export.json` and `internal/viewer/sample/index.json` listing it with a label.
   - Create `internal/viewer/test/rng.mjs` (mulberry32 plus `int`, `pick`, `lines` helpers) and `internal/viewer/test/rng.test.mjs` proving the same seed gives the same sequence.
   - _Requirements: 7.3, 7.4, 8.3, 8.12, 10.6, 10.7_

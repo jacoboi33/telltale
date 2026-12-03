@@ -98,7 +98,7 @@ the consumer of this directory. Everything under `internal/viewer/` other than
 `embed.go` is owned by this spec.
 
 Tests run with `node --test internal/viewer/test/*.test.mjs` (Node's built-in
-test runner, no dependency, no `package.json`, no npm install). Only the pure modules (`validate.js`, `steps.js`,
+test runner, no dependency, no npm install). The one `package.json` is `internal/viewer/js/package.json`, containing only `{ "type": "module" }`; without it Node 20 reads the `.js` modules as CommonJS and `node --test` cannot import them. Only the pure modules (`validate.js`, `steps.js`,
 `diff.js`, `beats.js`, `format.js`) are imported by tests; DOM modules are
 exercised manually via `docs/viewer-checklist.md` since there is no DOM test
 harness dependency in scope.
@@ -642,7 +642,7 @@ assumption made across the spec is in one place.
   as raw JSON and the viewer must parse and compare it this way since no
   canonical string form is guaranteed byte-identical between a `PreToolUse`
   and its matching `PermissionRequest`.
-- **A11 (design).** The test suite has no dependency and no `package.json`.
+- **A11 (design).** The test suite has no dependency. The only `package.json` is `internal/viewer/js/package.json` (`{ "type": "module" }`), needed so Node 20 treats the `.js` modules as ES modules. It has no `dependencies` and no scripts, and browsers ignore it.
   It runs under plain `node --test`. Property-style tests use `node:test`,
   `node:assert`, and a hand-rolled seeded generator (mulberry32 in
   `test/rng.mjs`), at least 100 iterations per property, with the seed
