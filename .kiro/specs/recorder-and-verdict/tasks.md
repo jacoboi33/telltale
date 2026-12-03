@@ -174,7 +174,7 @@
   - **Requirements:** REQ-15 (AC 83-84)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 27. Export schema, golden file and smoke test
+- [x] 27. Export schema, golden file and smoke test
   - Tests first: the golden `testdata/export/median-fix.export.json` and the schema structs carry `changed_files` and `test_outcome` with `schema_version` 1; `TestE2E` expects the final results for `live-sed-fix.hooks.jsonl` (first test run `failed`, the `sed` command changed `mathx/median.go` with a last passing test segment, `VERIFIED`, no error findings). Extend `scripts/smoke.sh` to replay that fixture with its `cwd` rewritten and check the same.
   - **Requirements:** REQ-15 (AC 85-86)
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.

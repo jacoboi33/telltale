@@ -3,6 +3,7 @@ package export_test
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"testing"
 	"time"
 
@@ -338,4 +339,71 @@ func ptrStr(s *string) interface{} {
 		return nil
 	}
 	return *s
+}
+
+// changed_files and test_outcome are members of every event, null when unknown,
+// and schema_version stays 1.
+func TestEventHasChangedFilesAndTestOutcomeMembers(t *testing.T) {
+	failed := "failed"
+	events := []export.ExportEvent{
+		{Seq: 1},
+		{Seq: 2, ChangedFiles: []string{}, TestOutcome: &failed},
+		{Seq: 3, ChangedFiles: []string{"mathx/median.go", "a b.go"}},
+	}
+	b, err := json.Marshal(export.Export{SchemaVersion: 1, Events: events})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var back struct {
+		SchemaVersion int `json:"schema_version"`
+		Events        []map[string]json.RawMessage
+	}
+	if err := json.Unmarshal(b, &back); err != nil {
+		t.Fatal(err)
+	}
+	if back.SchemaVersion != 1 {
+		t.Errorf("schema_version = %d", back.SchemaVersion)
+	}
+	want := []struct{ files, outcome string }{
+		{"null", "null"}, {"[]", `"failed"`}, {`["mathx/median.go","a b.go"]`, "null"},
+	}
+	for i, w := range want {
+		files, okF := back.Events[i]["changed_files"]
+		outcome, okO := back.Events[i]["test_outcome"]
+		if !okF || !okO || string(files) != w.files || string(outcome) != w.outcome {
+			t.Errorf("event %d: changed_files %s (present %v), test_outcome %s (present %v); want %s and %s",
+				i+1, files, okF, outcome, okO, w.files, w.outcome)
+		}
+	}
+	var again []export.ExportEvent
+	raw, _ := json.Marshal(events)
+	if err := json.Unmarshal(raw, &again); err != nil || !reflect.DeepEqual(again, events) {
+		t.Errorf("round trip: %+v, %v", again, err)
+	}
+}
+
+// Every event of the committed sample export has both members.
+func TestGoldenExportEventsHaveTheNewMembers(t *testing.T) {
+	raw, err := os.ReadFile("../../testdata/export/median-fix.export.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var e struct {
+		SchemaVersion int                          `json:"schema_version"`
+		Events        []map[string]json.RawMessage `json:"events"`
+	}
+	if err := json.Unmarshal(raw, &e); err != nil {
+		t.Fatal(err)
+	}
+	if e.SchemaVersion != 1 || len(e.Events) != 15 {
+		t.Fatalf("schema_version %d, %d events", e.SchemaVersion, len(e.Events))
+	}
+	for i, ev := range e.Events {
+		if _, ok := ev["changed_files"]; !ok {
+			t.Errorf("event %d lacks changed_files", i+1)
+		}
+		if _, ok := ev["test_outcome"]; !ok {
+			t.Errorf("event %d lacks test_outcome", i+1)
+		}
+	}
 }

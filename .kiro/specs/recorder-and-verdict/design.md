@@ -820,7 +820,12 @@ The old known limit, that shell edits are not seen, now applies only outside a g
 
 ### 27. Export, golden and smoke test (task 27)
 
-`ExportEvent` gains `changed_files` (`[]string`, JSON null when nil) and `test_outcome` (`*string`). `schema_version` stays 1. `Sanitize` covers `changed_files`. `scripts/smoke.sh` replays `live-sed-fix.hooks.jsonl` in a temporary git repository with a real Go package, rewriting `cwd` and the paths in its payloads; the `telltale_tree_state` members in the fixture are used instead of git (they stand for the snapshots the tool would take). A second smoke step takes real snapshots: it commits a package, changes a file with `sed -i`, records a `PostToolUse` and checks the stored `changed_files` through `export`.
+`ExportEvent` gains `changed_files` (`[]string`, JSON null when nil) and `test_outcome` (`*string`). `schema_version` stays 1. `Sanitize` covers `changed_files`. The fields were added with tasks 23 and 24, because their tests need them; the golden `testdata/export/median-fix.export.json` gained them in those commits, and task 27 adds tests that every event of the golden has both members and that the schema keeps them null when unknown. Because the older fixtures carry no snapshots, the golden's verdict now lists `CHANGE_TRACKING_LIMITED` (note) and its summary names the run (`... go test ./... (step 13).`).
+
+`scripts/smoke.sh` gains two steps in a temporary git repository with a real Go package (`mathx.Add` with a bug and its test):
+
+- **Replay.** `live-sed-fix.hooks.jsonl` is replayed with `cwd` and the `/work/mathx-demo` paths rewritten; its `telltale_tree_state` members are used instead of git, since a snapshot cannot be replayed from a file. The script checks `VERIFIED`, exit 0, the summary naming `go test ./... 2>&1 (step 6)`, no error finding, seq 4 `test_outcome` failed with `exit_code` 0, seq 6 passed with `changed_files` `["mathx/median.go"]`, and `changed_files` null on exactly seqs 1, 3, 5 and 8.
+- **Real snapshots.** With real git, real `go test` output and a real `perl -pi` edit, the script records `SessionStart`, a failing test run, the shell edit and a passing test run, and checks `UNVERIFIED` (exit 3, with `EDIT_AFTER_LAST_TEST` and a summary naming `mathx/add.go`) after the edit and `VERIFIED` after the passing run, with exactly one event whose `changed_files` is `["mathx/add.go"]` and no `CHANGE_TRACKING_LIMITED`. Its payloads are built by `jq` and carry no `telltale_tree_state`, so this step exercises the git path of `record`.
 
 ### Measured `record` time in a git repository
 

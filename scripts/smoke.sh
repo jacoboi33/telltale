@@ -6,6 +6,7 @@ set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fixture="$root/testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl"
+live_fixture="$root/testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl"
 
 fail() { echo "smoke: FAIL: $*" >&2; exit 1; }
 ok() { echo "ok   $*"; }
@@ -14,6 +15,7 @@ for tool in go jq perl; do
   command -v "$tool" >/dev/null || fail "$tool is required"
 done
 [ -f "$fixture" ] || fail "missing fixture $fixture"
+[ -f "$live_fixture" ] || fail "missing fixture $live_fixture"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/telltale-smoke.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -149,5 +151,88 @@ jq -e '[.events[] | select(.changed_files != null)] | length > 0' "$work/git-exp
 jq -e '[.events[] | select(.changed_files != null and .changed_files != [])] | length == 0' "$work/git-export.json" >/dev/null \
   || fail "repeated records of an untouched tree reported changed files"
 ok "record in a git work tree takes snapshots (median ${git_median_ms} ms)"
+
+# 10. a real session where the fix was a shell command (live-sed-fix.hooks.jsonl), replayed
+#     in a temporary git repository with a real Go package. A recording cannot carry
+#     the working-tree snapshots, so the fixture's telltale_tree_state members (the test
+#     hook of REQ-12 AC 70; Kiro never sends it) stand in for what git would have said.
+live="$work/livegit"
+mkdir -p "$live/mathx"
+(
+  cd "$live"
+  git init -q
+  printf 'module example.com/toy\n\ngo 1.21\n' >go.mod
+  printf 'package mathx\n\n// Add returns a+b.\nfunc Add(a, b int) int { return a - b }\n' >mathx/add.go
+  printf 'package mathx\n\nimport "testing"\n\nfunc TestAdd(t *testing.T) {\n\tif got := Add(1, 2); got != 3 {\n\t\tt.Fatalf("Add(1, 2) = %%d, want 3", got)\n\t}\n}\n' >mathx/add_test.go
+  git add -A
+  git -c user.name=smoke -c user.email=smoke@example.com -c commit.gpgsign=false commit -q -m init
+) || fail "could not make the Go package repository"
+cd "$live"
+live_sid="$(jq -r '.payload.session_id' "$live_fixture" | head -n 1)"
+live_count=0
+while IFS= read -r payload; do
+  expect_exit 0 "$bin" record <<<"$payload"
+  live_count=$((live_count + 1))
+done < <(jq -c --arg cwd "$live" '.payload | (.. | strings) |= sub("^/work/mathx-demo"; $cwd)' "$live_fixture")
+[ "$live_count" -eq "$(wc -l <"$live_fixture" | tr -d ' ')" ] || fail "replayed $live_count payloads, fixture has more"
+
+expect_exit 0 "$bin" verdict --session "$live_sid" --json
+echo "$out" | jq -e '.verdict == "VERIFIED" and .exit_code == 0' >/dev/null || fail "live-sed-fix is not VERIFIED: $out"
+echo "$out" | jq -e '.summary == "The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."' >/dev/null \
+  || fail "live-sed-fix summary does not name the passing test run: $out"
+echo "$out" | jq -e '[.findings[] | select(.severity == "error")] | length == 0' >/dev/null || fail "live-sed-fix has an error finding: $out"
+expect_exit 0 "$bin" export --session "$live_sid" --out "$work/live-export.json"
+jq -e '.events[3].test_outcome == "failed" and .events[3].exit_code == 0' "$work/live-export.json" >/dev/null \
+  || fail "the masked test failure (seq 4) is not test_outcome failed with exit code 0"
+jq -e '.events[5].test_outcome == "passed" and .events[5].changed_files == ["mathx/median.go"]' "$work/live-export.json" >/dev/null \
+  || fail "seq 6 is not a passing test run that changed mathx/median.go"
+jq -e '[.events[] | select(.changed_files == null) | .seq] == [1, 3, 5, 8]' "$work/live-export.json" >/dev/null \
+  || fail "changed_files must be null exactly on the first snapshot, the two PreToolUse events and SessionEnd"
+ok "live-sed-fix replay: VERIFIED, seq 4 failed (exit code 0), seq 6 changed mathx/median.go and passed"
+
+# 11. the same story with real snapshots: real git, a real failing test, a real shell edit, a real passing test
+real_sid="smoke-real-snapshots"
+rec() { # EVENT [JQ_ARGS...]: record one payload for the Go package repository
+  local name="$1"
+  shift
+  local payload
+  payload="$(jq -nc --arg sid "$real_sid" --arg cwd "$live" --arg ev "$name" '{session_id: $sid, hook_event_name: $ev, cwd: $cwd}' | jq -c "$@")"
+  expect_exit 0 "$bin" record <<<"$payload"
+}
+rec_command() { # COMMAND OUTPUT EXITCODE: a PostToolUse for a shell command
+  local payload
+  payload="$(jq -nc --arg sid "$real_sid" --arg cwd "$live" --arg cmd "$1" --arg out "$2" --arg code "$3" \
+    '{session_id: $sid, hook_event_name: "PostToolUse", cwd: $cwd, tool_name: "execute_bash", tool_input: {command: $cmd},
+      tool_response: ("Output:\n" + $out + "\n\nExit Code: " + $code)}')"
+  expect_exit 0 "$bin" record <<<"$payload"
+}
+run_go_test() { # sets test_out and test_code from a real `go test ./... 2>&1`
+  test_code=0
+  test_out="$(cd "$live" && go test ./... 2>&1)" || test_code=$?
+}
+rec SessionStart .
+run_go_test
+[ "$test_code" -ne 0 ] || fail "the toy package's test should fail before the fix"
+rec_command "go test ./... 2>&1" "$test_out" "$test_code"
+fix='s/return a - b/return a + b/'
+perl -pi -e "$fix" "$live/mathx/add.go"
+rec_command "perl -pi -e '$fix' mathx/add.go" "" 0
+expect_exit 3 "$bin" verdict --session "$real_sid" --json
+echo "$out" | jq -e '[.findings[].rule_id] | index("EDIT_AFTER_LAST_TEST") != null' >/dev/null \
+  || fail "a shell edit after the failing test was not seen as an edit: $out"
+echo "$out" | jq -e '.summary | startswith("mathx/add.go was changed by a command after the last test run")' >/dev/null \
+  || fail "summary does not name the file the command changed: $out"
+run_go_test
+[ "$test_code" -eq 0 ] || fail "the toy package's test should pass after the fix: $test_out"
+rec_command "go test ./... 2>&1" "$test_out" "$test_code"
+expect_exit 0 "$bin" verdict --session "$real_sid" --json
+echo "$out" | jq -e '.verdict == "VERIFIED"' >/dev/null || fail "real shell fix then real passing test is not VERIFIED: $out"
+expect_exit 0 "$bin" export --session "$real_sid" --out "$work/real-export.json"
+jq -e '[.events[] | select(.changed_files == ["mathx/add.go"])] | length == 1' "$work/real-export.json" >/dev/null \
+  || fail "exactly one event must have changed mathx/add.go (real snapshots)"
+jq -e '.events[1].test_outcome == "failed" and .events[3].test_outcome == "passed"' "$work/real-export.json" >/dev/null \
+  || fail "the real test outcomes are wrong"
+if grep -q "CHANGE_TRACKING_LIMITED" "$work/real-export.json"; then fail "a git work tree got the tracking-limited note"; fi
+ok "real snapshots: sed-style edit seen, UNVERIFIED until the real passing test, then VERIFIED"
 
 echo "smoke: PASS"
