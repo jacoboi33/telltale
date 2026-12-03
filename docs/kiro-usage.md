@@ -7,7 +7,7 @@ who did what, with pointers into the repository so each claim can be checked.
 
 - **Kiro (Kiro CLI 3.8.1, V3 engine) wrote the steering files, the specs and
   the code.** Every commit Kiro made starts with `kiro:`; there are
-  97 of them out of 106 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
+  125 of them out of 135 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
 - **Jacob chose what to build**, the name, the category and the licence, and
   recorded the demo.
 - **Claude Code directed the work.** It captured real Kiro hook payloads before
@@ -61,17 +61,17 @@ design and a task list:
 
 | Spec | What it covers | Tasks |
 |---|---|---|
-| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 44 |
+| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 56 |
 | `heartbeat-viewer` | the first viewer: loading, validation, the trace, evidence, keyboard | 11 |
-| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 33 |
-| `release` | README, licence, CI and the demo site | 3 |
+| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 44 |
+| `release` | README, licence, CI and the demo site | 6 |
 
 Each task was one headless Kiro run with the custom agent, ending in one
 commit. That kept every change small enough to check, and it is why the
 history reads as a list of tasks.
 
-The specs were not written once and followed. The recorder spec was amended eight
-times and the viewer design four, each time because running the real thing
+The specs were not written once and followed. The recorder spec was amended ten
+times and the viewer design six, each time because running the real thing
 showed a flaw. Each amendment is dated in the spec's `design.md`. Three of them:
 
 - A design review before any code found six problems, among them a rule that
@@ -89,6 +89,17 @@ showed a flaw. Each amendment is dated in the spec's `design.md`. Three of them:
 Plain prompts (vibe coding) were used for the steering files, for renaming the
 project, and for small repairs between tasks, where a sentence was enough. Anything that changed behaviour went through a spec
 amendment first, so the spec stayed true.
+
+## Review
+
+When the build was working, the Go source and the viewer source were each
+reviewed once by Squadron (a panel of reviewer agents on Claude, cross-checked
+by a second model). The reviews produced 21 items, among them a local server
+that answered any Host header, a sanitiser that missed several forms of
+secret, export files written world-readable, and a viewer that crashed on a
+damaged export. Kiro was given the list with the instruction to check each
+item against the code before fixing it; it fixed all 21, each as a spec task
+with a test. The reviewers wrote no code.
 
 ## Custom agent and agent hooks
 
