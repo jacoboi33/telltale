@@ -188,3 +188,13 @@ func TestExplanationNamesCommand(t *testing.T) {
 		t.Fatalf("finding = %+v", f)
 	}
 }
+
+// An empty command string is a command that was sent, not one that is unknown.
+// It must not crash the failed-command rule.
+func TestRunVerdictEmptyCommandFailed(t *testing.T) {
+	v := RunVerdict("s", []norm.NormEvent{bash(1, "", "x\n\nExit Code: 1")}, nil)
+	f := find(v, "FAILED_COMMAND_NOT_RERUN")
+	if f == nil || f.Explanation == "" {
+		t.Fatalf("findings = %+v", v.Findings)
+	}
+}

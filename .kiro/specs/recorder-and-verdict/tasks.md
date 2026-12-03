@@ -61,7 +61,7 @@
   - **Requirements:** REQ-3 (AC 15), REQ-4 (AC 23–24), REQ-7 (AC 39–40)
   - **Done when:** `go test ./internal/store/` passes.
 
-- [ ] 9. `telltale record` and `telltale stop-guard` commands
+- [x] 9. `telltale record` and `telltale stop-guard` commands
   - Write `internal/hook/types.go` and `internal/hook/parse.go`.
   - Write `cmd/telltale/record.go`, `cmd/telltale/stopguard.go`, `cmd/telltale/main.go`.
   - Write integration tests in `cmd/telltale/record_test.go`: valid SessionStart payload → exit 0, one event (correct seq); empty input → exit 0, one reject; invalid JSON → exit 0, one reject; two events same session → seqs 1 and 2.

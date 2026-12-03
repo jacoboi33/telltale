@@ -149,7 +149,7 @@ func failedCommandNotRerun(f facts) []Finding {
 	var out []Finding
 	for _, key := range order {
 		name := "A command"
-		if key[0] != 0 {
+		if key != "" && key[0] != 0 {
 			name = key
 		}
 		out = append(out, Finding{
