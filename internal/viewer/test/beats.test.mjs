@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { beatFor, tailFor, traceLabel, SHAPES } from '../js/beats.js';
+import { waveFor } from '../js/ecg.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
 // Minimal Step: only the fields beats.js reads.
@@ -8,7 +9,7 @@ function step(kind, o = {}) {
   const { exit_code = null, applied = false, unpaired = null, n = 1, command = 'x' } = o;
   const e = { seq: n, exit_code, applied, command };
   const s = { stepNumber: n, kind, seqs: [n], pre: null, post: null, event: null, unpaired, permissions: [], unmatchedPermissions: [] };
-  if (kind === 'prompt' || kind === 'session_start' || kind === 'stop' || kind === 'session_end') s.event = e;
+  if (['prompt', 'session_start', 'stop', 'session_end', 'guard'].includes(kind)) s.event = e;
   else if (unpaired === 'pre') s.pre = e;
   else if (unpaired === 'post') s.post = e;
   else {
@@ -33,6 +34,8 @@ const rows = [
   ['stop', step('stop'), 'stop'],
   ['session_end', step('session_end'), 'session-end'],
   ['other', step('other'), 'other'],
+  ['command non-zero exit', step('command', { exit_code: 2 }), 'command-fail'],
+  ['guard', step('guard'), 'guard'],
 ];
 
 for (const [name, s, shape] of rows) {
@@ -89,6 +92,44 @@ test('accessible names state step number, type and outcome', () => {
   assert.equal(beatFor(step('command', { n: 8, exit_code: 2 })).accessibleName, 'Step 8, command, exit code 2');
 });
 
+test('a command with exit code 0 or no exit code stays "command"; unpaired wins over the exit code', () => {
+  assert.equal(beatFor(step('command', { exit_code: 0 })).shape, 'command');
+  assert.equal(beatFor(step('command')).shape, 'command');
+  assert.equal(beatFor(step('command', { exit_code: 1, unpaired: 'post' })).shape, 'unpaired-post');
+});
+
+test('guard has the label "guard", no outcome and the name "Step 9, guard"', () => {
+  const b = beatFor(step('guard', { n: 9 }));
+  assert.equal(b.label, 'guard');
+  assert.equal(b.outcome, '');
+  assert.equal(b.accessibleName, 'Step 9, guard');
+});
+
+test('beatFor returns the waveform from ecg.js, plus tag and glyph', () => {
+  const b = beatFor(step('test_run', { exit_code: 1 }));
+  assert.equal(b.wave, waveFor('test-fail'));
+  assert.equal(b.nonColourCue, waveFor('test-fail').cue);
+  const cases = [
+    [step('prompt'), 'PROMPT', ''],
+    [step('session_start'), 'START', ''],
+    [step('session_end'), 'END', ''],
+    [step('read'), 'READ', ''],
+    [step('command', { exit_code: 1 }), 'CMD', ''],
+    [step('test_run', { exit_code: 0 }), 'TEST', '✓'],
+    [step('test_run', { exit_code: 3 }), 'TEST', '✗'],
+    [step('test_run'), 'TEST', '?'],
+    [step('edit', { applied: true }), 'EDIT', ''],
+    [step('stop'), 'STOP', ''],
+    [step('guard'), 'GUARD', ''],
+    [step('other'), 'OTHER', ''],
+  ];
+  for (const [s, tag, glyph] of cases) {
+    const r = beatFor(s);
+    assert.equal(r.tag, tag, s.kind);
+    assert.equal(r.glyph, glyph, s.kind);
+  }
+});
+
 test('exit code falls back from post to pre', () => {
   const s = step('test_run', { exit_code: null });
   s.pre.exit_code = 0;
@@ -114,9 +155,11 @@ test('trace label gives the step count and the verdict label', () => {
   assert.equal(traceLabel(1, 'UNVERIFIED'), 'Heartbeat trace: 1 step, verdict UNVERIFIED');
 });
 
-// Property 4: shape is a pure function of kind and outcome fields.
-test('Property 4: beat shape is a pure function of step kind and outcome', () => {
-  const kinds = ['test_run', 'command', 'edit', 'read', 'prompt', 'session_start', 'stop', 'session_end', 'other'];
+// Property 4 of the heartbeat-viewer spec, updated for viewer-design: a command with a
+// non-zero exit code now has its own shape `command-fail`, and the `guard` kind exists.
+// Property 6 of viewer-design adds `wave`, `tag` and `glyph` to what must be pure.
+test('Property 6: beat shape, wave, tag and glyph are a pure function of kind and outcome', () => {
+  const kinds = ['test_run', 'command', 'edit', 'read', 'prompt', 'session_start', 'stop', 'guard', 'session_end', 'other'];
   const tools = new Set(['test_run', 'command', 'edit', 'read', 'other']);
   const seen = new Map();
   for (let seed = 1; seed <= 300; seed++) {
@@ -132,6 +175,9 @@ test('Property 4: beat shape is a pure function of step kind and outcome', () =>
     const msg = `seed ${seed}`;
     assert.equal(beatFor(a).shape, beatFor(b).shape, msg);
     assert.deepEqual(beatFor(a).parts, beatFor(b).parts, msg);
+    assert.equal(beatFor(a).wave, beatFor(b).wave, msg);
+    assert.equal(beatFor(a).tag, beatFor(b).tag, msg);
+    assert.equal(beatFor(a).glyph, beatFor(b).glyph, msg);
 
     // Independent expectation of the table.
     let want;
@@ -139,9 +185,10 @@ test('Property 4: beat shape is a pure function of step kind and outcome', () =>
     else if (unpaired === 'post') want = 'unpaired-post';
     else if (kind === 'test_run') want = exit_code === null ? 'test-unknown' : exit_code === 0 ? 'test-pass' : 'test-fail';
     else if (kind === 'edit') want = applied ? 'edit-applied' : 'edit-cancelled';
+    else if (kind === 'command') want = exit_code !== null && exit_code !== 0 ? 'command-fail' : 'command';
     else want = kind.replace('_', '-');
     assert.equal(beatFor(a).shape, want, msg);
     seen.set(want, true);
   }
-  assert.ok(seen.size >= 12, 'generator should reach most shapes');
+  assert.ok(seen.size >= 14, 'generator should reach most shapes');
 });

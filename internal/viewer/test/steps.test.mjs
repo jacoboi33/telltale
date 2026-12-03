@@ -101,6 +101,14 @@ test('an unknown kind becomes "other", for tool and lifecycle events alike', () 
   assert.equal(steps[0].event.hook_event_name, 'Surprise');
 });
 
+test('the guard kind with hook TelltaleGuard stays "guard"; mystery and weird still become "other"', () => {
+  const { steps } = foldSteps(
+    [ev(1, 'TelltaleGuard', 'guard'), ev(2, 'Surprise', 'mystery'), pre(3, 'weird'), post(4, 'weird')],
+    [pair(3, 4)],
+  );
+  assert.deepEqual(steps.map((s) => s.kind), ['guard', 'other', 'other']);
+});
+
 test('a pairing naming a missing seq is ignored and counted, and its events stay unpaired', () => {
   const events = [pre(1, 'read'), post(2, 'read')];
   const { steps, ignoredPairings } = foldSteps(events, [pair(1, 99), pair(98, 2)]);

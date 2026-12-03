@@ -9,6 +9,7 @@ const STEP_KINDS = new Set([
   'prompt',
   'session_start',
   'stop',
+  'guard',
   'session_end',
   'other',
 ]);

@@ -1,0 +1,101 @@
+// Pure: waveforms of the heart monitor and the assembly of the one ECG path
+// (design.md, "Waveforms" and "Assembling the one path"). No DOM.
+// A waveform point is [x, y] or [x, y, 1] in slot-local pixels. y = 0 is the baseline,
+// positive y is down. The third element 1 marks a gap: the segment ending at that point
+// is not drawn.
+
+export const SLOT_WIDTH = 84;
+export const PLOT_HEIGHT = 160;
+export const BASELINE_Y = 100;
+export const TAIL_MIN_SLOTS = 3;
+
+const wave = (tone, cue, points, marks = []) => ({ tone, cue, points, marks });
+
+const GUARD_MARKS = [
+  { type: 'path', d: 'M0,8 C-14,-2 -9,-13 0,-6 C9,-13 14,-2 0,8 Z', tx: 42, ty: -44, class: 'guard-heart' },
+  { type: 'circle', cx: 42, cy: -44, r: 16, class: 'guard-ring guard-ring--1' },
+  { type: 'circle', cx: 42, cy: -44, r: 26, class: 'guard-ring guard-ring--2' },
+];
+
+export const WAVES = {
+  prompt: wave('base', 'low rounded bump', [[0, 0], [14, 0], [21, -5.4], [28, -9.9], [35, -12.9], [42, -14], [49, -12.9], [56, -9.9], [63, -5.4], [70, 0], [84, 0]]),
+  'session-start': wave('base', 'short vertical tick, left of centre', [[0, 0], [28, 0], [28, -24], [28, 0], [84, 0]]),
+  'session-end': wave('base', 'short vertical tick, right of centre', [[0, 0], [56, 0], [56, -24], [56, 0], [84, 0]]),
+  read: wave('base', 'small low blip', [[0, 0], [34, 0], [42, -9], [50, 0], [84, 0]]),
+  command: wave('base', 'medium flat-topped pulse', [[0, 0], [14, 0], [19, -34], [45, -34], [50, 0], [84, 0]]),
+  'command-fail': wave('bad', 'flat-topped pulse with a dip below the baseline', [[0, 0], [14, 0], [19, -34], [45, -34], [50, 0], [56, 20], [66, 20], [72, 0], [84, 0]]),
+  'test-pass': wave('ok', 'tall clean spike between two small dips', [[0, 0], [24, 0], [29, 8], [38, -88], [47, 14], [52, 0], [84, 0]]),
+  'test-fail': wave('bad', 'tall jagged double spike plunging far below the baseline', [[0, 0], [12, 0], [16, 8], [22, -80], [27, -24], [32, -70], [38, 52], [43, -14], [48, 30], [54, 0], [84, 0]]),
+  'test-unknown': wave('base', 'tall spike with a gap at its tip', [[0, 0], [24, 0], [29, 8], [38, -84], [46, -84, 1], [55, 14], [60, 0], [84, 0]]),
+  'edit-applied': wave('edit', 'sharp biphasic stroke, down first then up', [[0, 0], [24, 0], [30, 30], [38, -46], [44, 0], [84, 0]]),
+  'edit-cancelled': wave('muted', 'the edit stroke as a dashed line', [[0, 0], [24, 0], [26, 10], [27, 15, 1], [30, 30], [31.9, 12], [32.7, 4, 1], [34.6, -14], [35.5, -22, 1], [38, -46], [40.6, -26], [41.7, -18, 1], [43.5, -4], [44, 0, 1], [84, 0]]),
+  stop: wave('base', 'short raised plateau ending in a bar', [[0, 0], [24, 0], [28, -16], [50, -16], [50, -34], [50, 0], [84, 0]]),
+  guard: wave('bad', 'heart glyph with two ripple rings on the line', [[0, 0], [24, 0], [33, -26], [42, -12], [51, -26], [60, 0], [84, 0]], GUARD_MARKS),
+  'unpaired-pre': wave('base', 'rises and stops in mid-air', [[0, 0], [20, 0], [28, -14], [50, -14], [56, 0, 1], [84, 0]]),
+  'unpaired-post': wave('base', 'starts in mid-air', [[0, 0], [34, -14, 1], [56, -14], [64, 0], [84, 0]]),
+  other: wave('base', 'tiny dot on the baseline', [[0, 0], [84, 0]], [{ type: 'circle', cx: 42, cy: 0, r: 3, class: 'other-dot' }]),
+  'tail-beat': wave('bad', 'one heartbeat per slot (tail, UNVERIFIED)', [[0, 0], [8, 0], [12, -6], [16, 0], [26, 0], [30, 8], [35, -58], [40, 12], [44, 0], [54, 0], [60, -10], [66, -14], [72, -10], [78, 0], [84, 0]]),
+  'tail-rest': wave('base', 'flat line (tail, VERIFIED, NO_CHANGES)', [[0, 0], [84, 0]]),
+};
+
+export const TAIL_SHAPES = ['tail-beat', 'tail-rest'];
+
+export function waveFor(shape) {
+  return Object.hasOwn(WAVES, shape) ? WAVES[shape] : WAVES.other;
+}
+
+export function tailSlotsFor(viewportWidth, stepCount) {
+  return Math.max(TAIL_MIN_SLOTS, Math.ceil(viewportWidth / SLOT_WIDTH) - stepCount);
+}
+
+// At most one decimal, no trailing zero.
+const num = (n) => String(Math.round(n * 10) / 10);
+
+function pathOf(points) {
+  return points.map((p, i) => `${i === 0 || p.gap ? 'M' : 'L'}${num(p.x)},${num(p.y)}`).join('');
+}
+
+/**
+ * @param {string[]} shapes Step shape ids in order
+ * @param {'beat'|'rest'} tailKind
+ * @param {number} tailSlots
+ */
+export function assemble(shapes, tailKind, tailSlots) {
+  const tailShape = tailKind === 'beat' ? 'tail-beat' : 'tail-rest';
+  const ids = [...shapes, ...Array.from({ length: tailSlots }, () => tailShape)];
+  const points = [];
+  const slots = [];
+  const toneStops = [];
+  const width = ids.length * SLOT_WIDTH;
+  ids.forEach((id, i) => {
+    const w = waveFor(id);
+    const x0 = i * SLOT_WIDTH;
+    const x1 = x0 + SLOT_WIDTH;
+    slots.push({ shape: id, x0, x1, tone: w.tone });
+    toneStops.push({ offset: x0 / width, tone: w.tone }, { offset: x1 / width, tone: w.tone });
+    w.points.forEach((p, j) => {
+      if (i > 0 && j === 0) return;
+      points.push({ x: x0 + p[0], y: BASELINE_Y + p[1], gap: p[2] === 1 ? 1 : 0 });
+    });
+  });
+  const tailX0 = shapes.length * SLOT_WIDTH;
+  const tailPoints = tailKind === 'beat' ? points.filter((p) => p.x >= tailX0) : [];
+  return {
+    d: pathOf(points),
+    width,
+    height: PLOT_HEIGHT,
+    points,
+    gapCount: points.filter((p) => p.gap).length,
+    slots,
+    tail: { kind: tailKind, x0: tailX0, x1: width },
+    toneStops,
+    tailD: pathOf(tailPoints),
+  };
+}
+
+// New scrollLeft that shows the slot: unchanged when it is fully visible, else centred.
+export function scrollLeftFor(slotIndex, viewportWidth, scrollLeft) {
+  const x0 = slotIndex * SLOT_WIDTH;
+  if (x0 >= scrollLeft && x0 + SLOT_WIDTH <= scrollLeft + viewportWidth) return scrollLeft;
+  return Math.max(0, x0 + SLOT_WIDTH / 2 - viewportWidth / 2);
+}

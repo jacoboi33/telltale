@@ -33,7 +33,7 @@ Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 
   - **Validates: Properties 8, 9 and 10**
   - _Requirements: 2.14, 2.18, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 5.13, 5.14, 5.15, 5.16, 5.17, 6.2, 6.6, 6.12, 6.13_
 
-- [ ] 2. Waveforms, path assembly and the shape table (pure)
+- [x] 2. Waveforms, path assembly and the shape table (pure)
   - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
   - Write `internal/viewer/test/ecg.test.mjs` first, from the table in design.md ("Waveforms"): one example per shape id checking its exact point list; the 16 Step shapes plus `tail-beat` and `tail-rest` are pairwise different (points and marks); every waveform starts at `[0,0]`, ends at `[84,0]`, has non-decreasing `x` in `[0,84]`, `y` in `[-90,54]` and no gap on its first point; the height ordering, the dip depths, the single gap of `test-unknown`, the down-then-up order of `edit-applied` and the gap points of `edit-cancelled` (Property 5); `assemble` on the 8 sample shapes with a `rest` tail of 3 gives width `924`, first point `(0,100)`, last point `(924,100)`, the `d` string starts with `M0,100`, and one `M` plus the number of gap points; `tailSlotsFor(1240, 8)` is 7 and `tailSlotsFor(300, 8)` is 3; `scrollLeftFor` returns the current value for a visible slot and a centred value (never below 0) for a hidden one.
   - **Property 1: The ECG path never moves left** (seeded, 100+ iterations, random shape lists and tail kinds).
