@@ -19,13 +19,19 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Write `README.md`. The README test from task 1 must pass.
   - _Requirements: 1.1 to 1.8_
 
+- [x] 4. README: the stop guard paragraph
+  - Test first: the last paragraph of the stop guard section says the agent can still decline, tells the unbundled run (told not to run anything, Kiro said a hook had asked for tests but it would follow the user's instruction, UNVERIFIED), and says "Said done, never tested" was recorded with the guard off; the sample list says so too.
+  - Then rewrite that paragraph and the sample line. Check `docs/demo-script.md` agrees (it already says the guard was off).
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
 {
   "waves": [
     { "id": 0, "tasks": ["1", "2"] },
-    { "id": 1, "tasks": ["3"] }
+    { "id": 1, "tasks": ["3"] },
+    { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" }
   ]
 }
 ```

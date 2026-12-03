@@ -221,3 +221,42 @@ func TestPagesWorkflow(t *testing.T) {
 		}
 	}
 }
+
+// The "Said done, never tested" sample was recorded with `telltale init --no-guard`, so the
+// guard never spoke in it. The README must not use it as an example of the agent declining.
+func TestReadmeSaysTheUntestedSampleHadNoGuard(t *testing.T) {
+	readme := readRepoFile(t, "README.md")
+	start := strings.Index(readme, "## The stop guard")
+	if start < 0 {
+		t.Fatal("README has no stop guard section")
+	}
+	section := readme[start:]
+	if end := strings.Index(section[3:], "\n## "); end >= 0 {
+		section = section[:end+3]
+	}
+	paras := strings.Split(strings.TrimSpace(section), "\n\n")
+	last := paras[len(paras)-1]
+	for _, want := range []string{
+		"can still decline",
+		"told Kiro not to run anything",
+		"a hook had asked for tests",
+		"follow the user's instruction",
+		"UNVERIFIED",
+		"not bundled",
+		`"Said done, never tested"`,
+		"guard off",
+	} {
+		if !strings.Contains(last, want) {
+			t.Errorf("last paragraph of the stop guard section lacks %q:\n%s", want, last)
+		}
+	}
+	i := strings.Index(last, `"Said done, never tested"`)
+	if i >= 0 && !strings.Contains(last[i:], "guard off") {
+		t.Errorf("the paragraph does not say the sample was recorded with the guard off:\n%s", last)
+	}
+	for _, line := range strings.Split(readme, "\n") {
+		if strings.Contains(line, "Said done, never tested](") && !strings.Contains(line, "guard off") {
+			t.Errorf("the sample list does not say the guard was off: %s", line)
+		}
+	}
+}

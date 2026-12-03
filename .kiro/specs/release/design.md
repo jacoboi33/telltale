@@ -28,3 +28,9 @@ Only files at the repository root, in `.github/workflows/` and one Go test are a
 `ci.yml` has one job on `ubuntu-latest` using `actions/checkout@v4`, `actions/setup-go@v5` with `go-version-file: go.mod`, and `actions/setup-node@v4` with Node 22. The test checks that every `uses:` line is pinned to `@v<number>`.
 
 `pages.yml` has a `build` job (checkout, setup-go, `go build`, `telltale site --out _site`, `actions/upload-pages-artifact@v3`) and a `deploy` job (`actions/deploy-pages@v4`, environment `github-pages`).
+
+## Amendments (2026-12-03, fix round)
+
+### 4. The stop guard paragraph (task 4)
+
+The README used the bundled sample "Said done, never tested" as the example of an agent declining. That sample was recorded with `telltale init --no-guard`, so the guard never spoke in it. The paragraph now tells what happened in a run that is not bundled (the user had said not to run anything; Tell-Tale spoke; Kiro answered that a hook had asked for tests but it would follow the user's instruction; the session ended UNVERIFIED), and says the sample was recorded with the guard off. The sample list says the same. `TestReadmeSaysTheUntestedSampleHadNoGuard` checks both.

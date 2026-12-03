@@ -11,7 +11,7 @@ Tell-Tale records a Kiro session through Kiro's hooks. It gives a verdict (VERIF
 Live demo: DEMO_URL
 
 - [Fixed and proven](DEMO_URL/?sample=proven): Kiro saw the test fail, fixed the bug and ran the tests again.
-- [Said done, never tested](DEMO_URL/?sample=untested): Kiro changed the code and stopped. Nothing shows the change works.
+- [Said done, never tested](DEMO_URL/?sample=untested): recorded with the guard off. Kiro changed the code and stopped. Nothing shows the change works.
 - [Caught at the door](DEMO_URL/?sample=caught): Kiro tried to finish without testing, Tell-Tale spoke up, and Kiro ran the tests.
 
 Demo script: [docs/demo-script.md](docs/demo-script.md)
@@ -150,7 +150,7 @@ telltale: mathx/median.go was edited and no test command was run, so nothing sho
 
 The guard speaks once per state of the code: it stays silent until the agent changes something again. It speaks at most three times in a session. It also records its own event, which the viewer shows as a heart on the strip.
 
-The guard tells the agent. It does not lock anything, and the agent can still decline. The bundled sample "Said done, never tested" is a session where the user had told Kiro not to run anything. Kiro made the edit and ran no tests. The session ended UNVERIFIED, and the verdict says so.
+The guard tells the agent. It does not lock anything, and the agent can still decline. We saw that in a run that is not bundled: the user had told Kiro not to run anything. Tell-Tale spoke, and Kiro answered that a hook had asked for tests but it would follow the user's instruction. The session ended UNVERIFIED. The bundled sample "Said done, never tested" is not that run. It was recorded with the guard off (`telltale init --no-guard`), so the guard never spoke in it.
 
 ## How it works
 
