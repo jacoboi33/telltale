@@ -16,7 +16,7 @@ This spec packages Tell-Tale for release: a README, a licence, two GitHub workfl
 2. THE README SHALL use plain words and short sentences, and SHALL contain no marketing adjectives and no emoji.
 3. EVERY command, flag, rule id, message, number and output in the README SHALL have been checked against the code or by running the binary built from this repository.
 4. THE README SHALL NOT describe anything that is not built.
-5. THE README SHALL keep the literal placeholder `DEMO_URL` where the live demo address goes.
+5. THE README SHALL keep the literal placeholder `DEMO_URL` where the live demo address goes until release; at release (2026-12-03) it was replaced with `https://jacoboi33.github.io/telltale/`.
 6. THE README SHALL name Go 1.27.1 as the minimum, the value in `go.mod`.
 7. THE README SHALL list every rule id defined in `internal/rules` with its severity and a plain-words sentence, and SHALL say that a note never changes the verdict.
 8. THE README SHALL state its limits: Kiro CLI 3.8.1 (V3 hooks) on macOS only, no timestamps or ids in hook payloads, edit-tool edits only outside a git work tree, the test commands that are recognised, that a passing run does not prove coverage, and that Windows is untested.

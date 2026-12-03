@@ -8,11 +8,11 @@ Tell-Tale records a Kiro session through Kiro's hooks. It gives a verdict (VERIF
 
 ## Try it without installing
 
-Live demo: DEMO_URL
+Live demo: https://jacoboi33.github.io/telltale/
 
-- [Fixed and proven](DEMO_URL/?sample=proven): Kiro saw the test fail, fixed the bug and ran the tests again.
-- [Said done, never tested](DEMO_URL/?sample=untested): recorded with the guard off. Kiro changed the code and stopped. Nothing shows the change works.
-- [Caught at the door](DEMO_URL/?sample=caught): Kiro tried to finish without testing, Tell-Tale spoke up, and Kiro ran the tests.
+- [Fixed and proven](https://jacoboi33.github.io/telltale/?sample=proven): Kiro saw the test fail, fixed the bug and ran the tests again.
+- [Said done, never tested](https://jacoboi33.github.io/telltale/?sample=untested): recorded with the guard off. Kiro changed the code and stopped. Nothing shows the change works.
+- [Caught at the door](https://jacoboi33.github.io/telltale/?sample=caught): Kiro tried to finish without testing, Tell-Tale spoke up, and Kiro ran the tests.
 
 Demo script: [docs/demo-script.md](docs/demo-script.md)
 
