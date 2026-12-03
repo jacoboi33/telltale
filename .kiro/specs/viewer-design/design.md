@@ -840,7 +840,7 @@ When the recordings arrive, the first line's `file` becomes `proven.export.json`
 - **A26.** Samples are probed with a full fetch of each listed file at load. They are small, and the browser cache answers the second fetch when the user picks one.
 - **A27.** Until `proven.export.json` exists, the first sample is the old `median-fix` export. It has no `test_outcome`, so by A19 its two test runs read "result unavailable" and the page shows VERIFIED with no story. This is a known gap that the replacement of one line of `index.json` closes.
 
-## Amendments (2026-12-04, third round: live recordings)
+## Amendments (2026-12-03, third round: live recordings)
 
 Three sessions recorded live in Kiro are bundled as `proven`, `untested` and `caught`. Tasks 18-24 follow from trying the merged build in Chrome with them.
 
@@ -883,7 +883,7 @@ Chrome showed a header over a blank page when a module failed to load, because e
 `noticesModel` words the footer note for a person: a sanitized export says "Sanitized export: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized export from this machine." The top bar for an unsanitized export that is not on localhost keeps "This export is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
 
 
-## Amendments (2026-12-05, fourth round: a long real session)
+## Amendments (2026-12-03, fourth round: a long real session)
 
 Tasks 25-30. The recorded round-three session (111 steps, 107 shell commands of up to 115 lines) made a page 151,000 px tall: every evidence row, the verdict band and the detail title quoted the whole command, 25 finding cards were stacked, and on load the window jumped down to the selected step. The recorder now gives every command a `label` (recorder-and-verdict task 40) and every rule at most one finding (task 42). The heart monitor is not changed.
 

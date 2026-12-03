@@ -264,6 +264,11 @@
   - Tests first: a synthetic session of 5,000 events in a temp database; `telltale verdict` and `telltale export` each finish in under 2 seconds (skipped under `-short`).
   - **Done when:** `go test ./...` passes.
 
+- [x] 45. Dates in the documents (R6)
+  - Tests first: `TestNoDocumentCarriesAFutureDate` reads every `.md` under `.kiro/` and `docs/` and `README.md` and fails on an ISO date after today; `futureDates` has its own test.
+  - Then correct the amendment headings dated after 2026-12-03 in this spec's and viewer-design's design.md to 2026-12-03.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -343,7 +348,8 @@
       "id": 15,
       "tasks": ["40", "41", "42", "43", "44"],
       "description": "Eighth round (a long real session): labels (40), then the check rule (41, needs 40), one finding per rule (42), short summary and output (43, needs 41 and 42), scale (44, needs 41)"
-    }
+    },
+    { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" }
   ]
 }
 ```

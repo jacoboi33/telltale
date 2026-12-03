@@ -881,7 +881,7 @@ Rule now: a failed test run is answered by any later command that is a test run,
 
 The sample index lists three recordings and two had never been added, so the static site would have probed two missing files and shown one sample. They are now `sample/untested.export.json` (the `stop-exit2-ignored` session: an edit, a stop, no test run) and `sample/caught.export.json` (the same session plus a `Stop` that `stop-guard` blocked once, so the export has the guard event). Both were produced by the binary itself in a directory named `toy-go` and exported with `--sanitize`, so their `cwd` is `$PROJECT` and `project_name` is `toy-go`. The project was not a git work tree, so both carry `CHANGE_TRACKING_LIMITED`, which is what such a recording says.
 
-## Amendments (2026-12-04, seventh round: live recordings)
+## Amendments (2026-12-03, seventh round: live recordings)
 
 Tasks 36-39. Three sessions recorded live in Kiro and shown in Chrome.
 
@@ -928,7 +928,7 @@ Outcome (`DecideOutcome`) reads the TAP summary that `node --test` prints when i
 `make test` and `make check` have no output markers of their own: they run whatever the Makefile says. Their outcome follows the general rules, which for them means the exit code: non-zero is failed, 0 with the target as the last thing the command does is passed, a pipe after it or no exit code is Unavailable. Failure markers in their output still make a run failed (a Makefile that runs `go test` prints `--- FAIL`).
 
 
-## Amendments (2026-12-05, eighth round: a long real session)
+## Amendments (2026-12-03, eighth round: a long real session)
 
 Tasks 40-44. Tell-Tale's own hooks recorded the Kiro session that built round three of this repository: 218 events, 107 shell commands, edits made with python and `cat` heredocs. `verdict` printed 51 KB because every sentence quoted the whole command.
 
@@ -972,3 +972,9 @@ Every rule produces at most one finding (`FAILED_CHECK_NOT_RERUN` was the last t
 ### 44. Scale (task 44)
 
 `TestVerdictAndExportOfFiveThousandEventsAreFast` records a 5,000-event synthetic session in a temp database (prompts, paired and permission-gated shell commands with failed checks, test runs, cached results and a heredoc, edits, and a 40-entry working-tree snapshot with each tool result) and requires `runVerdict` and `runExport` to finish in under 2 seconds each. It is skipped under `-short`. Measured on this machine (darwin/arm64): verdict 143 ms, export 216 ms. No change to the code was needed; the check rule keeps a map of passing checks per tool and goes through the commands once from the end.
+
+## Amendments (2026-12-03, ninth round: a fix round)
+
+### 45. Dates in the documents (task 45)
+
+The amendment headings of the seventh and eighth rounds here, and of the third and fourth rounds in viewer-design, said a day after the real one (two different later days). Those rounds were all done on 2026-12-03. The headings are corrected, and `TestNoDocumentCarriesAFutureDate` fails on any ISO date later than the day the test runs in `.kiro/`, `docs/` and `README.md`. A date is written only after running `date`.
