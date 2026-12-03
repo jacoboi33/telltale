@@ -36,6 +36,10 @@ func Open(dbPath string) (*Store, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
+	// SQLite has one writer at a time. With a single connection, goroutines
+	// sharing this Store queue in database/sql instead of contending for the
+	// file lock, where busy_timeout would fail the late ones with SQLITE_BUSY.
+	db.SetMaxOpenConns(1)
 	if err := migrate(db); err != nil {
 		db.Close()
 		return nil, fmt.Errorf("migrate database: %w", err)

@@ -2,7 +2,10 @@ module github.com/jacoboi33/telltale
 
 go 1.27.1
 
-require modernc.org/sqlite v1.60.1
+require (
+	modernc.org/sqlite v1.60.1
+	pgregory.net/rapid v1.3.0
+)
 
 require (
 	github.com/dustin/go-humanize v1.0.1 // indirect

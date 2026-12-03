@@ -20,7 +20,7 @@
   - **Requirements:** REQ-1 (AC 1–7), REQ-9 (AC 48–54)
   - **Done when:** `go test ./internal/store/` passes.
 
-- [ ] 3. Concurrent sequence-number property test (P1)
+- [x] 3. Concurrent sequence-number property test (P1)
   - Add `pgregory.net/rapid` to `go.mod`.
   - Write `internal/store/seq_prop_test.go` with a `rapid` property test: open one `Store` in a temp dir, concurrently record N events (N drawn 5..50) for one session using N goroutines, wait, query `SELECT seq FROM events ORDER BY seq`, assert result is exactly 1..N (no gaps, no duplicates).
   - Write a second property: two independent sessions concurrently, assert each is 1..N₁ and 1..N₂.

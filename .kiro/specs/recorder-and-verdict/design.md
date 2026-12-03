@@ -500,6 +500,8 @@ Two concurrent `telltale record` calls for the same session race to assign the n
 
 For different sessions, no serialisation is needed; each session's sequence is independent.
 
+Within one process, a `Store` holds a single SQLite connection (`db.SetMaxOpenConns(1)`). Goroutines sharing a `Store` queue in `database/sql`, which has no deadline. Across processes, `BEGIN IMMEDIATE` plus `busy_timeout(5000)` serialise writers, so a `record` process gives up with `SQLITE_BUSY` only after waiting 5 s for the lock. (Amended in task 3: with the default unbounded pool, the P1 property test with about 100 goroutines on one `Store` failed with `SQLITE_BUSY` at exactly the 5 s timeout under `-race`, because every connection contended for the file lock. Sequence numbers were never wrong; late writers timed out.)
+
 SQLite in WAL mode allows concurrent readers and one writer. `record` is a writer; `verdict`, `export`, `sessions`, and `open` are readers and do not need transactions.
 
 ## Property-based testing library
