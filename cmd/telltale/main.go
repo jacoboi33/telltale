@@ -2,9 +2,11 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"os"
+	"os/signal"
 )
 
 func main() {
@@ -14,7 +16,7 @@ func main() {
 // run dispatches a subcommand and returns the process exit code.
 func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
-		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export> ...")
+		fmt.Fprintln(stderr, "usage: telltale <record|stop-guard|verdict|export|init|sessions|open> ...")
 		return 1
 	}
 	wd, err := os.Getwd()
@@ -31,6 +33,14 @@ func run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return runVerdict(args[1:], stdout, stderr, wd)
 	case "export":
 		return runExport(args[1:], stdout, stderr, wd)
+	case "init":
+		return runInit(args[1:], stdout, stderr, wd)
+	case "sessions":
+		return runSessions(args[1:], stdout, stderr, wd)
+	case "open":
+		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer stop()
+		return runOpen(ctx, args[1:], stdout, stderr, wd)
 	default:
 		fmt.Fprintf(stderr, "telltale: unknown command %q\n", args[0])
 		return 1

@@ -680,3 +680,11 @@ Six problems were identified in a spec review. All three documents (requirements
 ### Task 11: `export` defaults the session and the output
 
 REQ-5 shows `--session` and `--out` as required. `export` follows `verdict` instead: without `--session` it uses the most recent session, and without `--out` it writes the JSON to stdout. An unknown session exits 1 before any file is touched. With `--sanitize` the home directory comes from `os.UserHomeDir()` and the project root from the session's stored `cwd` (not the process working directory); the redaction count goes to stderr as `telltale: N redactions made`. Without `--sanitize` stderr is silent. `verdict` and `export` share one `loadSession` helper in `cmd/telltale`.
+
+### Task 12: `init`, `sessions` and `open` details the design left open
+
+- **Hook file format.** No Kiro hook-file schema is documented in the spec or the fixtures, so `init` writes `{"name": "telltale", "hooks": {"<Event>": [{"command": "telltale record"}]}}` with `Stop` mapped to `telltale stop-guard`. This shape is an assumption, not measured against Kiro; check it against Kiro's loader before relying on it.
+- **`init` output.** It prints `wrote .kiro/hooks/telltale.json`, and `updated .gitignore` only when it changed that file. A refused `init` (file exists, no `--force`) touches nothing, including `.gitignore`.
+- **`sessions` without a database** prints nothing and exits 0, the same as an empty database. Like `verdict` it reads `<working directory>/.telltale/telltale.db` and never creates it. Start time is UTC with microseconds. A session with no events shows `UNKNOWN`. `--json` prints `[]` when there are none.
+- **`open`** resolves the session once at start (unknown session or missing database exits 1 before listening), then rebuilds `/export.json` on each request so a live session shows new events. `--port 0` picks a free port and the printed URL shows the real one. It accepts only GET and HEAD, serves only the embedded files, and shuts down on Ctrl-C. A port already in use exits 1 with the error on stderr.
+- **Viewer package.** `internal/viewer` exports `Files` (`embed.FS`) holding `index.html`, a placeholder. The task needs no `node --test` since the placeholder has no script.

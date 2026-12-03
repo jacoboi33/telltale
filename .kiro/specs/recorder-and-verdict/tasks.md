@@ -81,7 +81,7 @@
   - **Requirements:** REQ-5 (AC 27–33)
   - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 12. `telltale init`, `telltale sessions`, `telltale open`
+- [x] 12. `telltale init`, `telltale sessions`, `telltale open`
   - Write `cmd/telltale/init.go`, `cmd/telltale/sessions.go`, `cmd/telltale/open.go`.
   - Write `internal/viewer/index.html` (placeholder HTML5 document) and `internal/viewer/embed.go` with `//go:embed index.html`.
   - Write integration tests: `init` creates `.kiro/hooks/telltale.json` and appends `.telltale/` to `.gitignore`; `init` without `--force` exits 1; `init --force` overwrites; `sessions` on empty db prints nothing; `sessions` after two sessions prints two lines; `open` on a free port returns 200 for `GET /` and valid JSON for `GET /export.json`.
