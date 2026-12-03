@@ -1,6 +1,6 @@
 # Implementation Plan: Release
 
-Each task is test first and is done when `go test ./...` passes after the last edit. The release work also runs gofmt, `go vet ./...`, `node --test internal/viewer/` and `bash scripts/smoke.sh`.
+Each task is test first and is done when `go test ./...` passes after the last edit. The release work also runs gofmt, `go vet ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
 
 Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, because the README links use them. Then tasks 1 to 3.
 
@@ -39,6 +39,11 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then replace the real user name in `longsession_test.go`, `export_test.go`, `label_test.go` and the recorder-and-verdict design.md with `somebody`, and the other fake home names in the export tests likewise.
   - **Done when:** `go test ./...` passes.
 
+- [x] 8. Viewer tests on Node 22
+  - Test first: `TestCIWorkflow` wants `make test-viewer` in `ci.yml`; `TestViewerTestsRunThroughMake` fails if README.md has `node --test internal/viewer/` followed by a space, newline or backtick, lacks `make test-viewer` or "Node 20 or newer", or the Makefile lacks the target.
+  - Then add the Makefile target `test-viewer`, use it in `ci.yml`, and replace the directory form in the README and the release spec.
+  - **Done when:** `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -49,7 +54,8 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
     { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" },
     { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" },
     { "id": 4, "tasks": ["6"], "description": "Review round: Go coverage" },
-    { "id": 5, "tasks": ["7"], "description": "Release round: home paths" }
+    { "id": 5, "tasks": ["7"], "description": "Release round: home paths" },
+    { "id": 6, "tasks": ["8"], "description": "CI fix: viewer tests on Node 22" }
   ]
 }
 ```

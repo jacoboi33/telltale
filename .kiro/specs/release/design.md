@@ -59,3 +59,11 @@ Measured on 2026-12-03 with `CGO_ENABLED=0 go test -count=1 -coverprofile=/tmp/c
 `go tool cover -func=/tmp/cover.out | tail -1` prints `total: (statements) 92.2%`.
 
 Only `internal/store` was under 85%. Its uncovered lines were error returns. The tests added (`internal/store/failure_test.go`) cover the ones that matter: a write that fails half way leaves no session row and no used sequence number (rollback); a file that is not a database is reported and left byte for byte as it was; a database from before `tree_state` is upgraded with its events kept; a stored time that cannot be read is an error and not a zero time; every method on a closed store returns an error; a bad path (a parent that is a file, a directory where the file belongs) is reported. The lines left are wrapped errors that need the disk to fail mid-query, which a test cannot cause without a fake driver. `cmd/telltale` is under 85% but is not in `internal/`; its lowest functions are `main` and `run` (wiring), `launchBrowser` (starts the real opener) and error returns in `runInit`, `writeFileAtomic` and `runSessions`.
+
+## Amendments (2026-12-03, CI fix)
+
+### 8. Viewer tests on Node 22 (task 8)
+
+CI failed at the "viewer tests" step. `node --test internal/viewer/` searches the directory on Node 20 but Node 22 treats it as a module path and stops with "Cannot find module .../internal/viewer". The command `node --test internal/viewer/test/*.test.mjs`, with the shell expanding the pattern, passed on Node 20.11, 22.23, 24.18 and 25.8, each with 614 tests. The directory form reported 618 on Node 20 only because four helper files (`cssrules.mjs`, `fixtures.mjs`, `rng.mjs`, `steps.reference.mjs`) were each counted as a passing test.
+
+The Makefile target `test-viewer` runs the file-list form, and `ci.yml` and the README call `make test-viewer`. The README's Development section says it needs Node 20 or newer. Requirement 3.1 and the tasks.md header name `make test-viewer`. Older spec text that records what was run at the time keeps the directory form. `TestViewerTestsRunThroughMake` fails if the README has the directory form again.

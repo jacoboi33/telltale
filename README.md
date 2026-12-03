@@ -186,7 +186,7 @@ Whether a test run passed is read from its output as well as its exit code, beca
 
 ```
 make test                    # gofmt check, go vet, go test ./...
-node --test internal/viewer/ # the viewer's tests
+make test-viewer             # the viewer's tests (needs Node 20 or newer)
 bash scripts/smoke.sh        # builds the binary and replays recorded sessions (needs go, jq, perl, git)
 ```
 

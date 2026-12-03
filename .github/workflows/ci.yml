@@ -25,6 +25,6 @@ jobs:
       - name: go test
         run: go test ./...
       - name: viewer tests
-        run: node --test internal/viewer/
+        run: make test-viewer
       - name: smoke test
         run: bash scripts/smoke.sh

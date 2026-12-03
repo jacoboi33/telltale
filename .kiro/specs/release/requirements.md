@@ -27,7 +27,7 @@ This spec packages Tell-Tale for release: a README, a licence, two GitHub workfl
 
 ### Requirement 3: CI
 
-1. ON push and pull request, THE workflow `.github/workflows/ci.yml` SHALL set up Go from `go.mod` and Node 22, and run the gofmt check, `go vet ./...`, `go test ./...`, `node --test internal/viewer/` and `bash scripts/smoke.sh`.
+1. ON push and pull request, THE workflow `.github/workflows/ci.yml` SHALL set up Go from `go.mod` and Node 22, and run the gofmt check, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
 2. EVERY action in a workflow SHALL be pinned to a major version.
 
 ### Requirement 4: Pages demo

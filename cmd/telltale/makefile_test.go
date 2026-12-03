@@ -30,14 +30,14 @@ func makefileRecipes(t *testing.T) map[string][]string {
 	return recipes
 }
 
-func TestMakefileHasExactlyBuildTestInstall(t *testing.T) {
+func TestMakefileHasExactlyTheDocumentedTargets(t *testing.T) {
 	recipes := makefileRecipes(t)
 	var got []string
 	for k := range recipes {
 		got = append(got, k)
 	}
 	sort.Strings(got)
-	if want := []string{"build", "install", "test"}; !reflect.DeepEqual(got, want) {
+	if want := []string{"build", "install", "test", "test-viewer"}; !reflect.DeepEqual(got, want) {
 		t.Fatalf("targets = %v, want %v", got, want)
 	}
 }

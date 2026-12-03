@@ -199,7 +199,7 @@ func TestCIWorkflow(t *testing.T) {
 		"push:", "pull_request:",
 		"go-version-file: go.mod", "node-version: 22",
 		"gofmt -l .", "go vet ./...", "go test ./...",
-		"node --test internal/viewer/", "bash scripts/smoke.sh",
+		"make test-viewer", "bash scripts/smoke.sh",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("ci.yml lacks %q", want)
@@ -280,5 +280,24 @@ func TestReadmeInstallSaysTheToolchainDownloads(t *testing.T) {
 		if !strings.Contains(next, want) {
 			t.Errorf("the line after the go install block lacks %q: %s", want, next)
 		}
+	}
+}
+
+// `node --test internal/viewer/` works on Node 20 and fails on Node 22 ("Cannot find module").
+// The Makefile target expands the file list in the shell, which every Node from 20 on accepts.
+func TestViewerTestsRunThroughMake(t *testing.T) {
+	readme := readRepoFile(t, "README.md")
+	if m := regexp.MustCompile("node --test internal/viewer/[ \n`]").FindString(readme); m != "" {
+		t.Errorf("README.md has the directory form %q, which fails on Node 22; use make test-viewer", m)
+	}
+	if !strings.Contains(readme, "make test-viewer") {
+		t.Error("README.md does not name make test-viewer")
+	}
+	if !strings.Contains(readme, "Node 20 or newer") {
+		t.Error("README.md does not say the viewer tests need Node 20 or newer")
+	}
+	makefile := readRepoFile(t, "Makefile")
+	if !strings.Contains(makefile, "test-viewer:\n\tnode --test internal/viewer/test/*.test.mjs\n") {
+		t.Error("Makefile has no test-viewer target that runs node --test on the test files")
 	}
 }

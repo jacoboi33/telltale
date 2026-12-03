@@ -6,5 +6,8 @@ test:
 	go vet ./...
 	CGO_ENABLED=0 go test ./...
 
+test-viewer:
+	node --test internal/viewer/test/*.test.mjs
+
 install:
 	go install ./cmd/telltale
