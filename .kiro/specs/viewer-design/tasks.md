@@ -310,7 +310,8 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 17, "tasks": ["31"], "description": "Release round (links into the viewer)" },
     { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" },
     { "id": 19, "tasks": ["34"], "description": "Fix round: boot check" },
-    { "id": 20, "tasks": ["35"], "description": "Fix round: no-findings spacing" }
+    { "id": 20, "tasks": ["35"], "description": "Fix round: no-findings spacing" },
+    { "id": 21, "tasks": ["36", "37", "38", "39", "40", "41", "42", "43", "44"], "description": "Review round: independent of each other; 44 measures after the rest" }
   ]
 }
 ```

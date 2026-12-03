@@ -405,7 +405,8 @@
       "tasks": ["40", "41", "42", "43", "44"],
       "description": "Eighth round (a long real session): labels (40), then the check rule (41, needs 40), one finding per rule (42), short summary and output (43, needs 41 and 42), scale (44, needs 41)"
     },
-    { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" }
+    { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" },
+    { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" }
   ]
 }
 ```

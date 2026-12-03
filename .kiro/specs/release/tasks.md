@@ -42,7 +42,8 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
     { "id": 0, "tasks": ["1", "2"] },
     { "id": 1, "tasks": ["3"] },
     { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" },
-    { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" }
+    { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" },
+    { "id": 4, "tasks": ["6"], "description": "Review round: Go coverage" }
   ]
 }
 ```
