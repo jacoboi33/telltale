@@ -1,7 +1,7 @@
 // Entry point. Owns the single state object. All mutation goes through the
 // named functions below; later tasks add select, selectFinding and the renderers.
 import { createState } from './state.js';
-import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession } from './loader.js';
+import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession, isStaticMode } from './loader.js';
 import { mergeSessions, switchSample } from './sessions.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
@@ -182,13 +182,14 @@ async function start() {
   keyboard.mount(navigate);
   detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
+  const staticMode = isStaticMode(document);
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;
-  });
+  }, undefined, { staticMode });
   state.loading = false;
   localMode = result.localMode;
   state.samples = result.samples ?? [];
-  if (localMode) state.projectSessions = await loadProjectSessions((u) => fetch(u));
+  if (localMode) state.projectSessions = await loadProjectSessions((u) => fetch(u), { staticMode });
   document.body.dataset.mode = localMode ? 'local' : 'static';
   addSessions(result.sessions);
   setError(result.error ? [result.error] : []);

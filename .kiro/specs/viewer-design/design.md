@@ -874,3 +874,7 @@ Chrome showed a header over a blank page when a module failed to load, because e
 
 `index.html` carries `<p id="loading" class="loading-line">Loading the session...</p>`, muted, until the first `render()`, which hides it. The live region `#status` keeps its text for screen readers and is visually hidden, so the page shows one loading line, not two. The scripts' test runs `boot.js` in a `node:vm` context with a stub `document` and a recorded `setTimeout`, so no browser or DOM library is needed.
 
+### 23. Static mode in the loader (task 23)
+
+`telltale site` writes `<meta name="telltale-mode" content="static">` into its `index.html` (recorder-and-verdict task 38). `isStaticMode(document)` in `loader.js` is true only for that meta with the content `static`; a missing meta, another content, or no `document` (Node) is false. `app.js` calls it once and hands the result to `loadInitial(..., { staticMode })` and `loadProjectSessions(..., { staticMode })`. In static mode `loadInitial` does not request `/export.json` (it starts with `sample/index.json`, and ignores any answer a host might give to `/export.json`), and `loadProjectSessions` returns `[]` without a request. The visitor's browser then logs no 404 for either file. Without the marker nothing changes: `/export.json` is asked first, and the page `telltale open` serves has no marker.
+

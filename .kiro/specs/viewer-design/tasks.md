@@ -180,7 +180,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: a classic `js/boot.js` loaded with `defer` and no module; after 4 seconds it writes "The viewer did not start. Reload the page." into the main area unless `<html data-telltale-started>` is set; `app.js` sets it at start; "Loading the session..." shows until the first render; CSP unchanged.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
-- [ ] 23. Static mode: the loader skips `/export.json` and `/sessions.json`
+- [x] 23. Static mode: the loader skips `/export.json` and `/sessions.json`
   - Tests first: with `<meta name="telltale-mode" content="static">` present the loader makes neither request and goes to the samples; without it nothing changes.
   - **Done when:** `node --test internal/viewer/` passes.
 

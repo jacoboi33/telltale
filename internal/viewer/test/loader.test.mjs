@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadInitial, loadFiles, loadSample } from '../js/loader.js';
+import { loadInitial, loadFiles, loadSample, loadProjectSessions, isStaticMode } from '../js/loader.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 const sampleText = read('test/fixtures/legacy-median-fix.export.json');
@@ -252,4 +252,70 @@ test('the real sample/index.json lists three samples and loads the first one tha
   const r = await loadInitial(fakeFetch(table), () => {}, () => {});
   assert.equal(r.sessions[0].fileName, idx[0].file);
   assert.deepEqual(r.samples.map((e) => e.label), ['Fixed and proven']);
+});
+
+// ---- Static mode: <meta name="telltale-mode" content="static"> ----
+
+const docWith = (content) => ({
+  querySelector: (sel) => (sel === 'meta[name="telltale-mode"]' && content !== undefined ? { getAttribute: (n) => (n === 'content' ? content : null) } : null),
+});
+
+test('isStaticMode reads the telltale-mode meta: only "static" counts', () => {
+  assert.equal(isStaticMode(docWith('static')), true);
+  assert.equal(isStaticMode(docWith('dynamic')), false);
+  assert.equal(isStaticMode(docWith('')), false);
+  assert.equal(isStaticMode(docWith(undefined)), false, 'no meta');
+  assert.equal(isStaticMode(undefined), false, 'no document (Node)');
+  assert.equal(isStaticMode({}), false);
+});
+
+test('static mode: /export.json is never requested, the samples load', async () => {
+  const calls = [];
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': indexText, 'sample/proven.export.json': sampleText, 'sample/untested.export.json': sampleText, 'sample/caught.export.json': sampleText }, calls),
+    () => {},
+    () => {},
+    { staticMode: true },
+  );
+  assert.equal(r.localMode, false);
+  assert.equal(r.sessions[0].isSample, true);
+  assert.ok(!calls.some((c) => c.startsWith('/')), `an absolute path was requested: ${calls}`);
+  assert.equal(calls[0], 'sample/index.json');
+});
+
+test('static mode ignores a /export.json that would have answered', async () => {
+  const calls = [];
+  const r = await loadInitial(
+    fakeFetch({ '/export.json': sampleText, 'sample/index.json': indexText, 'sample/proven.export.json': sampleText }, calls),
+    () => {},
+    () => {},
+    { staticMode: true },
+  );
+  assert.equal(r.localMode, false, 'a static copy has no server, whatever a host answers');
+  assert.ok(!calls.includes('/export.json'));
+});
+
+test('without the marker the loader still asks /export.json first', async () => {
+  const calls = [];
+  await loadInitial(fakeFetch({ '/export.json': sampleText }, calls), () => {}, () => {}, { staticMode: false });
+  assert.deepEqual(calls, ['/export.json']);
+  const again = [];
+  await loadInitial(fakeFetch({ '/export.json': sampleText }, again));
+  assert.deepEqual(again, ['/export.json'], 'the option is optional');
+});
+
+test('static mode: /sessions.json is never requested', async () => {
+  const calls = [];
+  const list = await loadProjectSessions(fakeFetch({ '/sessions.json': '[{"session_id":"a"}]' }, calls), { staticMode: true });
+  assert.deepEqual(list, []);
+  assert.deepEqual(calls, []);
+  const live = await loadProjectSessions(fakeFetch({ '/sessions.json': '[{"session_id":"a"}]' }, calls));
+  assert.equal(live.length, 1);
+  assert.deepEqual(calls, ['/sessions.json']);
+});
+
+test('the shipped index.html has no static marker; the app passes the marker to the loader', () => {
+  assert.doesNotMatch(read('index.html'), /telltale-mode/);
+  const app = read('js/app.js');
+  assert.match(app, /isStaticMode\(document\)/);
 });

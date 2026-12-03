@@ -77,12 +77,22 @@ async function readableSamples(fetchFn, warn) {
   return readable;
 }
 
+/**
+ * True when the page is a static copy (`telltale site`): there is no server behind it, so
+ * /export.json and /sessions.json are not requested. The copy says so with
+ * <meta name="telltale-mode" content="static">; the page served by `telltale open` has none.
+ */
+export function isStaticMode(doc) {
+  const meta = doc?.querySelector?.('meta[name="telltale-mode"]');
+  return meta?.getAttribute('content') === 'static';
+}
+
 // Returns { localMode, sessions, error, none, samples }. `samples` is the list the
 // sample switch offers; it is empty in Local_Mode, where no sample is requested.
-export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m)) {
+export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m), { staticMode = false } = {}) {
   setStatus('Loading session');
   try {
-    const local = await fetchText(fetchFn, EXPORT_URL);
+    const local = staticMode ? null : await fetchText(fetchFn, EXPORT_URL);
     if (local !== null) {
       const r = validateText(local, 'export.json');
       if (r.ok) {
@@ -110,7 +120,8 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
 
 // The project's sessions as `telltale open` lists them, newest first. A static copy has no
 // /sessions.json (a 404, a network error, or a host answering with its own page), which gives [].
-export async function loadProjectSessions(fetchFn) {
+export async function loadProjectSessions(fetchFn, { staticMode = false } = {}) {
+  if (staticMode) return [];
   const text = await fetchText(fetchFn, SESSIONS_URL);
   if (text === null) return [];
   try {
