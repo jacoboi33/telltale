@@ -149,10 +149,15 @@ Input: `events` (ascending `seq`, schema guarantees this is checked by
 
 Algorithm, single pass:
 
-1. Build a `Set` of seqs that appear as `pre_seq` or `post_seq` in `pairings`,
-   and a map `pairOf: seq -> otherSeq` for both directions. Ignore any
-   `pairings` entry whose `pre_seq` or `post_seq` is not a real event `seq`
-   (Requirement 9.8); count these as "ignored pairings" for the warning.
+1. Build a map from each paired `pre_seq` to its `PostToolUse` event, and a
+   `Set` of the paired `post_seq`s. Ignore any `pairings` entry whose
+   `pre_seq` or `post_seq` is not a real event `seq` (Requirement 9.8). Also
+   ignore an entry the events do not support: `pre_seq` is not a
+   `PreToolUse`, `post_seq` is not a `PostToolUse`, `post_seq` is not after
+   `pre_seq`, or either seq is already used by an earlier entry (first entry
+   wins). Count every ignored entry for the "N pairing(s) ignored" warning.
+   Ignoring an unsupported entry keeps the partition guarantee and follows
+   "pair only when the data supports it".
 2. Walk events in order. For each event:
    - `kind === "permission"`: do not create a step for it now; stash it in a
      `pendingPermissions` list to be attached (Requirement A4 logic below).
@@ -176,13 +181,21 @@ Algorithm, single pass:
      never become `"other"` steps (see step 3).
 3. **Attach permissions (Requirement A4).** For each stashed permission event
    `p`, find the step `s` whose tool step (pre and/or post, whichever present)
-   has `tool_name === p.tool_name` and deep-equal `tool_input`, and whose
+   has `tool_name === p.tool_name` and equal `tool_input` (see the null rule
+   below), and whose
    `Step_Seqs` bounds (min/max real tool `seq`, before permissions are added)
    satisfy: `p.seq` is between the step's first and last tool-event `seq`
    inclusive-between, i.e. `min(Step_Seqs) <= p.seq <= max(Step_Seqs)` for a
    paired step. For an **unpaired PreToolUse** step, attach `p` when `p.seq >
    preSeq` and no other tool event (`PreToolUse`/`PostToolUse`) of the same
-   `tool_name`+`tool_input` lies between `preSeq` and `p.seq`. Matching
+   `tool_name`+`tool_input` lies between `preSeq` and `p.seq`. `tool_input`
+   equality ignores top-level keys whose value is `null` on either side,
+   because Kiro's PermissionRequest omits `cwd` and `timeout` while the
+   PreToolUse sends them as `null` (true of every permission in the
+   `median-fix` fixture), so strict deep equality would match none of them. A
+   `null` or non-object `tool_input` never matches. A paired step matches
+   against either its pre or post `tool_input`. If more than one step
+   qualifies, the earliest wins. Matching
    permissions are appended to that step's `Step_Seqs` and to a
    `permissions: number[]` field on the step (their own `seq`s, for the
    Detail Panel, Requirement 4.8).
@@ -203,16 +216,24 @@ Algorithm, single pass:
    starting at 1" applies to findings; step numbers are the analogous 1-based
    index used in accessible names, Requirement 2.7, and in Requirement 5.6).
 
-Output: `Step[]`, each:
+A step's `kind` is the PostToolUse `kind` of a paired step, otherwise the
+`kind` of its one event; a missing or unknown value becomes `"other"`. Steps
+are ordered by their first non-permission event, so attaching a permission
+never reorders them.
+
+Output: `foldSteps(events, pairings)` returns `{ steps: Step[], ignoredPairings:
+number }`, and `evidenceIndex(steps)` returns the `Map<seq, stepIndex>`. Each
+step is:
 
 ```js
 {
   stepNumber: 1,
-  kind: "test_run" | "edit" | "read" | "prompt" | "session_start" |
-        "stop" | "session_end" | "other",   // never "permission"
+  kind: "test_run" | "command" | "edit" | "read" | "prompt" |
+        "session_start" | "stop" | "session_end" | "other",   // never "permission"
   seqs: number[],          // Step_Seqs, ascending, includes permissions
   pre: ExportEvent | null,
   post: ExportEvent | null,
+  event: ExportEvent | null,   // lone event of a lifecycle or unknown-hook step; null for tool steps
   unpaired: "pre" | "post" | null,
   permissions: number[],   // seqs of matched PermissionRequest events
   unmatchedPermissions: number[], // seqs of permissions attached by fallback
@@ -233,14 +254,17 @@ field lazily with one helper:
 
 ```js
 function field(step, name) {
-  const postVal = step.post?.[name] ?? null;
-  if (postVal !== null) return postVal;
-  return step.pre?.[name] ?? null;
+  for (const e of [step.post, step.pre, step.event]) {
+    const v = e?.[name] ?? null;
+    if (v !== null) return v;
+  }
+  return null;
 }
 ```
 
 This gives Requirement 4.11 exactly: take from `post`, fall back to `pre`
-when `post`'s value is `null`.
+when `post`'s value is `null`. A lifecycle step has only `event`, so the same
+helper reads its `prompt` or `reason`.
 
 ## Beat shapes
 
@@ -646,7 +670,9 @@ assumption made across the spec is in one place.
   requirements change.
 - **A10 (design).** "Deep equality" for matching `tool_input` (A4) is
   structural JSON equality (same keys, same values, order-independent for
-  object keys, order-dependent for arrays) — the schema stores `tool_input`
+  object keys, order-dependent for arrays) after dropping top-level keys whose
+  value is `null`, so a key Kiro omitted from the PermissionRequest equals the
+  same key sent as `null` on the tool call — the schema stores `tool_input`
   as raw JSON and the viewer must parse and compare it this way since no
   canonical string form is guaranteed byte-identical between a `PreToolUse`
   and its matching `PermissionRequest`.

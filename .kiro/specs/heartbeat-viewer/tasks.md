@@ -27,7 +27,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Edit `internal/viewer/js/app.js` to call the loader on start and decide Local_Mode by the result of the `/export.json` request.
   - _Requirements: 7.4, 7.6, 9.1, 9.2, 9.3, 9.4, 9.5, 9.6, 9.9, 9.10, 9.11, 10.1, 10.2, 10.6_
 
-- [ ] 3. Steps folding, pairing and evidence-to-step mapping
+- [x] 3. Steps folding, pairing and evidence-to-step mapping
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/steps.test.mjs` and `internal/viewer/test/format.test.mjs` first. Examples: the `median-fix` fixture folds to exactly 8 steps; paired, unpaired-pre and unpaired-post steps; unknown kind becomes `other`; a pairing naming a missing `seq` is ignored and counted; permission matching by A4 and the nearest-preceding fallback; the evidence `seq` map including a `seq` that is in no step; `field()` fallback from post to pre; UTC-offset date formatting; the 20,000-character truncation at 19999/20000/20001.
   - **Property 1: Step partition** (seeded, 100+ iterations): every input `seq` appears in exactly one step's `seqs`, and no step has kind `permission`.
