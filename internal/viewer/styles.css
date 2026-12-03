@@ -339,6 +339,17 @@ details.raw pre { margin: 0 0 var(--s1); max-height: 320px; overflow: auto; }
 .tail-label { position: absolute; left: 10px; bottom: 12px; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; }
 .tail-label--rest { color: var(--muted); }
 .tail-label--beat { color: var(--red); }
+/* Overview of a long session: one thin tick per step, a bracket for the part in view. */
+.overview { height: 18px; margin: 0 0 4px; background: var(--glass); border: 1px solid var(--border); border-radius: 3px; cursor: pointer; touch-action: none; overflow: hidden; }
+.overview[hidden] { display: none; }
+.overview:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.overview-svg { display: block; }
+.ov-fail { fill: var(--red); }
+.ov-pass { fill: var(--green); }
+.ov-change { fill: var(--amber); }
+.ov-guard { fill: var(--red); }
+.ov-rest { fill: var(--control); opacity: 0.6; }
+.ov-bracket { fill: rgba(240, 178, 74, 0.12); stroke: var(--focus); stroke-width: 1.5; }
 .trace-note { margin: var(--s1) 0 0; padding: 0 var(--s1); color: var(--muted); font-size: 14px; }
 .trace-note:empty { display: none; }
 

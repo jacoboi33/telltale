@@ -20,6 +20,7 @@ export function actionFor(event) {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
   const t = event.target;
   if (t) {
+    if (t.closest?.('[role="slider"]')) return null;
     if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return null;
     if (t.tagName !== 'SUMMARY' && t.closest?.('[data-raw-disclosure] *')) return null;
   }

@@ -204,7 +204,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: errors as cards; warnings and notes behind "3 warnings, 1 note · Show"; at most five evidence links and "+N more"; finding text and summary clamped with a "more" toggle; the band at most about 60% of the window on load for any session (stylesheet limits).
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 29. Overview bar for long sessions (V5)
+- [x] 29. Overview bar for long sessions (V5)
   - Tests first: pure `overviewModel` (tick per step, colour class, bracket from the strip's scroll position, hidden when the strip fits, position to scroll offset), keyboard model for the slider (arrow keys move ten steps).
   - **Done when:** `node --test internal/viewer/` passes.
 

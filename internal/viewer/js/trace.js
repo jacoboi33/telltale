@@ -4,6 +4,7 @@ import { flagsFor } from './verdict.js';
 import { beatFor, tailFor, traceLabel } from './beats.js';
 import { assemble, layoutFor, scrollLeftFor, PLOT_HEIGHT, SLOT_WIDTH } from './ecg.js';
 import { formatClock } from './format.js';
+import { overviewModel, needsOverview, bracketFor, scrollForFraction, firstStepAt, scrollForStep, sliderMove, sliderValue, OVERVIEW_HEIGHT } from './overview.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const LONG_STRIP = 150;
@@ -126,6 +127,84 @@ function drawEcg(draw) {
   current.svg = svg;
 }
 
+// The overview bar: a slider over the strip, shown only when the strip is wider than the monitor.
+function buildOverview() {
+  const el = htmlEl('div', 'overview');
+  el.setAttribute('role', 'slider');
+  el.setAttribute('aria-label', 'Session overview');
+  el.setAttribute('aria-orientation', 'horizontal');
+  el.tabIndex = 0;
+  el.hidden = true;
+  const seek = (event) => {
+    const box = el.getBoundingClientRect();
+    if (box.width <= 0) return;
+    const sc = current.scroller;
+    sc.scrollLeft = scrollForFraction((event.clientX - box.left) / box.width, sc.scrollWidth, sc.clientWidth);
+  };
+  el.addEventListener('pointerdown', (event) => {
+    if (event.button !== undefined && event.button !== 0) return;
+    try {
+      el.setPointerCapture(event.pointerId);
+    } catch {
+      // No active pointer to capture (a synthetic event): dragging still works while the pointer stays over the bar.
+    }
+    el.dataset.dragging = '';
+    seek(event);
+  });
+  el.addEventListener('pointermove', (event) => {
+    if ('dragging' in el.dataset) seek(event);
+  });
+  const stop = () => delete el.dataset.dragging;
+  el.addEventListener('pointerup', stop);
+  el.addEventListener('pointercancel', stop);
+  el.addEventListener('keydown', (event) => {
+    const sc = current.scroller;
+    const first = firstStepAt(sc.scrollLeft, current.layout.slotWidth);
+    const next = sliderMove(event.key, first, current.steps.length);
+    if (next === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    sc.scrollLeft = scrollForStep(next, current.layout.slotWidth, sc.scrollWidth, sc.clientWidth);
+  });
+  return el;
+}
+
+// Redraws the ticks when the bar's width changed, and moves the bracket and the slider values.
+function refreshOverview() {
+  if (!current) return;
+  const { overview: el, scroller, steps } = current;
+  const show = needsOverview(scroller.scrollWidth, scroller.clientWidth);
+  el.hidden = !show;
+  if (!show) return;
+  const width = el.clientWidth || scroller.clientWidth;
+  if (current.overviewWidth !== width) {
+    current.overviewWidth = width;
+    const m = overviewModel(steps, width);
+    const svg = svgEl('svg', { class: 'overview-svg', width, height: OVERVIEW_HEIGHT, viewBox: `0 0 ${width} ${OVERVIEW_HEIGHT}`, 'aria-hidden': 'true', focusable: 'false' });
+    for (const t of m.ticks) {
+      if (t.cls === 'guard') {
+        svg.append(svgEl('path', { class: 'ov-guard', d: 'M0,2.5 A2.2,2.2 0 0 1 4,1.2 A2.2,2.2 0 0 1 8,2.5 C8,5 4,7.5 4,7.5 C4,7.5 0,5 0,2.5Z', transform: `translate(${Math.max(0, t.x + m.width / 2 - 4)},5)` }));
+      } else {
+        const tall = t.cls !== 'rest';
+        svg.append(svgEl('rect', { class: `ov-${t.cls}`, x: t.x, y: tall ? 3 : 6, width: m.width, height: tall ? 12 : 6 }));
+      }
+    }
+    current.bracket = svgEl('rect', { class: 'ov-bracket', y: 0.5, height: OVERVIEW_HEIGHT - 1 });
+    svg.append(current.bracket);
+    el.replaceChildren(svg);
+  }
+  const b = bracketFor(scroller.scrollLeft, scroller.clientWidth, scroller.scrollWidth);
+  current.bracket.setAttribute('x', String(b.left * width));
+  current.bracket.setAttribute('width', String(Math.max(6, b.width * width)));
+  const first = Math.min(steps.length - 1, firstStepAt(scroller.scrollLeft, current.layout.slotWidth));
+  const last = Math.min(steps.length - 1, firstStepAt(scroller.scrollLeft + scroller.clientWidth - 1, current.layout.slotWidth));
+  const v = sliderValue(first, Math.max(first, last), steps.length);
+  el.setAttribute('aria-valuemin', String(v.min));
+  el.setAttribute('aria-valuemax', String(v.max));
+  el.setAttribute('aria-valuenow', String(v.now));
+  el.setAttribute('aria-valuetext', v.text);
+}
+
 function build(session, verdictLabel, draw) {
   const steps = session.steps;
   const tail = tailFor(verdictLabel);
@@ -147,14 +226,16 @@ function build(session, verdictLabel, draw) {
   group.append(tailCell);
 
   const scroller = htmlEl('div', 'monitor-scroll');
-  current = { session, verdictLabel, steps, beats, slots, scroller, strip, svg: null, layout: null };
+  current = { session, verdictLabel, steps, beats, slots, scroller, strip, svg: null, layout: null, overview: buildOverview(), overviewWidth: 0, bracket: null };
+  scroller.addEventListener('scroll', refreshOverview);
   strip.append(group);
   scroller.append(strip);
 
   const panel = htmlEl('div', 'monitor-panel');
-  panel.append(head, scroller);
+  panel.append(head, current.overview, scroller);
   root.replaceChildren(panel, htmlEl('p', 'trace-note', tail.text));
   drawEcg(draw);
+  refreshOverview();
   return scroller;
 }
 
@@ -186,6 +267,8 @@ function watchSize(scroller) {
     if (!current || !lastState || w === observedWidth) return;
     observedWidth = w;
     drawEcg(false);
+    current.overviewWidth = 0;
+    refreshOverview();
   });
   observer.observe(scroller);
 }

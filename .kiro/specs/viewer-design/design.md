@@ -921,3 +921,11 @@ Measured in Chrome on the recorded session: step 12 (66-line command) command bl
 - `.band` has `max-height: 60vh` and scrolls inside itself, so no session can make it taller than about 60% of the window.
 
 Measured in Chrome (1280x900) on the recorded session: band 490 px (limit 540), `scrollY` 0, stamp, summary and heart monitor in the first screen.
+
+### 29. An overview for long sessions (task 29)
+
+`overview.js` is pure. `tickClass(step)` gives `fail` (failed test run), `pass` (passed test run), `change` (applied edit or command change), `guard` or `rest`; a guard is drawn as a small heart. `overviewModel(steps, barWidth)` gives one tick per step, `tickWidth` = bar width / steps clamped to 2 to 4 px; when the steps do not fit at 2 px they share ticks (at most `barWidth / 2`), and a shared tick takes the most telling class (fail, guard, change, pass, rest). `needsOverview(scrollWidth, clientWidth)` is true when the strip is wider than the monitor, and the bar is hidden otherwise. `bracketFor` gives the part of the strip in view, `scrollForFraction` the scroll position that centres the view on a point of the bar.
+
+The bar (`.overview`, 18 px, between the monitor header and the strip, drawn as an SVG with the measured width) is a `role="slider"` named "Session overview". A click or drag scrolls the strip (pointer events, with pointer capture when there is a pointer to capture). Arrow keys move the first visible step by ten (`sliderMove`), Home and End go to the ends; the key handler stops the event, and the page's step keys (`keyboard.js`) ignore anything inside a slider. `aria-valuenow` is the first visible step, `aria-valuetext` reads "steps 101 to 111 of 111". The bracket follows the strip's `scroll` event. The monitor itself is unchanged.
+
+Checked in Chrome: on the recorded session the bar is 18 px with 112 marks, a click at 10% scrolls the strip, an arrow key moves it ten steps.
