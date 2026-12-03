@@ -1,65 +1,10 @@
-// Pure: maps a Step to its Beat drawing (design.md, "Beat shapes"). No DOM.
-// Coordinates are local to one beat: x 0..14 left to right, the baseline is y = 0 and
-// peaks go up (negative y). trace.js draws `parts` inside a viewBox that fits them.
+// Pure: maps a Step to its Beat (shape id, waveform, tag, glyph, accessible name). No DOM.
+// The drawing itself is the waveform in ecg.js; trace.js assembles the one ECG path.
 import { field } from './steps.js';
-import { waveFor } from './ecg.js';
+import { waveFor, WAVES } from './ecg.js';
 
-export const BEAT_VIEWBOX = { x: -4, y: -32, width: 22, height: 36 };
-
-const path = (d, fill = 'none') => ({ type: 'path', d, fill });
-const circle = (cx, cy, r, fill = 'solid') => ({ type: 'circle', cx, cy, r, fill });
-const rect = (x, y, width, height, fill = 'solid') => ({ type: 'rect', x, y, width, height, fill });
-
-const TABLE = {
-  prompt: {
-    parts: [path('M7,0 L7,-8'), circle(7, -12, 2.5)],
-  },
-  'session-start': {
-    parts: [path('M0,0 L6,-6 L12,0 L6,6 Z')],
-  },
-  read: {
-    parts: [path('M0,0 L4,-6 L10,-6 L14,0')],
-  },
-  command: {
-    parts: [path('M0,0 L6,-14 L12,0')],
-  },
-  'test-pass': {
-    parts: [path('M0,0 L4,-28 L8,0')],
-  },
-  'test-fail': {
-    parts: [path('M0,0 L3,-20 L5,-10 L7,-28 L9,-14 L11,0')],
-  },
-  'test-unknown': {
-    parts: [path('M0,0 L3.5,-24.5'), path('M4.5,-24.5 L8,0')],
-  },
-  'edit-applied': {
-    parts: [path('M0,0 L6,-16 L12,0 Z', 'solid')],
-  },
-  'edit-cancelled': {
-    parts: [path('M0,0 L6,-16 L12,0 Z'), path('M2,-3 L10,-13')],
-  },
-  'unpaired-pre': {
-    parts: [path('M0,0 L4,-10 L8,-10')],
-  },
-  'unpaired-post': {
-    parts: [path('M0,-10 L4,-10 L8,0')],
-  },
-  stop: {
-    parts: [path('M6,0 L6,-10'), rect(3, -16, 6, 6)],
-  },
-  'session-end': {
-    parts: [circle(6, -3, 3)],
-  },
-  'command-fail': {
-    parts: [path('M0,0 L6,-14 L12,0 L14,4 L16,0')],
-  },
-  guard: {
-    parts: [path('M6,-2 C0,-8 3,-14 6,-10 C9,-14 12,-8 6,-2 Z', 'solid'), circle(6, -9, 8)],
-  },
-  other: {
-    parts: [path('M4,0 L8,0')],
-  },
-};
+// Every shape id a Step can have; the two tail shapes of the waveform table are not Steps.
+export const SHAPES = Object.keys(WAVES).filter((id) => !id.startsWith('tail-'));
 
 const TAGS = {
   prompt: 'PROMPT',
@@ -77,8 +22,6 @@ function glyphOf(step, exitCode) {
   if (step.kind !== 'test_run') return '';
   return exitCode === null ? '?' : exitCode === 0 ? '✓' : '✗';
 }
-
-export const SHAPES = Object.keys(TABLE);
 
 const KIND_LABEL = {
   test_run: 'test run',
@@ -132,7 +75,7 @@ function outcomeText(step, shape, exitCode) {
 
 /**
  * @returns {{ shape: string, label: string, outcome: string, accessibleName: string,
- *             nonColourCue: string, parts: object[], wave: object, tag: string, glyph: string }}
+ *             nonColourCue: string, wave: object, tag: string, glyph: string }}
  */
 export function beatFor(step) {
   const exitCode = field(step, 'exit_code');
@@ -146,7 +89,6 @@ export function beatFor(step) {
     outcome,
     accessibleName,
     nonColourCue: waveFor(shape).cue,
-    parts: TABLE[shape].parts,
     wave: waveFor(shape),
     tag: TAGS[step.kind] ?? 'OTHER',
     glyph: glyphOf(step, exitCode),

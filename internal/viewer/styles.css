@@ -195,6 +195,84 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .footer-note { font-size: 13px; }
 .footer-note:empty { display: none; }
 
+/* Heart monitor: glass, bezel, one scrolling strip. Panel = 8 + 24 head + 200 scroll + 8 = 240; the note sits below it. */
+.monitor { padding: 0; border: 0; background: none; }
+.monitor-panel { box-sizing: content-box; height: 224px; padding: var(--s1); margin: 3px; background: var(--panel); border-radius: 8px; box-shadow: 0 0 0 3px var(--border), inset 0 0 0 1px #000; }
+.monitor-head { height: 24px; display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 13px; color: var(--muted); padding: 0 var(--s1); }
+.rec { color: var(--red); letter-spacing: 0.06em; }
+.monitor-scroll {
+  height: 200px; overflow-x: auto; overflow-y: hidden;
+  background-color: var(--glass);
+  background-image:
+    linear-gradient(90deg, rgba(236, 227, 208, 0.05) 1px, transparent 1px),
+    linear-gradient(0deg, rgba(236, 227, 208, 0.05) 1px, transparent 1px),
+    radial-gradient(ellipse at 50% 40%, rgba(159, 216, 180, 0.06), transparent 70%);
+  background-size: 84px 100%, 100% 20px, 100% 100%;
+  border: 1px solid var(--border); border-radius: 4px;
+}
+.strip { position: relative; width: max-content; height: 200px; }
+.ecg { position: absolute; left: 0; top: 0; display: block; }
+.slots { position: relative; display: flex; height: 200px; }
+.slot, .tail-cell { width: 84px; height: 200px; flex: none; }
+.slot {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+  padding: 0; border: 0; border-radius: 0; background-color: transparent; cursor: pointer;
+}
+.slot:hover, .slot:focus-visible { background-color: rgba(236, 227, 208, 0.06); }
+.slot:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+.slot[aria-pressed="true"] {
+  background-color: rgba(240, 178, 74, 0.12);
+  background-repeat: no-repeat;
+  background-image:
+    linear-gradient(var(--amber), var(--amber)), linear-gradient(var(--amber), var(--amber)),
+    linear-gradient(var(--amber), var(--amber)), linear-gradient(var(--amber), var(--amber)),
+    linear-gradient(var(--amber), var(--amber)), linear-gradient(var(--amber), var(--amber)),
+    linear-gradient(var(--amber), var(--amber)), linear-gradient(var(--amber), var(--amber));
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: left top, left top, right top, right top, left bottom, left bottom, right bottom, right bottom;
+}
+.slot-flags { display: flex; gap: 2px; min-height: 18px; padding-top: 2px; }
+.flag { font-family: var(--font-mono); font-size: 11px; line-height: 16px; padding: 0 4px; color: var(--red); background: var(--diff-remove-bg); border: 1px solid transparent; border-radius: 3px; }
+.flag--active { background: var(--red); color: var(--bg); border-color: var(--text); }
+.tick { display: grid; justify-items: center; height: 40px; font-family: var(--font-mono); font-size: 11px; line-height: 1.15; color: var(--muted); padding-bottom: 2px; }
+.tick-num { color: var(--text); font-size: 13px; }
+.tick-glyph { min-height: 1em; }
+.tail-cell { position: relative; }
+.tail-label { position: absolute; left: 6px; bottom: 6px; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+.tail-label--rest { color: var(--muted); }
+.tail-label--beat { color: var(--red); }
+.trace-note { margin: var(--s1) 0 0; padding: 0 var(--s1); color: var(--muted); font-size: 14px; }
+.trace-note:empty { display: none; }
+
+.tone-base { stop-color: var(--text); }
+.tone-ok { stop-color: var(--green); }
+.tone-bad { stop-color: var(--red); }
+.tone-edit { stop-color: var(--amber); }
+.tone-muted { stop-color: var(--muted); }
+
+.ecg-line { filter: drop-shadow(0 0 3px rgba(236, 227, 208, 0.45)); }
+.strip--long .ecg-line { filter: none; }
+.ecg-beat { opacity: 0.35; animation: heartbeat 1.4s ease-in-out infinite; }
+.guard-heart { fill: var(--red); }
+.guard-ring { color: var(--red); transform-box: fill-box; transform-origin: center; animation: ripple 2.4s ease-out infinite; }
+.guard-ring--2 { animation-delay: 0.6s; }
+.other-dot { color: var(--muted); fill: var(--muted); }
+.ecg--draw { animation: ecg-reveal 1.2s ease-out both; }
+@keyframes ecg-reveal {
+  from { clip-path: inset(-12px 100% -12px -12px); }
+  to { clip-path: inset(-12px -12px -12px -12px); }
+}
+@keyframes heartbeat {
+  0%, 60%, 100% { opacity: 0.15; }
+  15% { opacity: 1; }
+  30% { opacity: 0.25; }
+  45% { opacity: 0.85; }
+}
+@keyframes ripple {
+  0% { transform: scale(0.6); opacity: 0.9; }
+  100% { transform: scale(1.3); opacity: 0; }
+}
+
 /* Narrow: one column, smaller stamp word, 12 px side padding. */
 @media (max-width: 699px) {
   .wrap { padding-left: 12px; padding-right: 12px; }

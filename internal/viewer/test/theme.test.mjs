@@ -110,3 +110,28 @@ test('narrow band: one column, facts in two columns', () => {
   assert.match(narrow, /\.band-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\)/);
   assert.match(narrow, /\.facts\s*\{[^}]*repeat\(2/);
 });
+
+test('the heart monitor is styled: glass, strip, 84 px slots, tones, flags, guard and tail', () => {
+  for (const sel of ['.monitor-panel', '.monitor-head', '.monitor-scroll', '.strip', '.slot', '.tail-cell', '.tick', '.slot-flags', '.flag', '.flag--active', '.ecg-line', '.ecg-beat', '.guard-heart', '.guard-ring', '.other-dot', '.tail-label', '.trace-note']) {
+    assert.ok(css.includes(sel), `${sel} missing`);
+  }
+  assert.match(css, /\.slot,\s*\.tail-cell\s*\{[^}]*width:\s*84px/);
+  assert.match(css, /\.monitor-panel\s*\{[^}]*height:\s*224px[^}]*padding:\s*var\(--s1\)/);
+  assert.match(css, /\.monitor-scroll\s*\{[^}]*height:\s*200px/);
+  assert.match(css, /\.slot\[aria-pressed="true"\]/);
+  assert.match(css, /\.slot:focus-visible\s*\{[^}]*outline:\s*3px/);
+  assert.match(css, /\.monitor-scroll\s*\{[^}]*overflow-x:\s*auto/);
+  for (const tone of ['base', 'ok', 'bad', 'edit', 'muted']) assert.match(css, new RegExp(`\\.tone-${tone}\\s*\\{[^}]*stop-color`));
+  assert.match(css, /\.strip--long[^{]*\{[^}]*filter:\s*none/);
+});
+
+test('monitor keyframes are declared before the reduced-motion block and drive the right classes', () => {
+  const rm = css.search(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  for (const k of ['ecg-reveal', 'heartbeat', 'ripple']) {
+    const at = css.indexOf(`@keyframes ${k}`);
+    assert.ok(at > 0 && at < rm, `${k} keyframes missing or after the reduced-motion block`);
+  }
+  assert.match(css, /\.ecg--draw\s*\{[^}]*animation:\s*ecg-reveal/);
+  assert.match(css, /\.ecg-beat\s*\{[^}]*animation:\s*heartbeat/);
+  assert.match(css, /\.guard-ring[^{]*\{[^}]*animation:\s*ripple/);
+});

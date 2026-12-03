@@ -42,7 +42,7 @@ for (const [name, s, shape] of rows) {
   test(`beat table row: ${name}`, () => {
     const b = beatFor(s);
     assert.equal(b.shape, shape);
-    assert.ok(b.parts.length > 0);
+    assert.ok(b.wave.points.length > 1);
     assert.ok(b.nonColourCue.length > 0);
     assert.ok(SHAPES.includes(shape));
   });
@@ -55,28 +55,21 @@ test('the eight shapes of Requirement 2.2 are pairwise different, in id and in d
   for (let i = 0; i < beats.length; i++) {
     for (let j = i + 1; j < beats.length; j++) {
       assert.notEqual(beats[i].shape, beats[j].shape);
-      assert.notDeepEqual(beats[i].parts, beats[j].parts);
+      assert.notDeepEqual(beats[i].wave, beats[j].wave);
     }
   }
 });
 
-test('all shape drawings in the table are pairwise different', () => {
+test('all shape waveforms in the table are pairwise different', () => {
   const beats = rows.map((r) => beatFor(r[1]));
-  const drawings = new Set(beats.map((b) => JSON.stringify(b.parts)));
+  const drawings = new Set(beats.map((b) => JSON.stringify(b.wave)));
   assert.equal(drawings.size, rows.length);
 });
 
-test('unavailable exit code draws a gapped spike: two separate line segments', () => {
-  const b = beatFor(step('test_run'));
-  const paths = b.parts.filter((p) => p.type === 'path');
-  assert.equal(paths.length, 2);
-  assert.notEqual(paths[0].d, paths[1].d);
-});
-
-test('only the edit-cancelled shape and the other rows are unfilled/filled as the table says', () => {
-  assert.ok(beatFor(step('edit', { applied: true })).parts.some((p) => p.fill === 'solid'));
-  assert.ok(beatFor(step('edit', { applied: false })).parts.every((p) => p.fill !== 'solid'));
-  assert.ok(beatFor(step('session_start')).parts.every((p) => p.fill !== 'solid'));
+test('the icon drawings are gone: no parts and no BEAT_VIEWBOX', async () => {
+  assert.equal('parts' in beatFor(step('read')), false);
+  const mod = await import('../js/beats.js');
+  assert.equal('BEAT_VIEWBOX' in mod, false);
 });
 
 test('accessible names state step number, type and outcome', () => {
@@ -174,7 +167,6 @@ test('Property 6: beat shape, wave, tag and glyph are a pure function of kind an
     b.permissions = [7];
     const msg = `seed ${seed}`;
     assert.equal(beatFor(a).shape, beatFor(b).shape, msg);
-    assert.deepEqual(beatFor(a).parts, beatFor(b).parts, msg);
     assert.equal(beatFor(a).wave, beatFor(b).wave, msg);
     assert.equal(beatFor(a).tag, beatFor(b).tag, msg);
     assert.equal(beatFor(a).glyph, beatFor(b).glyph, msg);
