@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortSessions, mergeSessions, sessionOptions, sampleChoice } from '../js/sessions.js';
+import { sortSessions, mergeSessions, sessionOptions, sampleChoice, showSessionSwitch } from '../js/sessions.js';
 import { loadFiles, loadSample } from '../js/loader.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -169,11 +169,19 @@ test('loadSample reports a failed fetch as an error naming the file', async () =
 test('loadInitial exposes the listed samples for the switch', async () => {
   const { loadInitial } = await import('../js/loader.js');
   const index = JSON.stringify([{ label: 'A', file: 'a.json' }, { label: 'B', file: 'b.json' }]);
-  const table = { 'sample/index.json': index, 'sample/a.json': sampleText };
+  const table = { 'sample/index.json': index, 'sample/a.json': sampleText, 'sample/b.json': sampleText };
   const r = await loadInitial(async (url) => {
     if (!(url in table)) throw new TypeError('network');
     return { ok: true, status: 200, text: async () => table[url] };
   });
-  assert.deepEqual(r.samples, [{ file: 'a.json', label: 'A' }, { file: 'b.json', label: 'B' }]);
+  assert.deepEqual(r.samples, [{ file: 'a.json', label: 'A', description: null }, { file: 'b.json', label: 'B', description: null }]);
   assert.equal(r.sessions[0].fileName, 'a.json');
+});
+
+test('the session switch shows for two or more sessions and never for fewer; the sample switch does not depend on it', () => {
+  assert.equal(showSessionSwitch([]), false);
+  assert.equal(showSessionSwitch([sess('a', '2026-01-01T00:00:00Z')]), false);
+  assert.equal(showSessionSwitch([sess('a', '2026-01-01T00:00:00Z'), sess('b', '2026-01-02T00:00:00Z')]), true);
+  const samples = [{ file: 'a.json', label: 'A' }, { file: 'b.json', label: 'B' }];
+  assert.notEqual(sampleChoice(samples, 'a.json'), null, 'two samples still offer the sample switch with one session loaded');
 });

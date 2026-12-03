@@ -19,7 +19,7 @@ async function fetchText(fetchFn, url) {
   }
 }
 
-function toSession(result, fileName, isSample, label = null) {
+function toSession(result, fileName, isSample, label = null, description = null) {
   return {
     export: result.export,
     steps: [],
@@ -27,6 +27,7 @@ function toSession(result, fileName, isSample, label = null) {
     exportedAt: result.export.exported_at ?? null,
     isSample,
     label,
+    description,
   };
 }
 
@@ -40,19 +41,44 @@ async function sampleFiles(fetchFn) {
           (e) => e && typeof e.file === 'string' && SAFE_SAMPLE_FILE.test(e.file),
         );
         if (entries.length > 0) {
-          return entries.map((e) => ({ file: e.file, label: typeof e.label === 'string' ? e.label : e.file }));
+          return entries.map((e) => ({
+            file: e.file,
+            label: typeof e.label === 'string' ? e.label : e.file,
+            description: typeof e.description === 'string' ? e.description : null,
+          }));
         }
       }
     } catch {
       // fall through to the single bundled sample
     }
   }
-  return [{ file: FALLBACK_SAMPLE, label: FALLBACK_SAMPLE }];
+  return [{ file: FALLBACK_SAMPLE, label: FALLBACK_SAMPLE, description: null }];
+}
+
+// Reads every listed sample. A file that is missing or not a valid export is skipped with a
+// console warning (never an error box) and is left out of the list the switch offers.
+async function readableSamples(fetchFn, warn) {
+  const listed = await sampleFiles(fetchFn);
+  const readable = [];
+  for (const entry of listed) {
+    const text = await fetchText(fetchFn, `sample/${entry.file}`);
+    if (text === null) {
+      warn(`Sample "${entry.file}" skipped: the file was not found`);
+      continue;
+    }
+    const r = validateText(text, entry.file);
+    if (!r.ok) {
+      warn(`Sample "${entry.file}" skipped: ${r.message}`);
+      continue;
+    }
+    readable.push({ entry, result: r });
+  }
+  return readable;
 }
 
 // Returns { localMode, sessions, error, none, samples }. `samples` is the list the
 // sample switch offers; it is empty in Local_Mode, where no sample is requested.
-export async function loadInitial(fetchFn, setStatus = () => {}) {
+export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m)) {
   setStatus('Loading session');
   try {
     const local = await fetchText(fetchFn, EXPORT_URL);
@@ -66,16 +92,16 @@ export async function loadInitial(fetchFn, setStatus = () => {}) {
       }
     }
 
-    const samples = await sampleFiles(fetchFn);
-    for (const { file, label } of samples) {
-      const text = await fetchText(fetchFn, `sample/${file}`);
-      if (text === null) continue;
-      const r = validateText(text, file);
-      if (r.ok) {
-        return { localMode: false, sessions: [toSession(r, file, true, label)], error: null, none: false, samples };
-      }
-    }
-    return { localMode: false, sessions: [], error: null, none: true, samples: [] };
+    const readable = await readableSamples(fetchFn, warn);
+    if (readable.length === 0) return { localMode: false, sessions: [], error: null, none: true, samples: [] };
+    const { entry, result } = readable[0];
+    return {
+      localMode: false,
+      sessions: [toSession(result, entry.file, true, entry.label, entry.description)],
+      error: null,
+      none: false,
+      samples: readable.map((x) => x.entry),
+    };
   } finally {
     setStatus('');
   }
@@ -83,7 +109,7 @@ export async function loadInitial(fetchFn, setStatus = () => {}) {
 
 // Loads one listed sample on request from the sample switch.
 // Returns { ok: true, session } or { ok: false, error }.
-export async function loadSample(fetchFn, { file, label }) {
+export async function loadSample(fetchFn, { file, label, description = null }) {
   const fail = (message, detail) => ({
     ok: false,
     error: { ok: false, kind: 'sample_failed', message, detail, fileName: file },
@@ -93,7 +119,7 @@ export async function loadSample(fetchFn, { file, label }) {
   if (text === null) return fail('This sample could not be loaded', 'The file was not found');
   const r = validateText(text, file);
   if (!r.ok) return { ok: false, error: r };
-  return { ok: true, session: toSession(r, file, true, label) };
+  return { ok: true, session: toSession(r, file, true, label, description) };
 }
 
 // Reads user-chosen files with the File API only. Returns { sessions, errors }.

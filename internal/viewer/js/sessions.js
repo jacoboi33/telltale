@@ -65,3 +65,8 @@ export function sampleChoice(samples, activeFile) {
   const selected = samples.some((e) => e.file === activeFile) ? activeFile : null;
   return { options: samples.map(({ file, label }) => ({ file, label })), selected };
 }
+
+// The session switch exists only when more than one session is loaded.
+export function showSessionSwitch(sessions) {
+  return sessions.length > 1;
+}

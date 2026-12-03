@@ -135,3 +135,12 @@ test('monitor keyframes are declared before the reduced-motion block and drive t
   assert.match(css, /\.ecg-beat\s*\{[^}]*animation:\s*heartbeat/);
   assert.match(css, /\.guard-ring[^{]*\{[^}]*animation:\s*ripple/);
 });
+
+test('content width is up to 1320 px', () => {
+  assert.match(css, /\.wrap\s*\{[^}]*max-width:\s*1320px/);
+  assert.doesNotMatch(css, /max-width:\s*1240px/);
+});
+
+test('a hidden project value is muted italics', () => {
+  assert.match(css, /\.hidden-value\s*\{[^}]*color:\s*var\(--muted\)[^}]*font-style:\s*italic/);
+});

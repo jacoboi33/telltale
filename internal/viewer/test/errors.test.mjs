@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { errorLines, NO_SESSION } from '../js/errors.js';
+import { errorLines, NO_SESSION, sourceNote } from '../js/errors.js';
 
 test('invalid JSON line shows message, file name and parse error', () => {
   const lines = errorLines({
@@ -28,4 +28,17 @@ test('No session loaded text matches Requirement 9.1', () => {
     NO_SESSION.instructions,
     'Run `telltale export` and open the file here, or run `telltale open`',
   );
+});
+
+test('sourceNote: "Sample: LABEL. DESCRIPTION" for a sample, nothing for the user\'s own file', () => {
+  assert.equal(sourceNote({ isSample: true, label: 'Fixed and proven', description: 'Kiro saw the test fail.' }), 'Sample: Fixed and proven. Kiro saw the test fail.');
+  assert.equal(sourceNote({ isSample: true, label: 'Fixed and proven', description: null }), 'Sample: Fixed and proven.');
+  assert.equal(sourceNote({ isSample: true, label: null, description: null }), 'Sample session');
+  assert.equal(sourceNote({ isSample: false, label: null, description: null }), '');
+  assert.equal(sourceNote(undefined), '');
+});
+
+test('sourceNote keeps recorded markup as text', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  assert.equal(sourceNote({ isSample: true, label: evil, description: evil }), `Sample: ${evil}. ${evil}`);
 });

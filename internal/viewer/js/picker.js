@@ -2,7 +2,7 @@
 // Built once in mount and updated in render, so a render triggered by choosing an
 // option does not rebuild the control and drop keyboard focus.
 // Files are read with the File API by the caller and never uploaded.
-import { sessionOptions, sampleChoice } from './sessions.js';
+import { sessionOptions, sampleChoice, showSessionSwitch } from './sessions.js';
 import { renderNoSession } from './errors.js';
 
 let parts = null;
@@ -119,9 +119,10 @@ export function render(state) {
   if (state.sessions.length === 0) renderNoSession(notice);
   else notice.replaceChildren();
 
-  // Requirement 6.2: hidden for one session.
-  session.wrap.hidden = state.sessions.length < 2;
-  if (state.sessions.length >= 2) {
+  // Requirement 16.2: hidden unless more than one session is loaded.
+  const showSessions = showSessionSwitch(state.sessions);
+  session.wrap.hidden = !showSessions;
+  if (showSessions) {
     const entries = sessionOptions(state.sessions).map((o) => ({ value: String(o.index), text: o.text }));
     const key = JSON.stringify(entries);
     if (key !== optionsKey) {

@@ -401,3 +401,14 @@ test('noticesModel: ignored pairings add a footer warning; no session gives noth
   assert.deepEqual(noticesModel(s, 'example.com').footer, ['0 redactions', '2 pairing(s) ignored']);
   assert.deepEqual(noticesModel(undefined, 'localhost'), { warning: null, footer: [] });
 });
+
+test('a sanitized project ($PROJECT) is "hidden in this export", a path with it is kept as it is', () => {
+  const hidden = factsModel(sessionOf(fixture('sanitized')))[0];
+  assert.deepEqual([hidden.key, hidden.value, hidden.hidden, hidden.title], ['project', 'hidden in this export', true, null]);
+  const inside = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: '$PROJECT/mathx' } }))[0];
+  assert.deepEqual([inside.value, inside.hidden, inside.title], ['mathx', false, '$PROJECT/mathx']);
+  const plain = factsModel(sessionOf(sample))[0];
+  assert.equal(plain.hidden, false);
+  const none = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: null } }))[0];
+  assert.deepEqual([none.value, none.hidden], [null, false], 'a missing project is "unavailable", not "hidden"');
+});

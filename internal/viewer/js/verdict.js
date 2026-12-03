@@ -15,6 +15,7 @@ const ICONS = { VERIFIED: 'check', UNVERIFIED: 'pulse', NO_CHANGES: 'dash' };
 const STAMP_WORDS = { VERIFIED: 'VERIFIED', UNVERIFIED: 'UNVERIFIED', NO_CHANGES: 'NO CHANGES' };
 const SEVERITY_CLASSES = ['error', 'warning', 'note'];
 const NOT_IN_EXPORT = 'event not in this export';
+const HIDDEN_PROJECT = '$PROJECT';
 const NOT_SANITIZED = 'This export is not sanitized and may contain paths and secrets';
 
 const owns = (hasOwn, key) => Object.prototype.hasOwnProperty.call(hasOwn, key);
@@ -105,9 +106,11 @@ export function factsModel(session) {
   const unknown = tests.length - passed - failed;
   const byTool = steps.filter(isEditChange).length;
   const byCommand = steps.filter(isCommandChange).length;
-  const fact = (key, label, value, title = null, copy = null) => ({ key, label, value, title, copy });
+  const fact = (key, label, value, title = null, copy = null, hidden = false) => ({ key, label, value, title, copy, hidden });
+  // A sanitized export replaces the project directory with this placeholder.
+  const projectHidden = cwd === HIDDEN_PROJECT;
   return [
-    fact('project', 'project', lastSegment(cwd), cwd),
+    projectHidden ? fact('project', 'project', 'hidden in this export', null, null, true) : fact('project', 'project', lastSegment(cwd), cwd),
     fact('session', 'session', id === null ? null : id.slice(0, 13), id, id),
     fact('started', 'started', formatTimestamp(exp.session.first_seen)),
     fact('duration', 'duration', durationWords(exp.session.first_seen, exp.session.last_seen)),
@@ -297,7 +300,7 @@ function button(className, text, onClick) {
 function factNode(f) {
   const div = h('div', `fact fact--${f.key}`);
   div.append(h('dt', null, f.label));
-  const dd = h('dd', f.value === null ? 'unavailable' : 'mono-inline', f.value === null ? 'unavailable' : f.value);
+  const dd = h('dd', f.value === null ? 'unavailable' : f.hidden ? 'hidden-value' : 'mono-inline', f.value === null ? 'unavailable' : f.value);
   if (f.title !== null) dd.title = f.title;
   if (f.copy !== null && navigator.clipboard) {
     dd.append(' ', button('copy-id', 'Copy', () => handlers.onCopy(f.copy)));

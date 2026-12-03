@@ -130,7 +130,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Edit `verdict.js` (model and `evidenceNode`) to show "Evidence: step N". Search every DOM module for `seq`, `title` and `aria-label` and confirm that only Record_Details shows a seq; add a static test in `safety.test.mjs` that fails when a DOM module other than `detail.js` builds visible text with `seq`.
   - _Requirements: 13.1, 13.2, 13.3, 13.4_
 
-- [ ] 13. Samples, project placeholder, session switch and width
+- [x] 13. Samples, project placeholder, session switch and width
   - Extend tests first: `loader.test.mjs` (a missing sample file is skipped with one warning and not listed; an invalid one too; the first readable one loads; descriptions are carried), `errors.test.mjs` (`sourceNote`), `shell.test.mjs` (three entries in order with the exact labels and descriptions; keys `description`, `file`, `label`; first file is `median-fix.export.json`), `verdict.test.mjs` (`$PROJECT` gives `hidden: true`; `$PROJECT/sub` gives `sub`), `sessions.test.mjs` (the session switch shows for two sessions and not for one, via a pure `showSessionSwitch`), `theme.test.mjs` (`max-width: 1320px`), `safety.test.mjs` (`1320 px`).
   - Edit `loader.js`, `errors.js`, `app.js`, `picker.js`, `sessions.js`, `verdict.js`, `styles.css` (`.wrap`, `.hidden-value`) and `sample/index.json`. Do not create the other sample files.
   - _Requirements: 16.1, 16.2, 16.3, 17.1, 17.2, 17.3, 17.4, 17.5_

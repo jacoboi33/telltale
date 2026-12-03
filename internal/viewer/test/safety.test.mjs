@@ -93,7 +93,7 @@ test('docs/viewer-checklist.md covers every required area', () => {
     /not valid JSON/, /not a Tell-Tale export/, /Unsupported export version/,
     /no events/, /out of order/, /not sanitized/, /seq 5/, /seq 10/, /seq 13/,
     /session picker/i, /Firefox/, /Chrome/, /Safari/, /`file:`/,
-    /1400 px/, /1240 px/, /key hint line/, /favicon\.svg/, /Open export/,
+    /1400 px/, /1320 px/, /key hint line/, /favicon\.svg/, /Open export/,
     /drop veil/, /stepper/, /exit unavailable/, /TelltaleGuard/, /Copy/,
     /footer note/, /glow/, /ripple/, /greyscale/,
   ];

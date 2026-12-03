@@ -46,7 +46,7 @@ body {
     repeating-linear-gradient(90deg, transparent 0, transparent 119px, rgba(0, 0, 0, 0.45) 119px, rgba(0, 0, 0, 0.45) 120px);
 }
 
-.wrap { max-width: 1240px; margin: 0 auto; padding-left: var(--s3); padding-right: var(--s3); }
+.wrap { max-width: 1320px; margin: 0 auto; padding-left: var(--s3); padding-right: var(--s3); }
 
 /* Header bar */
 .site-header { padding: var(--s2) 0 var(--s1); }
@@ -166,6 +166,7 @@ button:hover, select:hover { background: var(--selection); border-color: var(--a
 .mono-inline { overflow-wrap: anywhere; }
 code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .unavailable { color: var(--muted); font-style: italic; }
+.hidden-value { color: var(--muted); font-style: italic; }
 
 /* Chips */
 .chip { display: inline-block; border: 1px solid var(--control); border-radius: 999px; padding: 0 var(--s1); font-size: 13px; color: var(--muted); }

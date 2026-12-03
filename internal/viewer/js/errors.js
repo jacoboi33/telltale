@@ -43,7 +43,15 @@ export function renderNoSession(root) {
   root.append(h, p);
 }
 
-// Labels a bundled sample so it is not mistaken for the user's own recording.
+// The line that labels a bundled sample so it is not mistaken for the user's own recording.
+export function sourceNote(session) {
+  if (!session || !session.isSample) return '';
+  if (typeof session.label !== 'string' || session.label === '') return 'Sample session';
+  return typeof session.description === 'string' && session.description !== ''
+    ? `Sample: ${session.label}. ${session.description}`
+    : `Sample: ${session.label}.`;
+}
+
 export function renderSourceNote(root, session) {
-  root.textContent = session && session.isSample ? 'Sample session' : '';
+  root.textContent = sourceNote(session);
 }

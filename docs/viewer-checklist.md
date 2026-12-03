@@ -10,7 +10,7 @@ Mark each box when it passes. Note the browser and date at the end.
 
 Check at 1400 px, 1280 px and 390 px wide.
 
-- [ ] At 1400 px, the content is centred and 1240 px wide, the header is one line, and the verdict band is visible without scrolling.
+- [ ] At 1400 px, the content is centred and 1320 px wide, the header is one line, and the verdict band is visible without scrolling.
 - [ ] At 1400 px, the detail panel stays in view (sticky) while the evidence list scrolls.
 - [ ] At 1280 px wide, the page has no horizontal scroll bar and no clipped text.
 - [ ] At 1280 px, the stamp, the verdict phrase and the summary are visible without scrolling.
