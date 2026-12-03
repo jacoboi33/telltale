@@ -14,7 +14,7 @@
   - **Requirements:** REQ-5 (AC 27–30)
   - **Done when:** `go test ./internal/export/` passes; `testdata/export/median-fix.export.json` exists and is valid JSON that round-trips through the Go structs without loss.
 
-- [ ] 2. SQLite store — schema and RecordEvent
+- [x] 2. SQLite store — schema and RecordEvent
   - Write `internal/store/schema.go` (DDL constants), `internal/store/migrations.go` (apply-once migration), `internal/store/store.go` (`Store`, `Open`, `Close`, `RecordEvent`, `RecordReject`).
   - Write table-driven tests in `internal/store/store_test.go`: insert valid event (seq=1, arrived_at non-zero, raw payload matches); second event same session (seq=2); two events different sessions (each seq=1); insert reject (error text preserved); missing `.telltale/` dir is created.
   - **Requirements:** REQ-1 (AC 1–7), REQ-9 (AC 48–54)
