@@ -10,7 +10,7 @@ Everything stays inside `internal/viewer/` and `docs/`. `internal/viewer/embed.g
 
 ### What was read
 
-This design is grounded in these files at commit `264e5da` on branch `viewer`: `docs/brief.md` ("Name and look"), `.kiro/steering/*.md`, `.kiro/specs/heartbeat-viewer/*`, `internal/viewer/index.html`, `styles.css`, `js/*.js`, `test/*.mjs`, `sample/*`, `docs/viewer-checklist.md` and `internal/export/schema.go`. All 210 existing node tests and `go test ./...` pass at that commit. Every module, function and field name below exists in those files, except the ones marked **new**.
+This design is grounded in these files at commit `580943f` on branch `viewer`: `docs/brief.md` ("Name and look"), `.kiro/steering/*.md`, `.kiro/specs/heartbeat-viewer/*`, `internal/viewer/index.html`, `styles.css`, `js/*.js`, `test/*.mjs`, `sample/*`, `docs/viewer-checklist.md` and `internal/export/schema.go`. All 210 existing node tests and `go test ./...` pass at that commit. Every module, function and field name below exists in those files, except the ones marked **new**.
 
 ## Architecture
 

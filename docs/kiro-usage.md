@@ -7,7 +7,7 @@ who did what, with pointers into the repository so each claim can be checked.
 
 - **Kiro (Kiro CLI 3.8.1, V3 engine) wrote the steering files, the specs and
   the code.** Every commit Kiro made starts with `kiro:`; there are
-  126 of them out of 138 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
+  127 of them out of 140 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
 - **Jacob chose what to build**, the name, the category and the licence, and
   recorded the demo.
 - **Claude Code directed the work.** It captured real Kiro hook payloads before
@@ -64,7 +64,7 @@ design and a task list:
 | `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 57 |
 | `heartbeat-viewer` | the first viewer: loading, validation, the trace, evidence, keyboard | 11 |
 | `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 44 |
-| `release` | README, licence, CI and the demo site | 6 |
+| `release` | README, licence, CI and the demo site | 7 |
 
 Each task was one headless Kiro run with the custom agent, ending in one
 commit. That kept every change small enough to check, and it is why the
