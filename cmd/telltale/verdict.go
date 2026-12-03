@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/jacoboi33/telltale/internal/export"
 	"github.com/jacoboi33/telltale/internal/norm"
@@ -50,7 +51,7 @@ func runVerdict(args []string, stdout, stderr io.Writer, projectDir string) int 
 	}
 	fmt.Fprintf(stdout, "%s\n%s\n", v.Label, v.Summary)
 	for _, f := range v.Findings {
-		fmt.Fprintf(stdout, "[%s] %s%s\n", f.RuleID, f.Explanation, evidenceNote(f.EvidenceSteps))
+		fmt.Fprintln(stdout, findingLine(f))
 	}
 	return code
 }
@@ -115,18 +116,35 @@ func loadSession(projectDir, sessionID string) (loadedSession, error) {
 	return l, nil
 }
 
-// evidenceNote names the steps a finding rests on: " (step 4)", " (steps 4, 7)",
+// maxLine is the longest finding line `telltale verdict` prints, in characters.
+const maxLine = 160
+
+// findingLine is "[RULE] sentence (steps 4, 7)" on one line of at most maxLine characters. The
+// sentence is cut with "…" when needed, so the steps stay at the end.
+func findingLine(f rules.Finding) string {
+	head, note := "["+f.RuleID+"] ", evidenceNote(f.EvidenceSteps)
+	text := strings.Join(strings.Fields(f.Explanation), " ")
+	if room := maxLine - utf8.RuneCountInString(head) - utf8.RuneCountInString(note); utf8.RuneCountInString(text) > room {
+		text = string([]rune(text)[:room-1]) + "…"
+	}
+	return head + text + note
+}
+
+// evidenceNote names the steps a finding rests on: " (step 4)", " (steps 4, 7)", " (steps 4, 7, 9 and 3 more)",
 // and nothing for a finding with no evidence.
 func evidenceNote(steps []int) string {
-	switch len(steps) {
-	case 0:
+	if len(steps) == 0 {
 		return ""
-	case 1:
-		return fmt.Sprintf(" (step %d)", steps[0])
 	}
 	parts := make([]string, len(steps))
 	for i, n := range steps {
 		parts[i] = fmt.Sprint(n)
 	}
-	return " (steps " + strings.Join(parts, ", ") + ")"
+	switch {
+	case len(steps) == 1:
+		return " (step " + parts[0] + ")"
+	case len(steps) <= 3:
+		return " (steps " + strings.Join(parts, ", ") + ")"
+	}
+	return fmt.Sprintf(" (steps %s and %d more)", strings.Join(parts[:3], ", "), len(steps)-3)
 }

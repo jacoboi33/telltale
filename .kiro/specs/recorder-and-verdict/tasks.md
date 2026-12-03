@@ -252,11 +252,11 @@
   - **Requirements:** REQ-5, extended
   - **Done when:** `go test ./...` passes.
 
-- [ ] 42. At most one finding per rule id, errors first (R3)
+- [x] 42. At most one finding per rule id, errors first (R3)
   - Tests first: for any session each rule id appears at most once; findings are ordered errors, warnings, notes; `CACHED_TEST_RESULT` carries all its evidence steps and its sentence names at most three and "and N more"; `telltale verdict` shortens a long step list the same way.
   - **Done when:** `go test ./...` passes.
 
-- [ ] 43. A short verdict summary and `telltale verdict` output (R4)
+- [x] 43. A short verdict summary and `telltale verdict` output (R4)
   - Tests first: the summary of every error rule is one sentence of at most 200 characters, with a 72-character label and with a guard; a session built from long commands prints under 2,000 characters from `telltale verdict`, one line per finding of at most 160 characters; `--json` keeps its shape.
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 

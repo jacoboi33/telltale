@@ -90,14 +90,76 @@ var (
 // Checks lists the checks a command line runs, one per segment that is a
 // check, in order. A segment is a check when it starts with a known tool (after
 // environment assignments, time and npx), so `echo "go test:"` is none.
-func Checks(command string) []Check {
+func Checks(command string) []Check { return ChecksIn(command, "") }
+
+// ChecksIn is Checks for a command run in the project directory project ("" when
+// unknown). A `cd <dir>` segment moves the directory for the segments after it, and
+// targets are made relative to project, so `cd internal/viewer && node --test .` and
+// `node --test internal/viewer/` point at the same place. A check with no target
+// run inside a directory points at that directory.
+func ChecksIn(command, project string) []Check {
 	var out []Check
+	dir := ""
 	for _, s := range SplitSegments(command) {
-		if c, ok := checkOf(s); ok {
-			out = append(out, c)
+		if w := words(s); len(w) == 2 && w[0] == "cd" {
+			dir = resolveDir(dir, strings.Trim(w[1], `'"`), project)
+			continue
 		}
+		c, ok := checkOf(s)
+		if !ok {
+			continue
+		}
+		for i, t := range c.Targets {
+			c.Targets[i] = inDir(dir, t, project)
+		}
+		if len(c.Targets) == 0 && dir != "" {
+			c.Targets = []string{dir}
+		}
+		out = append(out, c)
 	}
 	return out
+}
+
+// resolveDir is the directory after `cd arg` from dir, relative to project when it lies
+// inside it, "" for the project itself. A directory that cannot be known ("-", "$X", "~")
+// is kept as written, so it matches nothing but itself.
+func resolveDir(dir, arg, project string) string {
+	if arg == "" || strings.ContainsAny(arg, "$`~") || arg == "-" {
+		return "?" + arg
+	}
+	if strings.HasPrefix(dir, "?") {
+		return dir
+	}
+	if !path.IsAbs(arg) {
+		arg = path.Join(dir, arg)
+	}
+	return relativeTo(arg, project)
+}
+
+func inDir(dir, target, project string) string {
+	if target == "" {
+		return dir
+	}
+	if path.IsAbs(target) {
+		return relativeTo(target, project)
+	}
+	return path.Join(dir, target)
+}
+
+// relativeTo makes an absolute path relative to project when it lies inside it ("" for
+// project itself) and returns it cleaned otherwise.
+func relativeTo(p, project string) string {
+	p = path.Clean(p)
+	project = strings.TrimRight(project, "/")
+	switch {
+	case project == "" || !path.IsAbs(p):
+		return strings.TrimPrefix(p, "./")
+	case p == project:
+		return ""
+	case strings.HasPrefix(p, project+"/"):
+		return p[len(project)+1:]
+	}
+	return p
 }
 
 // testCheck is checkOf for a segment that is a test run.

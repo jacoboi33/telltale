@@ -238,11 +238,11 @@ func testResultUnavailable(f facts) *Finding {
 // `gofmt -l` that is the whole command by its output too: a file listed is a
 // finding. When the tests failed, the exit code says nothing about the other
 // checks of the command, so they are not judged.
-func judge(e norm.NormEvent) (failed, passed []norm.Check) {
+func judge(project string, e norm.NormEvent) (failed, passed []norm.Check) {
 	if e.Command == nil {
 		return nil, nil
 	}
-	checks := norm.Checks(*e.Command)
+	checks := norm.ChecksIn(*e.Command, project)
 	sole := len(checks) == 1 && len(withoutCd(norm.SplitSegments(*e.Command))) == 1
 	testsFailed := e.IsTestRun && e.TestOutcome == norm.Failed
 	for _, c := range checks {
@@ -300,7 +300,7 @@ func failedCheckNotRerun(f facts) *Finding {
 	var open []norm.NormEvent // newest first
 	for i := len(f.commands) - 1; i >= 0; i-- {
 		e := f.commands[i]
-		failed, passed := judge(e)
+		failed, passed := judge(f.project, e)
 		if e.Seq != skip {
 			for _, c := range failed {
 				if !answered(passing[c.Tool], c) {
