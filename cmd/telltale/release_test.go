@@ -260,3 +260,25 @@ func TestReadmeSaysTheUntestedSampleHadNoGuard(t *testing.T) {
 		}
 	}
 }
+
+// The Install section says an older Go fetches the toolchain by itself. That is true only
+// while go.mod names a Go version (a go or toolchain line) and GOTOOLCHAIN is not switched off.
+func TestReadmeInstallSaysTheToolchainDownloads(t *testing.T) {
+	readme := readRepoFile(t, "README.md")
+	gomod := readRepoFile(t, "go.mod")
+	if !regexp.MustCompile(`(?m)^(go|toolchain) \S+`).MatchString(gomod) {
+		t.Fatal("go.mod names no Go version, so the README sentence would be false")
+	}
+	const install = "go install github.com/jacoboi33/telltale/cmd/telltale@latest\n```\n\n"
+	i := strings.Index(readme, install)
+	if i < 0 {
+		t.Fatal("README has no go install block")
+	}
+	next := readme[i+len(install):]
+	next = next[:strings.Index(next, "\n")]
+	for _, want := range []string{"older Go", "downloads the toolchain named in `go.mod`", "GOTOOLCHAIN=auto"} {
+		if !strings.Contains(next, want) {
+			t.Errorf("the line after the go install block lacks %q: %s", want, next)
+		}
+	}
+}

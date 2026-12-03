@@ -24,6 +24,11 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then rewrite that paragraph and the sample line. Check `docs/demo-script.md` agrees (it already says the guard was off).
   - **Done when:** `go test ./...` passes.
 
+- [x] 5. README: the toolchain sentence
+  - Test first: the line after the `go install` block says an older Go downloads the toolchain named in `go.mod` (`GOTOOLCHAIN=auto`), and `go.mod` has a `go` or `toolchain` line. Checked here before writing: `go env GOTOOLCHAIN` prints `auto` and `go.mod` says `go 1.27.1`.
+  - Then add the sentence.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -31,7 +36,8 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   "waves": [
     { "id": 0, "tasks": ["1", "2"] },
     { "id": 1, "tasks": ["3"] },
-    { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" }
+    { "id": 2, "tasks": ["4"], "description": "Fix round: README guard paragraph" },
+    { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" }
   ]
 }
 ```

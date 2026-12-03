@@ -34,3 +34,7 @@ Only files at the repository root, in `.github/workflows/` and one Go test are a
 ### 4. The stop guard paragraph (task 4)
 
 The README used the bundled sample "Said done, never tested" as the example of an agent declining. That sample was recorded with `telltale init --no-guard`, so the guard never spoke in it. The paragraph now tells what happened in a run that is not bundled (the user had said not to run anything; Tell-Tale spoke; Kiro answered that a hook had asked for tests but it would follow the user's instruction; the session ended UNVERIFIED), and says the sample was recorded with the guard off. The sample list says the same. `TestReadmeSaysTheUntestedSampleHadNoGuard` checks both.
+
+### 5. The toolchain sentence (task 5)
+
+The Install section says: with an older Go (1.21 or later, the first version that switches toolchains), the `go` command downloads the toolchain named in `go.mod` by itself. It holds while `GOTOOLCHAIN` is `auto` (the default) and `go.mod` has a `go` or `toolchain` line. Here `go env GOTOOLCHAIN` printed `auto` and `go.mod` says `go 1.27.1`. `TestReadmeInstallSaysTheToolchainDownloads` fails if `go.mod` loses the line.

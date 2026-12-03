@@ -24,6 +24,8 @@ You need Go 1.27.1 or newer (the version in `go.mod`). There is no cgo and the r
 go install github.com/jacoboi33/telltale/cmd/telltale@latest
 ```
 
+With an older Go (1.21 or later), the `go` command downloads the toolchain named in `go.mod` by itself (`GOTOOLCHAIN=auto`, the default).
+
 Or clone the repository and run `make install`.
 
 ## Use it
