@@ -1,0 +1,8 @@
+# real recordings never go into Git
+.necropsy/
+*.db
+*.db-wal
+*.db-shm
+/bin/
+/dist/
+.DS_Store
