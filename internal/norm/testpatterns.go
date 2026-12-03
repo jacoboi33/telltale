@@ -5,4 +5,5 @@ package norm
 var DefaultTestPatterns = []string{
 	"go test", "npm test", "pnpm test", "yarn test", "pytest",
 	"cargo test", "mvn test", "gradle test", "make test",
+	"node --test", "make check",
 }

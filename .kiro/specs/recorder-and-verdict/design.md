@@ -914,3 +914,16 @@ The stop-guard message is "telltale: " plus the first error finding's sentence, 
 
 A static host has no `/export.json` and no `/sessions.json`, and the browser logged a 404 for each on every visit. `telltale site` now writes `index.html` with `<meta name="telltale-mode" content="static">` as the last element of `<head>` (`staticIndex` inserts it before `</head>` and fails when the file has none, so the marker is never silently missing). Every other file is the embedded one, byte for byte. The embedded `index.html` has no marker: `telltale open` serves it and has a server behind it. The viewer reads the marker (viewer-design task 23) and skips both requests.
 
+### 39. Test detection (task 39)
+
+`DefaultTestPatterns` gains `node --test` and `make check` (`make test` was there). `go vet` is not a test run: it is not in the list and `go vet ./... && go test ./...` is one because of its second half. The match is still a case-insensitive substring of the command.
+
+Outcome (`DecideOutcome`) reads the TAP summary that `node --test` prints when its output is not a terminal:
+
+- failed: a line starting `not ok` (indentation ignored, so a nested test counts), or `# fail N` with N above 0. Both are failure markers, so they win over the exit code, as every failure marker does: `node --test | tail` exits 0 whatever the tests did.
+- passed: `# fail 0` together with `# pass N`, N above 0, and an exit code of 0, like the other pass markers.
+- `# pass 0` with `# fail 0` (nothing ran, or everything was skipped) is Unavailable, even when `node --test` is the last command: an exit code 0 from a run with no test shows nothing.
+- A TAP line `ok 1 - name` is no longer a pass marker. It starts with `ok` like Go's `ok  \tpkg`, but it says one test passed, and `node --test | head` would otherwise be read as a pass from its first lines. A line is a Go pass line unless a digit follows `ok `.
+
+`make test` and `make check` have no output markers of their own: they run whatever the Makefile says. Their outcome follows the general rules, which for them means the exit code: non-zero is failed, 0 with the target as the last thing the command does is passed, a pipe after it or no exit code is Unavailable. Failure markers in their output still make a run failed (a Makefile that runs `go test` prints `--- FAIL`).
+

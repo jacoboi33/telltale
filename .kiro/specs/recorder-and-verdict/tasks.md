@@ -238,7 +238,7 @@
   - Tests first: the `index.html` that `site` writes has `<meta name="telltale-mode" content="static">` and is otherwise the embedded file; the embedded `index.html` does not have the meta; `open` still serves the embedded one.
   - **Done when:** `go test ./...` passes.
 
-- [ ] 39. Test detection: `node --test`, `make test`, `make check`
+- [x] 39. Test detection: `node --test`, `make test`, `make check`
   - Tests first (table): `node --test` is a test run, passed by "# fail 0" with "# pass N", N > 0, failed by "# fail N" with N > 0 or a line starting "not ok"; `make test` and `make check` are test runs whose outcome follows the exit code only; `go vet` is not a test run.
   - **Done when:** `go test ./...` passes.
 
