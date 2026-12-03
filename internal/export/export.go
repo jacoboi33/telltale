@@ -51,8 +51,11 @@ func BuildExport(session store.SessionRow, events []norm.NormEvent, pairings []n
 	if n := len(sorted); n > 0 {
 		out.Session.LastSeen = sorted[n-1].ArrivedAt
 	}
+	steps := norm.Steps(sorted, pairings)
 	for _, n := range sorted {
-		out.Events = append(out.Events, convertEvent(n, session.Cwd))
+		ev := convertEvent(n, session.Cwd)
+		ev.Step = steps[n.Seq]
+		out.Events = append(out.Events, ev)
 	}
 	for _, p := range pairings {
 		out.Pairings = append(out.Pairings, Pairing{PreSeq: p.PreSeq, PostSeq: p.PostSeq})
@@ -71,10 +74,11 @@ func ConvertVerdict(v rules.Verdict) Verdict {
 	}
 	for _, f := range v.Findings {
 		out.Findings = append(out.Findings, Finding{
-			RuleID:      f.RuleID,
-			Explanation: f.Explanation,
-			Severity:    string(f.Severity),
-			Evidence:    append([]int{}, f.Evidence...),
+			RuleID:        f.RuleID,
+			Explanation:   f.Explanation,
+			Severity:      string(f.Severity),
+			Evidence:      append([]int{}, f.Evidence...),
+			EvidenceSteps: append([]int{}, f.EvidenceSteps...),
 		})
 	}
 	return out

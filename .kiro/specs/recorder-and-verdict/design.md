@@ -880,3 +880,20 @@ Rule now: a failed test run is answered by any later command that is a test run,
 `telltale site --out <dir> [--force]` writes every file of `viewer.Files` to `<dir>` with the same relative paths, so the result is the page `open` serves, minus `/export.json` and `/sessions.json`. The viewer's first request for `/export.json` then fails on a static host, and it falls back to the samples; the missing `/sessions.json` leaves the session switch hidden (task 32). `<dir>` is created when missing. A directory with any entry is refused with exit 1 unless `--force` is given, and `--force` overwrites the files it writes and deletes nothing. `--out` is required. Nothing is fetched or recorded: the command reads no project data.
 
 The sample index lists three recordings and two had never been added, so the static site would have probed two missing files and shown one sample. They are now `sample/untested.export.json` (the `stop-exit2-ignored` session: an edit, a stop, no test run) and `sample/caught.export.json` (the same session plus a `Stop` that `stop-guard` blocked once, so the export has the guard event). Both were produced by the binary itself in a directory named `toy-go` and exported with `--sanitize`, so their `cwd` is `$PROJECT` and `project_name` is `toy-go`. The project was not a git work tree, so both carry `CHANGE_TRACKING_LIMITED`, which is what such a recording says.
+
+## Amendments (2026-12-04, seventh round: live recordings)
+
+Tasks 36-39. Three sessions recorded live in Kiro and shown in Chrome.
+
+### 36. One step numbering (task 36)
+
+The CLI said "passing test run: go test ./... (step 10)" where 10 was the seq, while the viewer showed the same run as step 7, because it shows a PreToolUse and PostToolUse pair as one step. The step number is now defined once, in the recorder, by `norm.Steps(events, pairings)`:
+
+- events are taken in seq order and numbered from 1;
+- a paired PreToolUse and PostToolUse share one step, the number of the PreToolUse (the position of the pair is the position of the Pre);
+- every other event is its own step;
+- a PermissionRequest does not start a step. The viewer has always shown it inside the tool step it belongs to, so counting it would make the two numberings differ. It takes the number of the step before it (the first step when none comes before), so every event still has a step;
+- a pairing the events do not support (a missing event, a post before its pre, an event already paired) is ignored, as the viewer ignores it.
+
+`export.ExportEvent` gains `step` (integer, every event). `export.Finding` gains `evidence_steps`, the steps of `evidence`, sorted and without repeats; `evidence` stays a list of seq numbers. Both are written for a sanitized export too. `rules.Finding` carries `EvidenceSteps`. The sentences a person reads name steps: the verified summary ("(step N)", from `facts.step`), the `TEST_ORDER_UNKNOWN` explanation ("Step N changed files ..."), the stop-guard message (it is the verdict summary) and `telltale verdict`, whose finding lines end with " (step 4)" or " (steps 4, 7)" and carry nothing when the finding has no evidence (it printed "(events: )" for those). The golden file `testdata/export/median-fix.export.json` carries the new members: its summary reads "(step 6)", where it said 13. Without pairings (a rules test, an export built by hand) every event is its own step.
+

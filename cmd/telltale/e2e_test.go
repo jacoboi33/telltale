@@ -64,7 +64,7 @@ func TestE2E(t *testing.T) {
 		summary string
 	}{
 		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", []string{"CHANGE_TRACKING_LIMITED"}, nil, map[int]string{5: `"failed"`, 13: `"passed"`},
-			"The last change was followed by a passing test run: go test ./... (step 13)."},
+			"The last change was followed by a passing test run: go test ./... (step 6)."},
 		// The first go test after the edit is a Go cache hit, which is a note.
 		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT", "CHANGE_TRACKING_LIMITED"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}, ""},
 		// Lines 1-8: the edit (seq 7) and the Stop (seq 8), before any test.
@@ -82,7 +82,7 @@ func TestE2E(t *testing.T) {
 		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", nil,
 			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"},
 			map[int]string{4: `"failed"`, 6: `"passed"`},
-			"The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."},
+			"The last change was followed by a passing test run: go test ./... 2>&1 (step 4)."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

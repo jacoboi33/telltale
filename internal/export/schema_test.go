@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"regexp"
 	"testing"
 	"time"
 
@@ -404,6 +405,9 @@ func TestGoldenExportEventsHaveTheNewMembers(t *testing.T) {
 		}
 		if _, ok := ev["test_outcome"]; !ok {
 			t.Errorf("event %d lacks test_outcome", i+1)
+		}
+		if v, ok := ev["step"]; !ok || !regexp.MustCompile(`^[1-9][0-9]*$`).Match(v) {
+			t.Errorf("event %d: step = %s (present %v), want an integer from 1", i+1, v, ok)
 		}
 		if v, ok := ev["counts_as_change"]; !ok || string(v) != "false" {
 			t.Errorf("event %d: counts_as_change = %s (present %v), want false", i+1, v, ok)

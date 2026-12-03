@@ -226,7 +226,7 @@
   - **Requirements:** REQ-8, extended
   - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
 
-- [ ] 36. One step numbering, defined in the recorder
+- [x] 36. One step numbering, defined in the recorder
   - Tests first: `norm.Steps` table (events in seq order, a paired Pre and Post share a step, every other event is its own step, numbered from 1; an unpaired Pre and an unpaired Post are separate steps); the export gives every event an integer `step`; findings gain `evidence_steps` (sorted, unique) beside `evidence`; the verdict summary, finding explanations, stop-guard message and `telltale verdict` output name steps and never seq numbers; `verdict` prints "(step 4)" or "(steps 4, 7)" where it printed "(events: 6)".
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 

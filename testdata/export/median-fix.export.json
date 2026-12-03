@@ -15,6 +15,7 @@
   "events": [
     {
       "seq": 1,
+      "step": 1,
       "arrived_at": "2026-12-03T04:15:08.291000Z",
       "hook_event_name": "UserPromptSubmit",
       "kind": "prompt",
@@ -36,6 +37,7 @@
     },
     {
       "seq": 2,
+      "step": 2,
       "arrived_at": "2026-12-03T04:15:08.483000Z",
       "hook_event_name": "SessionStart",
       "kind": "session_start",
@@ -57,6 +59,7 @@
     },
     {
       "seq": 3,
+      "step": 3,
       "arrived_at": "2026-12-03T04:15:10.161000Z",
       "hook_event_name": "PreToolUse",
       "kind": "test_run",
@@ -78,6 +81,7 @@
     },
     {
       "seq": 4,
+      "step": 3,
       "arrived_at": "2026-12-03T04:15:10.368000Z",
       "hook_event_name": "PermissionRequest",
       "kind": "permission",
@@ -99,6 +103,7 @@
     },
     {
       "seq": 5,
+      "step": 3,
       "arrived_at": "2026-12-03T04:15:10.810000Z",
       "hook_event_name": "PostToolUse",
       "kind": "test_run",
@@ -120,6 +125,7 @@
     },
     {
       "seq": 6,
+      "step": 4,
       "arrived_at": "2026-12-03T04:15:12.115000Z",
       "hook_event_name": "PreToolUse",
       "kind": "read",
@@ -141,6 +147,7 @@
     },
     {
       "seq": 7,
+      "step": 4,
       "arrived_at": "2026-12-03T04:15:12.279000Z",
       "hook_event_name": "PostToolUse",
       "kind": "read",
@@ -162,6 +169,7 @@
     },
     {
       "seq": 8,
+      "step": 5,
       "arrived_at": "2026-12-03T04:15:14.319000Z",
       "hook_event_name": "PreToolUse",
       "kind": "edit",
@@ -183,6 +191,7 @@
     },
     {
       "seq": 9,
+      "step": 5,
       "arrived_at": "2026-12-03T04:15:14.483000Z",
       "hook_event_name": "PermissionRequest",
       "kind": "permission",
@@ -204,6 +213,7 @@
     },
     {
       "seq": 10,
+      "step": 5,
       "arrived_at": "2026-12-03T04:15:14.657000Z",
       "hook_event_name": "PostToolUse",
       "kind": "edit",
@@ -225,6 +235,7 @@
     },
     {
       "seq": 11,
+      "step": 6,
       "arrived_at": "2026-12-03T04:15:16.023000Z",
       "hook_event_name": "PreToolUse",
       "kind": "test_run",
@@ -246,6 +257,7 @@
     },
     {
       "seq": 12,
+      "step": 6,
       "arrived_at": "2026-12-03T04:15:16.188000Z",
       "hook_event_name": "PermissionRequest",
       "kind": "permission",
@@ -267,6 +279,7 @@
     },
     {
       "seq": 13,
+      "step": 6,
       "arrived_at": "2026-12-03T04:15:16.686000Z",
       "hook_event_name": "PostToolUse",
       "kind": "test_run",
@@ -288,6 +301,7 @@
     },
     {
       "seq": 14,
+      "step": 7,
       "arrived_at": "2026-12-03T04:15:18.514000Z",
       "hook_event_name": "Stop",
       "kind": "stop",
@@ -309,6 +323,7 @@
     },
     {
       "seq": 15,
+      "step": 8,
       "arrived_at": "2026-12-03T04:15:18.858000Z",
       "hook_event_name": "SessionEnd",
       "kind": "session_end",
@@ -338,13 +353,14 @@
   "verdict": {
     "verdict": "VERIFIED",
     "session_id": "sess_bb0504ed-2ad3-411d-8b1f-5a0d25ba9221",
-    "summary": "The last change was followed by a passing test run: go test ./... (step 13).",
+    "summary": "The last change was followed by a passing test run: go test ./... (step 6).",
     "findings": [
       {
         "rule_id": "CHANGE_TRACKING_LIMITED",
         "explanation": "This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not.",
         "severity": "note",
-        "evidence": []
+        "evidence": [],
+        "evidence_steps": []
       }
     ]
   }

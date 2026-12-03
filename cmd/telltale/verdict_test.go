@@ -31,7 +31,7 @@ func TestVerdictUnverifiedSessionShowsRuleAndEvidence(t *testing.T) {
 	s := newSession(t)
 	s.edit()
 	code, out, _ := verdictCmd(t, s.root, "--session", s.sid)
-	if code != 3 || !strings.Contains(out, "UNVERIFIED") || !strings.Contains(out, "[NO_TEST_RUN]") || !strings.Contains(out, "(events: 1)") {
+	if code != 3 || !strings.Contains(out, "UNVERIFIED") || !strings.Contains(out, "[NO_TEST_RUN]") || !strings.Contains(out, "(step 1)") {
 		t.Fatalf("code=%d stdout=%q", code, out)
 	}
 }
@@ -88,7 +88,7 @@ func TestVerdictNotesLimitedChangeTrackingOutsideGit(t *testing.T) {
 	s.edit()
 	s.test("ok\n\nExit Code: 0")
 	code, out, _ := verdictCmd(t, s.root, "--session", s.sid)
-	if code != 0 || !strings.Contains(out, "[CHANGE_TRACKING_LIMITED] This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not. (events: )") ||
+	if code != 0 || !strings.Contains(out, "[CHANGE_TRACKING_LIMITED] This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not.\n") ||
 		!strings.HasPrefix(out, "VERIFIED\n") {
 		t.Fatalf("code=%d out=%q", code, out)
 	}
@@ -186,5 +186,36 @@ func TestVerdictJSONErrorKeepsStdoutEmptyAndExits1(t *testing.T) {
 	code, out, errs := verdictCmd(t, s.root, "--session", "nope", "--json")
 	if code != 1 || out != "" || errs == "" {
 		t.Fatalf("code=%d stdout=%q stderr=%q", code, out, errs)
+	}
+}
+
+func TestEvidenceNote(t *testing.T) {
+	tests := []struct {
+		steps []int
+		want  string
+	}{
+		{nil, ""},
+		{[]int{}, ""},
+		{[]int{4}, " (step 4)"},
+		{[]int{4, 7}, " (steps 4, 7)"},
+		{[]int{1, 2, 10}, " (steps 1, 2, 10)"},
+	}
+	for _, tc := range tests {
+		if got := evidenceNote(tc.steps); got != tc.want {
+			t.Errorf("evidenceNote(%v) = %q, want %q", tc.steps, got, tc.want)
+		}
+	}
+}
+
+// A Pre and its Post are one step, so the text output names the step, not an event number.
+func TestVerdictTextNamesSteps(t *testing.T) {
+	s := newSession(t)
+	in := map[string]any{"path": "a.go", "oldStr": "a", "newStr": "b"}
+	s.record(event(t, s.sid, s.root, "UserPromptSubmit", map[string]any{"prompt": "fix it"}))
+	s.record(event(t, s.sid, s.root, "PreToolUse", map[string]any{"tool_name": "str_replace", "tool_input": in}))
+	s.record(post(t, s.sid, s.root, "str_replace", in, "Replaced text in a.go"))
+	code, out, _ := verdictCmd(t, s.root, "--session", s.sid)
+	if code != 3 || !strings.Contains(out, "[NO_TEST_RUN]") || !strings.Contains(out, "(step 2)") || strings.Contains(out, "events:") {
+		t.Fatalf("code=%d stdout=%q: the edit is event 3 but step 2", code, out)
 	}
 }

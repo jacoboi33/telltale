@@ -142,6 +142,7 @@ func sortedIDs(csv string) string {
 	return strings.Join(parts, ",")
 }
 
+// Without pairings every event is its own step, so the step is the position, not the seq.
 func TestVerifiedSummaryNamesThePassingTestRun(t *testing.T) {
 	long := "go test -run " + strings.Repeat("TestVeryLongName", 8) + " ./..."
 	tests := []struct {
@@ -150,9 +151,9 @@ func TestVerifiedSummaryNamesThePassingTestRun(t *testing.T) {
 		want   string
 	}{
 		{"plain", []norm.NormEvent{edit(1), passTest(2)}, "The last change was followed by a passing test run: go test ./... (step 2)."},
-		{"the test segment of a longer command", []norm.NormEvent{testAfterSed(6, okOutput)}, "The last change was followed by a passing test run: go test ./... (step 6)."},
+		{"the test segment of a longer command", []norm.NormEvent{testAfterSed(6, okOutput)}, "The last change was followed by a passing test run: go test ./... (step 1)."},
 		{"a pipe stays in the segment", []norm.NormEvent{edit(1), bash(3, "cd x && go test ./... 2>&1 | tail -5", okOutput+"\n\nExit Code: 0")},
-			"The last change was followed by a passing test run: go test ./... 2>&1 | tail -5 (step 3)."},
+			"The last change was followed by a passing test run: go test ./... 2>&1 | tail -5 (step 2)."},
 		{"the last of several test runs", []norm.NormEvent{edit(1), failTest(2), edit(3), passTest(4)},
 			"The last change was followed by a passing test run: go test ./... (step 4)."},
 		{"a long segment is shortened", []norm.NormEvent{edit(1), bash(2, long, okOutput+"\n\nExit Code: 0")},

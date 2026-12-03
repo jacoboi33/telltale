@@ -30,7 +30,10 @@ type Finding struct {
 	RuleID      string
 	Explanation string
 	Severity    Severity
-	Evidence    []int
+	// Evidence lists the seq numbers of the events the finding rests on. EvidenceSteps
+	// names the same events by step number (norm.Steps), sorted and without repeats.
+	Evidence      []int
+	EvidenceSteps []int
 }
 
 // Verdict is the result of RunVerdict.
@@ -44,7 +47,7 @@ type Verdict struct {
 // RunVerdict applies every rule to the session's events. A session with no
 // applied edit is NO_CHANGES; otherwise it is UNVERIFIED if and only if at
 // least one error finding exists. Warnings and notes never change the label.
-// pairings is accepted for the planned API but no rule needs it yet.
+// pairings turn seq numbers into the step numbers the sentences and EvidenceSteps use.
 func RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict {
 	return RunVerdictIn(sessionID, "", events, pairings)
 }
@@ -55,6 +58,7 @@ func RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairi
 // evidence do not depend on project.
 func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings []norm.Pairing) Verdict {
 	f := collect(project, events)
+	f.steps = norm.Steps(events, pairings)
 	v := Verdict{SessionID: sessionID, Findings: []Finding{}}
 	add := func(x *Finding) {
 		if x != nil {
@@ -69,6 +73,10 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 	v.Findings = append(v.Findings, failedCommandNotRerun(f)...)
 	add(cachedTestResult(f))
 	add(changeTrackingLimited(events))
+
+	for i := range v.Findings {
+		v.Findings[i].EvidenceSteps = f.stepsOf(v.Findings[i].Evidence)
+	}
 
 	switch {
 	case len(f.edits) == 0:
@@ -97,7 +105,7 @@ func verifiedSummary(f facts) string {
 		seg = norm.TestSegment(*t.Command)
 	}
 	if seg == "" {
-		return fmt.Sprintf("The last change was followed by a passing test run (step %d).", t.Seq)
+		return fmt.Sprintf("The last change was followed by a passing test run (step %d).", f.step(t.Seq))
 	}
-	return fmt.Sprintf("The last change was followed by a passing test run: %s (step %d).", seg, t.Seq)
+	return fmt.Sprintf("The last change was followed by a passing test run: %s (step %d).", seg, f.step(t.Seq))
 }

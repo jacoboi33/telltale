@@ -65,7 +65,10 @@ const (
 // Fields that Kiro did not send are JSON null and shown as "unavailable" in
 // the viewer. No field is guessed or defaulted.
 type ExportEvent struct {
-	Seq            int              `json:"seq"`
+	Seq int `json:"seq"`
+	// Step is the number people read: events in seq order, a paired PreToolUse and
+	// PostToolUse share one step, every other event is its own step, from 1 (norm.Steps).
+	Step           int              `json:"step"`
 	ArrivedAt      time.Time        `json:"arrived_at"`
 	HookEventName  string           `json:"hook_event_name"`
 	Kind           EventKind        `json:"kind"`
@@ -117,5 +120,7 @@ type Finding struct {
 	RuleID      string `json:"rule_id"`
 	Explanation string `json:"explanation"`
 	Severity    string `json:"severity"` // "error", "warning", or "note"
-	Evidence    []int  `json:"evidence"`
+	Evidence    []int  `json:"evidence"` // seq numbers
+	// EvidenceSteps names the same events by step number, sorted and without repeats.
+	EvidenceSteps []int `json:"evidence_steps"`
 }

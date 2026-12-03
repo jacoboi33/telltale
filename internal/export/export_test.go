@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"math"
 	"os"
+	"reflect"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -434,5 +436,63 @@ func TestSanitizeProjectNameWhenProjectIsHome(t *testing.T) {
 	got, _ := export.Sanitize(e, "/Users/somebody", "/Users/somebody")
 	if b, _ := json.Marshal(got); bytes.Contains(b, []byte("somebody")) {
 		t.Errorf("user name survived: %s", b)
+	}
+}
+
+// One step numbering, defined by the recorder: a paired Pre and Post share a step, a permission
+// request takes the step before it, every other event is its own step.
+func TestBuildExportGivesEveryEventItsStep(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/median-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+	want := []int{1, 2, 3, 3, 3, 4, 4, 5, 5, 5, 6, 6, 6, 7, 8}
+	var steps []int
+	for _, e := range got.Events {
+		steps = append(steps, e.Step)
+	}
+	if !reflect.DeepEqual(steps, want) {
+		t.Errorf("steps = %v, want %v", steps, want)
+	}
+	b, _ := json.Marshal(got.Events[0])
+	if !strings.Contains(string(b), `"step":1`) {
+		t.Errorf("step is not a JSON member: %s", b)
+	}
+	if !strings.Contains(got.Verdict.Summary, "(step 6)") {
+		t.Errorf("summary = %q", got.Verdict.Summary)
+	}
+}
+
+func TestExportFindingsCarryEvidenceSteps(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl")
+	got := buildFrom(row, events)
+	if len(got.Verdict.Findings) == 0 {
+		t.Fatal("no findings")
+	}
+	for _, f := range got.Verdict.Findings {
+		if f.EvidenceSteps == nil {
+			t.Errorf("%s: evidence_steps is nil", f.RuleID)
+		}
+		steps := map[int]int{}
+		for _, e := range got.Events {
+			steps[e.Seq] = e.Step
+		}
+		var want []int
+		seen := map[int]bool{}
+		for _, q := range f.Evidence {
+			if !seen[steps[q]] {
+				seen[steps[q]] = true
+				want = append(want, steps[q])
+			}
+		}
+		sort.Ints(want)
+		if len(want) == 0 {
+			want = []int{}
+		}
+		if !reflect.DeepEqual(f.EvidenceSteps, want) {
+			t.Errorf("%s: evidence_steps %v, want %v from evidence %v", f.RuleID, f.EvidenceSteps, want, f.Evidence)
+		}
+	}
+	b, _ := json.Marshal(got.Verdict.Findings[0])
+	if !strings.Contains(string(b), `"evidence_steps":[`) {
+		t.Errorf("evidence_steps is not a JSON member: %s", b)
 	}
 }

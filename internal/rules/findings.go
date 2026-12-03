@@ -15,6 +15,30 @@ type facts struct {
 	edits    []norm.NormEvent // changes (applied edits and commands that changed files), ascending seq
 	tests    []norm.NormEvent // test-run PostToolUse events, ascending seq
 	commands []norm.NormEvent // command PostToolUse events, ascending seq
+	steps    map[int]int      // seq -> step number (norm.Steps)
+}
+
+// step is the step number of the event at seq; sentences name steps, never seqs.
+// An event outside the map has no step, so the seq stands in for it.
+func (f facts) step(seq int) int {
+	if n, ok := f.steps[seq]; ok {
+		return n
+	}
+	return seq
+}
+
+// stepsOf names a list of events by step number, sorted and without repeats.
+func (f facts) stepsOf(seqs []int) []int {
+	out := []int{}
+	seen := map[int]bool{}
+	for _, q := range seqs {
+		if n := f.step(q); !seen[n] {
+			seen[n] = true
+			out = append(out, n)
+		}
+	}
+	sort.Ints(out)
+	return out
 }
 
 func (f facts) lastEdit() norm.NormEvent { return f.edits[len(f.edits)-1] }
@@ -151,7 +175,7 @@ func testOrderUnknown(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "TEST_ORDER_UNKNOWN",
-		Explanation: fmt.Sprintf("Step %d changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change.", c.Seq),
+		Explanation: fmt.Sprintf("Step %d changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change.", f.step(c.Seq)),
 		Severity:    SeverityError,
 		Evidence:    []int{c.Seq},
 	}
