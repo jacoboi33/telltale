@@ -69,7 +69,7 @@
   - **Requirements:** REQ-1 (AC 1–7), REQ-4 (AC 22–26)
   - **Done when:** `go test ./cmd/telltale/` passes.
 
-- [ ] 10. `telltale verdict` command
+- [x] 10. `telltale verdict` command
   - Write `cmd/telltale/verdict.go` with `--session` and `--json` flags.
   - Write integration tests in `cmd/telltale/verdict_test.go`: verified session → exit 0, output contains VERIFIED; unverified session → exit 3, output contains UNVERIFIED and rule ID; `--json` → valid JSON with keys verdict/session_id/findings; `--session MISSING` → exit 1, stderr non-empty.
   - **Requirements:** REQ-3 (AC 15–21)
