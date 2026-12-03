@@ -38,3 +38,24 @@ The README used the bundled sample "Said done, never tested" as the example of a
 ### 5. The toolchain sentence (task 5)
 
 The Install section says: with an older Go (1.21 or later, the first version that switches toolchains), the `go` command downloads the toolchain named in `go.mod` by itself. It holds while `GOTOOLCHAIN` is `auto` (the default) and `go.mod` has a `go` or `toolchain` line. Here `go env GOTOOLCHAIN` printed `auto` and `go.mod` says `go 1.27.1`. `TestReadmeInstallSaysTheToolchainDownloads` fails if `go.mod` loses the line.
+
+## Amendments (2026-12-03, review round)
+
+### 6. Go test coverage (task 6)
+
+Measured on 2026-12-03 with `CGO_ENABLED=0 go test -count=1 -coverprofile=/tmp/cover.out ./...` (statement coverage; the profile is in `/tmp` and not committed):
+
+| Package | Statements covered |
+| --- | --- |
+| `cmd/telltale` | 84.9% |
+| `internal/export` | 96.2% |
+| `internal/hook` | 100.0% |
+| `internal/norm` | 95.5% |
+| `internal/rules` | 95.9% |
+| `internal/store` | 87.0% (76.6% before this task) |
+| `internal/tree` | 96.9% |
+| `internal/viewer` | no statements (static files; the JavaScript is measured in viewer-design task 6) |
+
+`go tool cover -func=/tmp/cover.out | tail -1` prints `total: (statements) 92.2%`.
+
+Only `internal/store` was under 85%. Its uncovered lines were error returns. The tests added (`internal/store/failure_test.go`) cover the ones that matter: a write that fails half way leaves no session row and no used sequence number (rollback); a file that is not a database is reported and left byte for byte as it was; a database from before `tree_state` is upgraded with its events kept; a stored time that cannot be read is an error and not a zero time; every method on a closed store returns an error; a bad path (a parent that is a file, a directory where the file belongs) is reported. The lines left are wrapped errors that need the disk to fail mid-query, which a test cannot cause without a fake driver. `cmd/telltale` is under 85% but is not in `internal/`; its uncovered lines are mostly `main` wiring and the browser launcher.

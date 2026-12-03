@@ -29,6 +29,11 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then add the sentence.
   - **Done when:** `go test ./...` passes.
 
+- [x] 6. Go test coverage, measured (G12)
+  - Run `CGO_ENABLED=0 go test -coverprofile=/tmp/cover.out ./... && go tool cover -func=/tmp/cover.out | tail -1`; write the per-package numbers into this design.md. The profile is not committed.
+  - Tests first, for every package under `internal/` below 85% (only `internal/store` was, at 76.6%): the error paths that could lose data or leak a path.
+  - **Done when:** `go test ./...` passes and every `internal/` package is at 85% or more.
+
 ## Task Dependency Graph
 
 ```json
