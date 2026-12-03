@@ -1,8 +1,13 @@
 package main
 
 import (
+	"encoding/json"
+	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/jacoboi33/telltale/internal/hook"
+	"github.com/jacoboi33/telltale/internal/store"
 )
 
 type session struct {
@@ -72,7 +77,8 @@ func TestStopGuardRecordsTheStopEvent(t *testing.T) {
 	s.edit()
 	s.stop()
 	events, err := openStore(t, s.root).GetEvents(s.sid)
-	if err != nil || len(events) != 2 || events[1].HookEventName != "Stop" || events[1].Seq != 2 {
+	// edit, Stop, and the TelltaleGuard event the warning leaves (task 15).
+	if err != nil || len(events) != 3 || events[1].HookEventName != "Stop" || events[1].Seq != 2 || events[2].HookEventName != "TelltaleGuard" {
 		t.Fatalf("events = %+v, err = %v", events, err)
 	}
 }
@@ -146,5 +152,96 @@ func TestStopGuardBadInputExitsZero(t *testing.T) {
 	}
 	if n, _, _ := rejectCount(t, root); n != 2 {
 		t.Errorf("rejects = %d, want 2", n)
+	}
+}
+
+func (s *session) events() []store.Event {
+	s.t.Helper()
+	evs, err := openStore(s.t, s.root).GetEvents(s.sid)
+	if err != nil {
+		s.t.Fatal(err)
+	}
+	return evs
+}
+
+func TestStopGuardWarningLeavesATraceEvent(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	before := len(s.events())
+	code, _, errs := s.stop() // records Stop (+1) and the guard event (+1)
+	if code != 1 {
+		t.Fatalf("code=%d stderr=%q", code, errs)
+	}
+	evs := s.events()
+	if len(evs) != before+2 {
+		t.Fatalf("events: %d before, %d after a warned Stop; want +2 (Stop and guard)", before, len(evs))
+	}
+	stop, g := evs[len(evs)-2], evs[len(evs)-1]
+	if stop.HookEventName != "Stop" || g.HookEventName != "TelltaleGuard" || g.Seq != stop.Seq+1 {
+		t.Fatalf("last two events = %s seq %d, %s seq %d", stop.HookEventName, stop.Seq, g.HookEventName, g.Seq)
+	}
+	var p struct {
+		HookEventName string   `json:"hook_event_name"`
+		SessionID     string   `json:"session_id"`
+		Cwd           string   `json:"cwd"`
+		Message       *string  `json:"message"`
+		Findings      []string `json:"findings"`
+		Verdict       string   `json:"verdict"`
+	}
+	if err := json.Unmarshal(g.RawPayload, &p); err != nil {
+		t.Fatalf("guard payload is not JSON: %v", err)
+	}
+	if p.HookEventName != "TelltaleGuard" || p.SessionID != s.sid || p.Cwd != s.root || p.Verdict != "UNVERIFIED" {
+		t.Errorf("payload = %+v", p)
+	}
+	if p.Message == nil || *p.Message != strings.TrimSuffix(errs, "\n") {
+		t.Errorf("message = %v, stderr = %q", p.Message, errs)
+	}
+	if len(p.Findings) != 1 || p.Findings[0] != "NO_TEST_RUN" {
+		t.Errorf("findings = %v, want [NO_TEST_RUN]", p.Findings)
+	}
+}
+
+func TestStopGuardSilentStopRecordsOnlyTheStopEvent(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.test("ok\n\nExit Code: 0")
+	before := len(s.events())
+	s.expectSilent()
+	evs := s.events()
+	if len(evs) != before+1 || evs[len(evs)-1].HookEventName != "Stop" {
+		t.Fatalf("events after silent stop: %d (was %d), last %s", len(evs), before, evs[len(evs)-1].HookEventName)
+	}
+}
+
+func TestGuardEventDoesNotChangeTheVerdict(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.record(event(t, s.sid, s.root, "Stop", nil)) // a Stop recorded by `record` warns no one
+	pre, err := loadSession(s.root, s.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.record(event(t, s.sid, s.root, "TelltaleGuard", map[string]any{"message": "m", "findings": []string{"NO_TEST_RUN"}, "verdict": "UNVERIFIED"}))
+	post, err := loadSession(s.root, s.sid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(pre.verdict, post.verdict) || !reflect.DeepEqual(pre.pairings, post.pairings) {
+		t.Fatalf("verdict changed:\nbefore %+v\nafter  %+v", pre.verdict, post.verdict)
+	}
+	if len(post.events) != len(pre.events)+1 {
+		t.Fatalf("events %d -> %d", len(pre.events), len(post.events))
+	}
+}
+
+func TestRecordGuardEventReportsAWriteFailure(t *testing.T) {
+	s := newSession(t)
+	st := openStore(t, s.root)
+	st.Close()
+	w := &guardWarning{Message: "telltale: x", Findings: []string{"NO_TEST_RUN"}}
+	p := hook.Payload{SessionID: s.sid, HookEventName: "Stop", Cwd: s.root}
+	if err := recordGuardEvent(st, p, w); err == nil {
+		t.Fatal("expected an error from a closed store")
 	}
 }

@@ -1,6 +1,7 @@
 package norm
 
 import (
+	"reflect"
 	"testing"
 
 	"github.com/jacoboi33/telltale/internal/store"
@@ -216,5 +217,29 @@ func TestClassifyPermissionRequestIsOther(t *testing.T) {
 		if n.IsTestRun || n.Applied || n.Command != nil || n.Path != nil || n.ExitCode != nil {
 			t.Errorf("%s: derived fields set on a permission request: %+v", tc.tool, n)
 		}
+	}
+}
+
+// A TelltaleGuard event is Tell-Tale's own trace of a warning. It is neither
+// an edit, a command nor a test run, whatever its payload carries.
+func TestClassifyTelltaleGuardIsOtherKindGuard(t *testing.T) {
+	n := ClassifyEvent(store.Event{HookEventName: "TelltaleGuard", RawPayload: []byte(`{"hook_event_name":"TelltaleGuard","message":"go test ./..."}`)})
+	if n.Classification != ClassOther || n.Kind != KindGuard {
+		t.Fatalf("class=%q kind=%q, want other/guard", n.Classification, n.Kind)
+	}
+	if n.IsTestRun || n.Applied || n.Command != nil || n.Path != nil || n.ExitCode != nil || n.IsCached {
+		t.Fatalf("derived fields set on a guard event: %+v", n)
+	}
+}
+
+func TestPairEventsIgnoresTelltaleGuard(t *testing.T) {
+	const in = `{"command":"go test ./..."}`
+	events := []store.Event{
+		ev(1, "PreToolUse", "execute_bash", in),
+		ev(2, "TelltaleGuard", "", ""),
+		ev(3, "PostToolUse", "execute_bash", in),
+	}
+	if got, want := PairEvents(events), []Pairing{{1, 3}}; !reflect.DeepEqual(got, want) {
+		t.Fatalf("pairs = %v, want %v", got, want)
 	}
 }

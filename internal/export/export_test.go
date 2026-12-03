@@ -241,3 +241,42 @@ func TestSanitizeNoOpWithoutPatterns(t *testing.T) {
 		t.Errorf("n=%d prompt=%q", n, *got.Events[0].Prompt)
 	}
 }
+
+func TestBuildExportGuardEventHasKindAndMessage(t *testing.T) {
+	guard := `{"hook_event_name":"TelltaleGuard","session_id":"s","cwd":"/w","message":"telltale: run the tests","findings":["NO_TEST_RUN"],"verdict":"UNVERIFIED"}`
+	events := []store.Event{
+		{SessionID: "s", Seq: 1, HookEventName: "UserPromptSubmit", RawPayload: []byte(`{"prompt":"hi","message":"not a guard message"}`)},
+		{SessionID: "s", Seq: 2, HookEventName: "Stop", RawPayload: []byte(`{"message":"also not"}`)},
+		{SessionID: "s", Seq: 3, HookEventName: "TelltaleGuard", RawPayload: []byte(guard)},
+		{SessionID: "s", Seq: 4, HookEventName: "TelltaleGuard", RawPayload: []byte(`{"hook_event_name":"TelltaleGuard"}`)},
+	}
+	got := buildFrom(store.SessionRow{SessionID: "s", Cwd: "/w"}, events)
+	for _, i := range []int{0, 1} {
+		if got.Events[i].Message != nil {
+			t.Errorf("event %d (%s): message = %q, want null", i+1, got.Events[i].Kind, *got.Events[i].Message)
+		}
+	}
+	g := got.Events[2]
+	if g.Kind != export.KindGuard || g.Message == nil || *g.Message != "telltale: run the tests" {
+		t.Errorf("guard event: kind=%q message=%v", g.Kind, g.Message)
+	}
+	if got.Events[3].Kind != export.KindGuard || got.Events[3].Message != nil {
+		t.Errorf("guard event without a message must not guess one: %+v", got.Events[3])
+	}
+	b, _ := json.Marshal(got.Events[0])
+	if !strings.Contains(string(b), `"message":null`) {
+		t.Errorf("message member must be present and null: %s", b)
+	}
+}
+
+func TestSanitizeCoversGuardMessage(t *testing.T) {
+	m := "telltale: /home/me/proj/a.go was edited; see /home/me/x"
+	e := export.Export{Events: []export.ExportEvent{{Seq: 1, Kind: export.KindGuard, Message: &m}}}
+	got, n := export.Sanitize(e, "/home/me", "/home/me/proj")
+	if want := "telltale: $PROJECT/a.go was edited; see $HOME/x"; got.Events[0].Message == nil || *got.Events[0].Message != want {
+		t.Fatalf("message = %v, want %q (n=%d)", got.Events[0].Message, want, n)
+	}
+	if m != "telltale: /home/me/proj/a.go was edited; see /home/me/x" {
+		t.Fatal("Sanitize modified its input")
+	}
+}

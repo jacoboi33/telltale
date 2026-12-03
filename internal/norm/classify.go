@@ -10,6 +10,10 @@ import (
 	"github.com/jacoboi33/telltale/internal/store"
 )
 
+// GuardEventName is the hook_event_name of the event `telltale stop-guard`
+// records when it warns the agent.
+const GuardEventName = "TelltaleGuard"
+
 // Classification is the coarse tool class of an event.
 type Classification string
 
@@ -29,6 +33,7 @@ const (
 	KindSessionStart Kind = "session_start"
 	KindSessionEnd   Kind = "session_end"
 	KindStop         Kind = "stop"
+	KindGuard        Kind = "guard"
 	KindPermission   Kind = "permission"
 	KindCommand      Kind = "command"
 	KindTestRun      Kind = "test_run"
@@ -147,6 +152,12 @@ func ClassifyEvent(e store.Event) NormEvent {
 	// carries no tool classification.
 	if e.HookEventName == "PermissionRequest" {
 		n.Kind = KindPermission
+		return n
+	}
+
+	// A guard event is Tell-Tale's own record of a warning, not agent work.
+	if e.HookEventName == GuardEventName {
+		n.Kind = KindGuard
 		return n
 	}
 

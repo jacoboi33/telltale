@@ -3,7 +3,7 @@
 
 ## Overview
 
-14 tasks, each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+20 tasks (tasks 15–20 added in the second 2026-12-02 amendment), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
 
 ## Tasks
 
@@ -108,6 +108,39 @@
   - **Requirements:** REQ-9 (AC 48–54)
   - **Done when:** `CGO_ENABLED=0 go test ./...` exits 0 and `gofmt -l .` produces no output.
 
+- [x] 15. The guard leaves a trace
+  - Tests first, in `cmd/telltale/stopguard_test.go`: after a warning the session has exactly one more event than before, with `hook_event_name` `TelltaleGuard`, a payload whose `message` equals the stderr text (trailing newline removed), `findings` listing the error rule IDs, `verdict` `UNVERIFIED`, and the next `seq`; a silent stop-guard records only the Stop payload; the verdict before and after the guard event is identical (same label, summary and findings). In `internal/norm`: `TelltaleGuard` classifies as `other` with kind `guard`, and pairing ignores it. In `internal/export`: kind `guard` and `message` set for the guard event, `message` `null` for every other kind, `Sanitize` covers `message`; update the golden `testdata/export/median-fix.export.json` with `"message": null`.
+  - Implement `guard` returning the rule IDs, `recordGuardEvent`, `norm.KindGuard`, `export.KindGuard`, `ExportEvent.Message`, and the `Sanitize` line.
+  - **Requirements:** REQ-10 (AC 55–58), REQ-5 (AC 29)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 16. `telltale init --no-guard` and the two-line output
+  - Tests first, in `cmd/telltale/init_test.go`: `--no-guard` writes valid JSON with five hooks and no `Stop` key; the default still has `Stop`; stdout is exactly two lines (with and without a `.gitignore` change), the second naming `telltale open`.
+  - **Requirements:** REQ-11 (AC 59–60), REQ-6 (AC 34, 38)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 17. `telltale version`
+  - Tests first: `run([]string{"version"}, …)` prints `0.1.0` and exits 0; the export's `tool.version` equals the same variable after it is changed in the test.
+  - Change `export.ToolVersion` to a `var`; add the `version` case to `run`.
+  - **Requirements:** REQ-11 (AC 61–62)
+  - **Done when:** `go test ./...` passes; `go build -ldflags "-X github.com/jacoboi33/telltale/internal/export.ToolVersion=9.9.9"` prints `9.9.9` from `version`.
+
+- [ ] 18. Export and open defaults, `--out -`, `--no-browser`
+  - Tests first: `export` with no `--session` picks the most recent of two sessions; `--out -` writes JSON to stdout and creates no file named `-`; `open --no-browser` never calls the launcher; `open` without it calls the launcher once with the printed URL; a launcher failure does not change the exit code; flag parsing rejects an unknown flag; `browserCommand` returns `open`, `xdg-open` and `rundll32 url.dll,FileProtocolHandler` for darwin, linux and windows. The launcher is replaced in `TestMain` so no test opens a real browser.
+  - **Requirements:** REQ-11 (AC 63–64), REQ-8 (AC 44, 46)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 19. Makefile
+  - Test first: `TestMakefile` reads `Makefile` and asserts the targets are exactly `build`, `test`, `install` and that each recipe contains the command AC 65 names.
+  - **Requirements:** REQ-11 (AC 65)
+  - **Done when:** `go test ./...` passes and `make test` exits 0.
+
+- [ ] 20. Run it for real
+  - Write `scripts/smoke.sh`: build the binary, replay `testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl` one payload at a time into `telltale record` with `cwd` rewritten to a temp directory outside the repo, then check: `verdict` prints UNVERIFIED and exits 3; the Stop payload piped to `stop-guard` exits 1 with the message on stderr; a second `stop-guard` is silent and exits 0; `sessions` lists the session; `export --sanitize --out FILE` has `sanitized` true and a `guard` event with a message. Exit non-zero on any wrong result. Time 20 `record` calls and print the median.
+  - Fix what breaks. Write the median in design.md.
+  - **Requirements:** REQ-1 (AC 6), REQ-4, REQ-5, REQ-11 (AC 66)
+  - **Done when:** `scripts/smoke.sh` exits 0 and `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -142,6 +175,16 @@
       "id": 6,
       "tasks": ["14"],
       "description": "Final integration check (needs all)"
+    },
+    {
+      "id": 7,
+      "tasks": ["15", "16", "17", "18", "19"],
+      "description": "Second amendment: guard trace, init flags, version, export/open defaults, Makefile (independent of each other)"
+    },
+    {
+      "id": 8,
+      "tasks": ["20"],
+      "description": "Real run and timing (needs 15-19)"
     }
   ]
 }

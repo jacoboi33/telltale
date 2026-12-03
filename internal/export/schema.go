@@ -47,6 +47,7 @@ const (
 	KindSessionStart EventKind = "session_start"
 	KindSessionEnd   EventKind = "session_end"
 	KindStop         EventKind = "stop"
+	KindGuard        EventKind = "guard"
 	KindPermission   EventKind = "permission"
 	KindCommand      EventKind = "command"
 	KindTestRun      EventKind = "test_run"
@@ -78,6 +79,7 @@ type ExportEvent struct {
 	Reason  *string          `json:"reason"`  // from SessionEnd
 	Path    *string          `json:"path"`    // file touched by an edit or read
 	Command *string          `json:"command"` // command string for command events
+	Message *string          `json:"message"` // text the stop guard showed the agent; guard events only
 	Payload *json.RawMessage `json:"payload"` // full recorded payload (sanitised when --sanitize)
 }
 

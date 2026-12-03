@@ -97,6 +97,14 @@ func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
 		if json.Unmarshal(n.RawPayload, &p) == nil {
 			ev.Prompt, ev.Reason = p.Prompt, p.Reason
 		}
+		if n.Kind == norm.KindGuard {
+			var g struct {
+				Message *string `json:"message"`
+			}
+			if json.Unmarshal(n.RawPayload, &g) == nil {
+				ev.Message = g.Message
+			}
+		}
 	}
 	if n.Applied {
 		ev.Diff = editDiff(n, cwd)

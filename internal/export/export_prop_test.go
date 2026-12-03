@@ -118,7 +118,7 @@ func genLeakyExport(t *rapid.T, home, project string) export.Export {
 		e.Events = append(e.Events, export.ExportEvent{
 			Seq: i + 1, HookEventName: "PostToolUse", Kind: export.KindCommand, Classification: "command",
 			ToolName: ptr("tn"), ToolInput: raw("ti"), ToolResponse: ptr("tr"), Diff: ptr("diff"),
-			Prompt: ptr("prompt"), Reason: ptr("reason"), Path: ptr("path"), Command: ptr("cmd"), Payload: raw("pl"),
+			Prompt: ptr("prompt"), Reason: ptr("reason"), Path: ptr("path"), Command: ptr("cmd"), Message: ptr("msg"), Payload: raw("pl"),
 		})
 	}
 	return e

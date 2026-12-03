@@ -119,7 +119,7 @@ var knownNonEditTools = map[string]bool{
     "run_command": true, "shell": true,
 }
 
-type Kind string // prompt, session_start, session_end, stop, permission, command, test_run, edit, read, other
+type Kind string // prompt, session_start, session_end, stop, guard, permission, command, test_run, edit, read, other
 
 type NormEvent struct {
     store.Event
@@ -290,7 +290,7 @@ A `null` value means "Kiro did not send this field"; the viewer shows it as "una
       "seq": 1,
       "arrived_at": "<ISO 8601 UTC>",
       "hook_event_name": "<string>",
-      "kind": "<prompt|session_start|session_end|stop|permission|command|test_run|edit|read|other>",
+      "kind": "<prompt|session_start|session_end|stop|guard|permission|command|test_run|edit|read|other>",
       "tool_name": "<string | null>",
       "tool_input": "<object | null>",
       "tool_response": "<string | null>",
@@ -304,6 +304,7 @@ A `null` value means "Kiro did not send this field"; the viewer shows it as "una
       "reason": "<string | null>",
       "path": "<string | null>",
       "command": "<string | null>",
+      "message": "<string | null; only the guard kind has one>",
       "payload": "<object | null>"
     }
   ],
@@ -688,3 +689,36 @@ REQ-5 shows `--session` and `--out` as required. `export` follows `verdict` inst
 - **`sessions` without a database** prints nothing and exits 0, the same as an empty database. Like `verdict` it reads `<working directory>/.telltale/telltale.db` and never creates it. Start time is UTC with microseconds. A session with no events shows `UNKNOWN`. `--json` prints `[]` when there are none.
 - **`open`** resolves the session once at start (unknown session or missing database exits 1 before listening), then rebuilds `/export.json` on each request so a live session shows new events. `--port 0` picks a free port and the printed URL shows the real one. It accepts only GET and HEAD, serves only the embedded files, and shuts down on Ctrl-C. A port already in use exits 1 with the error on stderr.
 - **Viewer package.** `internal/viewer` exports `Files` (`embed.FS`) holding `index.html`, a placeholder. The task needs no `node --test` since the placeholder has no script.
+
+## Amendments (2026-12-02, second round)
+
+Tasks 15–20. The first six items below were decisions this round left open; each names what was chosen.
+
+### 15. The guard leaves a trace (task 15)
+
+- **Where.** `runStopGuard` records the event after `guard` has updated `stop_guards`, by calling `Store.RecordEvent` with a `hook.Payload` parsed from the JSON below. No new store method. The event gets the next `seq` and `arrived_at` like any other event.
+- **Payload.** `{"hook_event_name":"TelltaleGuard","session_id":…,"cwd":…,"message":…,"findings":[…],"verdict":"UNVERIFIED"}`. `message` is the stderr text without its trailing newline. `findings` is the list of rule IDs of the error findings, because only those make a session `UNVERIFIED`; warnings and notes the verdict also lists are not what the guard warned about. `cwd` is the Stop payload's `cwd`, which is the string `unavailable` when Kiro sent none.
+- **Failure.** If the guard event cannot be written, the warning still goes to stderr and the exit code is still 1, with the write error added on a second stderr line. The agent hearing the warning matters more than the trace.
+- **Rules and pairing.** `norm.ClassifyEvent` gives `TelltaleGuard` classification `other` and kind `guard`, with no tool name, so no rule sees an edit, command or test run. `PairEvents` only looks at `PreToolUse` and `PostToolUse`.
+- **Export.** `norm.Kind` and `export.EventKind` gain `guard`. `ExportEvent` gains `message` (`*string`). `convertEvent` reads it from the payload only when the hook event is `TelltaleGuard`; it is `null` otherwise. The JSON schema block above and the golden `testdata/export/median-fix.export.json` gain `"message": null` on every event. `Sanitize` covers `message`.
+- **Side effect on counts.** `session.event_count` and the `sessions` listing count the guard event, since it is a stored event. The product rule "a field Kiro did not send is stored as unavailable" is unaffected: the guard event is Tell-Tale's own, and the viewer can tell it apart by `kind`.
+
+### 16. `init --no-guard`; two-line output (task 16)
+
+`init` builds the hook file from one template with the `Stop` line included or not. With `--no-guard` there is no `Stop` key at all, so the `Stop` event is not recorded either. That is what "without the Stop entry" says; a record-only `Stop` entry would be a different feature. Output is always two lines: `wrote .kiro/hooks/telltale.json` (followed by ` and updated .gitignore` when it changed that file), then `view a session with: telltale open`.
+
+### 17. Version (task 17)
+
+`export.ToolVersion` changes from a constant to a `var` set to `"0.1.0"` so `-ldflags "-X github.com/jacoboi33/telltale/internal/export.ToolVersion=…"` works. `telltale version` prints that variable and a newline.
+
+### 18. Export and open defaults (task 18)
+
+`export` already defaulted to the most recent session and to stdout (task 11). `--out -` is new and means stdout. `open` already defaulted to the most recent session and printed its URL (task 12). `--no-browser` is new. The launcher is a package variable in `cmd/telltale` (`openBrowser`) so tests replace it; `browserCommand(goos, url)` returns the command for each OS and is tested as a pure function. The launcher runs after the listener is up and the URL is printed, starts the command without waiting for it, and ignores errors.
+
+### 19. Makefile (task 19)
+
+Three targets and no `.PHONY` line, since the spec asks for nothing else. No file or directory at the repository root is named `build`, `test` or `install`, so make does not treat the targets as up to date. `make test` sets `CGO_ENABLED=0` for `go test`, as tech.md requires.
+
+### 20. Real run and timing (task 20)
+
+`scripts/smoke.sh` builds the binary into a temp directory, replays the fixture, and checks each result. It needs `jq` to rewrite `cwd`. Results are recorded in the section "Measured `record` time" below.

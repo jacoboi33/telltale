@@ -89,7 +89,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 
 27. The output file is a valid JSON object conforming to the export schema (defined in design.md) with `schema_version` set to `1`.
 28. The JSON contains: `schema_version`, `exported_at` (ISO 8601 UTC), `tool` (object with `name` and `version`), `sanitized` (boolean), `redactions` (integer count), `session` (id, cwd, `first_seen`, `last_seen`, `event_count`), `events` (array of normalised events in ascending `seq` order), `pairings` (array of `{pre_seq, post_seq}` objects), and `verdict` (the full verdict object from REQ-3 including the `summary` field).
-29. Each event in the export includes: `seq`, `arrived_at` (ISO 8601 UTC), `hook_event_name`, `kind` (one of `prompt`, `session_start`, `session_end`, `stop`, `permission`, `command`, `test_run`, `edit`, `read`, `other` — a single value the viewer switches on; it is never re-derived from other fields), `tool_name` (or `null`), `tool_input` (parsed object or `null`), `tool_response` (string or `null`), `classification` (`"edit"`, `"command"`, `"read"`, or `"other"`), `applied` (boolean, only meaningful for edits), `is_test_run` (boolean), `exit_code` (integer or `null`), `is_cached` (boolean), `diff` (string in unified diff format, or `null`), `prompt` (string or `null`, from `UserPromptSubmit`), `reason` (string or `null`, from `SessionEnd`), `path` (string or `null`, the file an edit or read event touched), `command` (string or `null`, the command string for command events), and `payload` (the full recorded payload object, after sanitising when `--sanitize` is on, or `null`). A `null` value means "Kiro did not send this field" and is shown as "unavailable" in the viewer; it is never a guessed or defaulted value.
+29. Each event in the export includes: `seq`, `arrived_at` (ISO 8601 UTC), `hook_event_name`, `kind` (one of `prompt`, `session_start`, `session_end`, `stop`, `guard`, `permission`, `command`, `test_run`, `edit`, `read`, `other` — a single value the viewer switches on; it is never re-derived from other fields), `tool_name` (or `null`), `tool_input` (parsed object or `null`), `tool_response` (string or `null`), `classification` (`"edit"`, `"command"`, `"read"`, or `"other"`), `applied` (boolean, only meaningful for edits), `is_test_run` (boolean), `exit_code` (integer or `null`), `is_cached` (boolean), `diff` (string in unified diff format, or `null`), `prompt` (string or `null`, from `UserPromptSubmit`), `reason` (string or `null`, from `SessionEnd`), `message` (string or `null`; the text Tell-Tale's stop guard showed the agent, `null` for every kind except `guard`; see AC 55–58), `path` (string or `null`, the file an edit or read event touched), `command` (string or `null`, the command string for command events), and `payload` (the full recorded payload object, after sanitising when `--sanitize` is on, or `null`). A `null` value means "Kiro did not send this field" and is shown as "unavailable" in the viewer; it is never a guessed or defaulted value.
 30. For edit events where `tool_input` contains `oldStr` and `newStr`, the `diff` field contains a unified diff computed from those fields; for `fs_write` or `fs_append` where the full file content is available in `tool_response` or a paired read, a best-effort diff is included; otherwise `diff` is `null`.
 31. With `--sanitize`: the home directory path (from `os.UserHomeDir()`) and the project root (from the session's `cwd`) are replaced with `$HOME` and `$PROJECT` respectively throughout all string fields; values matching the patterns `ghp_[A-Za-z0-9]+`, `sk-[A-Za-z0-9]+`, `Bearer [^\s]+`, `password\s*=\s*\S+`, `token\s*=\s*\S+`, `key\s*=\s*\S+`, `[A-Z_]+=\S+` (in command strings and `.env`-style assignments) are replaced with `[REDACTED]`; the command reports the count of redactions made to stderr.
 32. If the output file already exists, it is overwritten atomically (write to a temp file, then rename).
@@ -106,7 +106,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 35. If `.kiro/hooks/telltale.json` already exists and `--force` is not specified, `telltale init` exits 1 with an error message and does not overwrite the file.
 36. With `--force`, the file is overwritten.
 37. `telltale init` appends `.telltale/` to `.gitignore` in the current directory if that line is not already present; if `.gitignore` does not exist it is created.
-38. `telltale init` prints the paths of files it created or modified.
+38. `telltale init` prints two lines to stdout: what it wrote, then how to open the viewer (superseded wording of the original "prints the paths"; see AC 60).
 
 ### REQ-7: `telltale sessions` — session listing
 
@@ -144,3 +144,28 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 52. Recorded text (tool responses, prompts, commands) is stored and exported as plain text; it is never interpreted as HTML, executed, or evaluated.
 53. Replay in the viewer never executes a recorded command or contacts a recorded tool endpoint; this is enforced at the HTTP server layer (read-only endpoints only).
 54. The SQLite database file is located at `<project_root>/.telltale/telltale.db`; the project root is always derived from the payload's `cwd` field, never from the process's working directory.
+
+### REQ-10: The stop guard leaves a trace (second amendment, 2026-12-02)
+
+**WHEN** `telltale stop-guard` warns the agent,  
+**THE SYSTEM SHALL** also record that warning as an event in the same session, so the viewer can show the moment Tell-Tale spoke.
+
+**Acceptance criteria:**
+
+55. When `stop-guard` writes a warning to stderr, it also records one event in that session through the normal store path (`RecordEvent`, so it gets the next `seq` like any event). Its `hook_event_name` is `TelltaleGuard` and its payload is `{"hook_event_name":"TelltaleGuard","session_id":...,"cwd":...,"message":"<the text written to stderr, without the trailing newline>","findings":["RULE_ID",...],"verdict":"UNVERIFIED"}`. `cwd` is the Stop payload's `cwd`; `findings` lists the rule IDs of the verdict's error findings.
+56. A `stop-guard` that stays silent records only the Stop payload. The session gains no `TelltaleGuard` event.
+57. The verdict rules and the pairing algorithm ignore `TelltaleGuard` events: it is not an edit, a command or a test run, so the verdict of a session is the same before and after the guard event is recorded.
+58. The export gives a `TelltaleGuard` event `kind` `"guard"` and `message` set to the payload's `message`. `message` is `null` for every other kind. `--sanitize` sanitises `message` like any other free-text field.
+
+### REQ-11: Command-line conveniences (second amendment, 2026-12-02)
+
+**Acceptance criteria:**
+
+59. `telltale init --no-guard` writes the hook file without the `Stop` entry, for people who want the recording without the agent being told.
+60. `telltale init` prints exactly two lines to stdout. The first says what it wrote (the hook file, and `.gitignore` when it changed it). The second says how to open the viewer (`telltale open`). Nothing else goes to stdout.
+61. `telltale version` prints the version and exits 0.
+62. The version is one package-level variable, default `0.1.0`, overridable with `-ldflags "-X"`. `tool.version` in the export uses the same variable.
+63. `telltale export` without `--session` exports the most recent session. `--out -` writes the JSON to stdout, the same as omitting `--out`.
+64. `telltale open` without `--session` serves the most recent session and prints the URL it serves on. With `--no-browser` it does not try to open a browser. Without it, it opens the default browser (macOS `open`, Linux `xdg-open`, Windows `rundll32`) and ignores any failure.
+65. The root `Makefile` has exactly the targets `build` (`CGO_ENABLED=0 go build -o bin/telltale ./cmd/telltale`), `test` (gofmt check, `go vet`, `go test ./...`) and `install` (`go install ./cmd/telltale`).
+66. `scripts/smoke.sh` runs the built binary against `testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl` in a temporary directory outside the repository and exits non-zero on any wrong result (see tasks.md, task 20 for the sequence).

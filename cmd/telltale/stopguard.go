@@ -1,9 +1,11 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 
+	"github.com/jacoboi33/telltale/internal/hook"
 	"github.com/jacoboi33/telltale/internal/norm"
 	"github.com/jacoboi33/telltale/internal/rules"
 	"github.com/jacoboi33/telltale/internal/store"
@@ -31,24 +33,60 @@ func runStopGuard(stdin io.Reader, stderr io.Writer, fallbackDir string) int {
 	}
 	defer rec.st.Close()
 
-	msg, err := guard(rec.st, rec.payload.SessionID)
+	w, err := guard(rec.st, rec.payload.SessionID)
 	if err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 0
 	}
-	if msg == "" {
+	if w == nil {
 		return 0
 	}
-	fmt.Fprintln(stderr, msg)
+	fmt.Fprintln(stderr, w.Message)
+	if err := recordGuardEvent(rec.st, rec.payload, w); err != nil {
+		// The warning matters more than its trace: still exit 1.
+		fmt.Fprintf(stderr, "telltale: could not record the warning: %v\n", err)
+	}
 	return 1
 }
 
-// guard returns the warning to show, or "" when the agent may stop. When it
+// guardWarning is a warning the guard decided to show.
+type guardWarning struct {
+	Message  string   // the text written to stderr, without the newline
+	Findings []string // rule IDs of the verdict's error findings
+}
+
+// recordGuardEvent stores the warning as a TelltaleGuard event in the Stop
+// payload's session, through the normal store path so it gets the next seq.
+func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning) error {
+	findings := w.Findings
+	if findings == nil {
+		findings = []string{}
+	}
+	raw, err := json.Marshal(struct {
+		HookEventName string   `json:"hook_event_name"`
+		SessionID     string   `json:"session_id"`
+		Cwd           string   `json:"cwd"`
+		Message       string   `json:"message"`
+		Findings      []string `json:"findings"`
+		Verdict       string   `json:"verdict"`
+	}{norm.GuardEventName, stop.SessionID, stop.Cwd, w.Message, findings, string(rules.Unverified)})
+	if err != nil {
+		return err
+	}
+	p, err := hook.ParsePayload(raw)
+	if err != nil {
+		return err
+	}
+	_, err = st.RecordEvent(p, raw)
+	return err
+}
+
+// guard returns the warning to show, or nil when the agent may stop. When it
 // returns a warning it has already recorded it in stop_guards.
-func guard(st *store.Store, sessionID string) (string, error) {
+func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 	events, err := st.GetEvents(sessionID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	norms := make([]norm.NormEvent, len(events))
 	maxEdit := 0
@@ -60,17 +98,23 @@ func guard(st *store.Store, sessionID string) (string, error) {
 	}
 	v := rules.RunVerdict(sessionID, norms, norm.PairEvents(events))
 	if v.Label != rules.Unverified {
-		return "", nil
+		return nil, nil
 	}
 	g, err := st.GetStopGuard(sessionID)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	if g != nil && (g.WarnCount >= maxWarnings || maxEdit <= g.LastWarnedEditSeq) {
-		return "", nil
+		return nil, nil
 	}
 	if err := st.UpsertStopGuard(sessionID, maxEdit); err != nil {
-		return "", err
+		return nil, err
 	}
-	return "telltale: " + v.Summary + " Run the tests before you finish.", nil
+	var ids []string
+	for _, f := range v.Findings {
+		if f.Severity == rules.SeverityError {
+			ids = append(ids, f.RuleID)
+		}
+	}
+	return &guardWarning{Message: "telltale: " + v.Summary + " Run the tests before you finish.", Findings: ids}, nil
 }
