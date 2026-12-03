@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"encoding/json"
 	"reflect"
 	"strings"
@@ -265,5 +266,35 @@ func TestStopGuardMessageKeepsAbsolutePathOutsideTheProject(t *testing.T) {
 	_, _, errs := s.stop()
 	if !strings.HasPrefix(errs, "telltale: /elsewhere/x.go was edited") {
 		t.Fatalf("stderr = %q", errs)
+	}
+}
+
+// Two Stop hooks for one session at the same moment must not both speak.
+func TestStopGuardConcurrentStopsSpeakOnce(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	const stops = 8
+	codes := make(chan int, stops)
+	payload := event(t, s.sid, s.root, "Stop", nil)
+	start := make(chan struct{})
+	for i := 0; i < stops; i++ {
+		go func() {
+			<-start
+			var errb bytes.Buffer
+			codes <- runStopGuard(strings.NewReader(payload), &errb, s.root)
+		}()
+	}
+	close(start)
+	spoke := 0
+	for i := 0; i < stops; i++ {
+		if <-codes == 1 {
+			spoke++
+		}
+	}
+	if spoke != 1 {
+		t.Fatalf("%d concurrent Stop hooks spoke, want 1", spoke)
+	}
+	if n := s.warnCount(); n != 1 {
+		t.Errorf("WarnCount = %d, want 1", n)
 	}
 }

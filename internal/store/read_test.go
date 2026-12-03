@@ -1,6 +1,8 @@
 package store
 
 import (
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -89,31 +91,84 @@ func TestGetSessions(t *testing.T) {
 	}
 }
 
-func TestStopGuardUpsert(t *testing.T) {
+func TestClaimStopGuard(t *testing.T) {
 	s, _ := openTemp(t)
 	g, err := s.GetStopGuard("a")
 	if err != nil || g != nil {
-		t.Fatalf("before upsert: got %+v, %v; want nil, nil", g, err)
+		t.Fatalf("before claim: got %+v, %v; want nil, nil", g, err)
 	}
-	if err := s.UpsertStopGuard("a", 10); err != nil {
-		t.Fatal(err)
+	claim := func(edit, max int) bool {
+		t.Helper()
+		won, err := s.ClaimStopGuard("a", edit, max)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return won
 	}
-	g, err = s.GetStopGuard("a")
-	if err != nil || g == nil {
-		t.Fatalf("after first upsert: %+v, %v", g, err)
+	if !claim(10, 3) {
+		t.Fatal("the first claim must win")
 	}
-	if g.SessionID != "a" || g.WarnCount != 1 || g.LastWarnedEditSeq != 10 || g.WarnedAt.IsZero() {
-		t.Errorf("first upsert: %+v", g)
+	g, _ = s.GetStopGuard("a")
+	if g == nil || g.SessionID != "a" || g.WarnCount != 1 || g.LastWarnedEditSeq != 10 || g.WarnedAt.IsZero() {
+		t.Errorf("first claim: %+v", g)
 	}
-	if err := s.UpsertStopGuard("a", 20); err != nil {
-		t.Fatal(err)
+	if claim(10, 3) || claim(9, 3) {
+		t.Error("the same or an older edit state must not win again")
+	}
+	if !claim(20, 3) {
+		t.Fatal("a newer edit state must win")
 	}
 	g, _ = s.GetStopGuard("a")
 	if g.WarnCount != 2 || g.LastWarnedEditSeq != 20 {
-		t.Errorf("second upsert: %+v", g)
+		t.Errorf("second claim: %+v", g)
 	}
-	other, _ := s.GetStopGuard("b")
-	if other != nil {
+	if !claim(30, 3) || claim(40, 3) {
+		t.Error("the third claim wins and the fourth is over the limit")
+	}
+	g, _ = s.GetStopGuard("a")
+	if g.WarnCount != 3 || g.LastWarnedEditSeq != 30 {
+		t.Errorf("after the limit: %+v", g)
+	}
+	if other, _ := s.GetStopGuard("b"); other != nil {
 		t.Errorf("session b must be untouched: %+v", other)
+	}
+}
+
+// Stop hooks are separate processes, each with its own handle on the file.
+// Of any number that claim the same edit state at once, exactly one wins.
+func TestClaimStopGuardOnlyOneConcurrentCallerWins(t *testing.T) {
+	_, path := openTemp(t)
+	const callers = 12
+	var wins atomic.Int32
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for i := 0; i < callers; i++ {
+		st, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer st.Close()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			won, err := st.ClaimStopGuard("a", 5, 3)
+			if err != nil {
+				t.Error(err)
+			}
+			if won {
+				wins.Add(1)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	if n := wins.Load(); n != 1 {
+		t.Fatalf("%d callers won the right to speak, want 1", n)
+	}
+	st, _ := Open(path)
+	defer st.Close()
+	if g, _ := st.GetStopGuard("a"); g == nil || g.WarnCount != 1 {
+		t.Errorf("stop guard = %+v, want warn_count 1", g)
 	}
 }

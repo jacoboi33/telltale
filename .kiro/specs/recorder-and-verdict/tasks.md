@@ -274,6 +274,11 @@
   - Then correct both documents. The code and the guard tests are unchanged.
   - **Done when:** `go test ./...` passes.
 
+- [x] 47. The stop guard claims its right to speak in one transaction (G2)
+  - Tests first: `store.ClaimStopGuard` table (first claim wins, the same or an older edit state does not, a newer one does, the fourth is over the limit); twelve callers, each with its own handle on the file, claim one state and exactly one wins; eight concurrent `stop-guard` runs on one unverified session give exactly one exit 1.
+  - Then replace `UpsertStopGuard` and the separate `GetStopGuard` check with `ClaimStopGuard`, one `BEGIN IMMEDIATE` transaction that reads, decides and writes.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

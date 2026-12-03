@@ -111,15 +111,13 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 	if v.Label != rules.Unverified {
 		return nil, nil
 	}
-	g, err := st.GetStopGuard(sessionID)
+	// Check and write are one transaction: of two Stop hooks at the same moment, one speaks.
+	won, err := st.ClaimStopGuard(sessionID, maxEdit, maxWarnings)
 	if err != nil {
 		return nil, err
 	}
-	if g != nil && (g.WarnCount >= maxWarnings || maxEdit <= g.LastWarnedEditSeq) {
+	if !won {
 		return nil, nil
-	}
-	if err := st.UpsertStopGuard(sessionID, maxEdit); err != nil {
-		return nil, err
 	}
 	// The message is the first error finding's sentence, not the summary: once the guard has
 	// spoken, the summary also says "Tell-Tale said so ...", which is not news to the agent.

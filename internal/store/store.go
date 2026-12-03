@@ -188,22 +188,45 @@ func (s *Store) GetStopGuard(sessionID string) (*StopGuardRow, error) {
 	return &g, nil
 }
 
-// UpsertStopGuard records a warning: it creates the row with warn_count 1, or
-// increments warn_count and sets the edit seq the warning covered. The single
-// statement is atomic. Deciding whether to warn is the caller's job.
-func (s *Store) UpsertStopGuard(sessionID string, lastEditSeq int) error {
-	_, err := s.db.ExecContext(bg,
-		`INSERT INTO stop_guards (session_id, warned_at, last_warned_edit_seq, warn_count)
-		 VALUES (?, ?, ?, 1)
-		 ON CONFLICT(session_id) DO UPDATE SET
-		   warned_at = excluded.warned_at,
-		   last_warned_edit_seq = excluded.last_warned_edit_seq,
-		   warn_count = warn_count + 1`,
-		sessionID, time.Now().UTC().Format(timeLayout), lastEditSeq)
+// ClaimStopGuard decides, in one write transaction, whether the caller may
+// warn about the session now, and records the warning when it may. It returns
+// false when the session was already warned for edit state lastEditSeq or a
+// later one, or maxWarnings times. Of several callers racing for the same
+// state, exactly one gets true: BEGIN IMMEDIATE makes the check and the write
+// one step for every process that has the file open.
+func (s *Store) ClaimStopGuard(sessionID string, lastEditSeq, maxWarnings int) (bool, error) {
+	conn, err := s.db.Conn(bg)
 	if err != nil {
-		return fmt.Errorf("upsert stop guard: %w", err)
+		return false, fmt.Errorf("claim stop guard: %w", err)
 	}
-	return nil
+	defer conn.Close()
+	won := false
+	err = inImmediateTx(conn, func() error {
+		var count, last int
+		err := conn.QueryRowContext(bg,
+			`SELECT warn_count, last_warned_edit_seq FROM stop_guards WHERE session_id = ?`,
+			sessionID).Scan(&count, &last)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return err
+		}
+		if err == nil && (count >= maxWarnings || lastEditSeq <= last) {
+			return nil
+		}
+		_, err = conn.ExecContext(bg,
+			`INSERT INTO stop_guards (session_id, warned_at, last_warned_edit_seq, warn_count)
+			 VALUES (?, ?, ?, 1)
+			 ON CONFLICT(session_id) DO UPDATE SET
+			   warned_at = excluded.warned_at,
+			   last_warned_edit_seq = excluded.last_warned_edit_seq,
+			   warn_count = warn_count + 1`,
+			sessionID, time.Now().UTC().Format(timeLayout), lastEditSeq)
+		won = err == nil
+		return err
+	})
+	if err != nil {
+		return false, fmt.Errorf("claim stop guard: %w", err)
+	}
+	return won, nil
 }
 
 // inImmediateTx runs fn between BEGIN IMMEDIATE and COMMIT on conn, rolling

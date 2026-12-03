@@ -984,3 +984,7 @@ The amendment headings of the seventh and eighth rounds here, and of the third a
 ### 46. Steering agrees with the stop guard (task 46)
 
 `.kiro/steering/product.md` (and `docs/brief.md`) said the guard never blocks a second time for a session. The agreed behaviour is in the first amendment and the code: it speaks once per state of the code, so again only after a new change, and at most `maxWarnings` (3) times a session. Both documents now say so, and a test compares them with `maxWarnings`.
+
+### 47. One transaction for the guard's right to speak (task 47)
+
+`GetStopGuard` followed by `UpsertStopGuard` were two statements, so two Stop hooks at the same moment could both read "not warned" and both speak. `Store.ClaimStopGuard(session, editSeq, max)` does the check and the write inside one `BEGIN IMMEDIATE` transaction and returns whether this call won. `UpsertStopGuard` is gone; `GetStopGuard` stays for reading.
