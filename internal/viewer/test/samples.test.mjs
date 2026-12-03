@@ -66,3 +66,16 @@ test('every sample carries the step and guard members', () => {
   }
   assert.deepEqual(problems, [], `sample needs re-export with telltale ${toolVersion}`);
 });
+
+// The samples are re-exported outside the recorder's tests, so a sample may still lack the `label`
+// member of recorder-and-verdict task 40. A missing label is accepted (the viewer shortens the
+// command itself); a present one must be a string of at most 72 characters on one line, or null.
+test('a sample may lack event.label, and a label it has is short', () => {
+  for (const entry of index) {
+    for (const e of JSON.parse(text(entry.file)).events) {
+      if (!('label' in e)) continue;
+      assert.ok(e.label === null || (typeof e.label === 'string' && [...e.label].length <= 72 && !/[\r\n]/.test(e.label)), `${entry.file} seq ${e.seq}`);
+      assert.equal(e.label === null, typeof e.command !== 'string', `${entry.file} seq ${e.seq}: label is null exactly when there is no command`);
+    }
+  }
+});

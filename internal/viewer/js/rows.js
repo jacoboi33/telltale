@@ -86,6 +86,13 @@ export function unavailableFields(step) {
   return names;
 }
 
+// The recorder's short name for the command (export member `label`), or null for an export
+// from before the member existed.
+const labelOf = (step) => {
+  const label = field(step, 'label');
+  return typeof label === 'string' && label.trim() !== '' ? label : null;
+};
+
 export function primaryText(step, projectDir) {
   const none = { prefix: '', text: '', unavailable: false };
   switch (step.kind) {
@@ -94,6 +101,8 @@ export function primaryText(step, projectDir) {
     case 'command':
     case 'test_run': {
       const command = field(step, 'command');
+      const label = labelOf(step);
+      if (label !== null) return { ...none, text: label };
       return command === null ? { ...none, unavailable: true } : { ...splitCd(command), unavailable: false };
     }
     case 'edit':
@@ -107,6 +116,7 @@ export function primaryText(step, projectDir) {
     }
     case 'other': {
       const command = field(step, 'command');
+      if (labelOf(step) !== null) return { ...none, text: labelOf(step) };
       if (command !== null) return { ...splitCd(command), unavailable: false };
       return { ...none, text: relativePath(field(step, 'path'), projectDir) ?? '' };
     }

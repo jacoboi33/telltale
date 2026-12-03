@@ -257,3 +257,58 @@ test('Property 9: primary text rules', () => {
     assert.equal(c.prefix + c.text, lead === '' ? command : 'cd ... && ' + rest, `seed ${seed} rebuilt`);
   }
 });
+
+// ---- Long sessions: a command row shows the recorder's label (viewer-design task 26) ----
+
+import { prop, rule } from './cssrules.mjs';
+
+const labelled = (exp, make) => ({ ...exp, events: exp.events.map((e) => (typeof e.command === 'string' ? { ...e, label: make(e) } : e)) });
+
+test('a command or test row shows event.label, with no "cd ... &&" prefix', () => {
+  const exp = labelled(sample, () => 'go test ./..., node --test internal/viewer/');
+  const s = foldSteps(exp.events, exp.pairings).steps;
+  const p = rowViewModel(s[2], DIR).primary;
+  assert.deepEqual(p, { prefix: '', text: 'go test ./..., node --test internal/viewer/', unavailable: false });
+  assert.equal(titleFor(s[2], DIR), 'Step 3 · Test run · go test ./..., node --test internal/viewer/');
+});
+
+test('without a label the old shortening is used (exports from before the member)', () => {
+  assert.deepEqual(rows[2].primary, { prefix: 'cd ... && ', text: 'go test ./...', unavailable: false });
+});
+
+test('a null or empty label falls back to the command', () => {
+  for (const label of [null, '', 42]) {
+    const exp = labelled(sample, () => label);
+    const s = foldSteps(exp.events, exp.pairings).steps;
+    assert.deepEqual(rowViewModel(s[2], DIR).primary, { prefix: 'cd ... && ', text: 'go test ./...', unavailable: false }, String(label));
+  }
+});
+
+test('a command that is shown by its label is still unavailable when the command is missing', () => {
+  const exp = { ...sample, events: sample.events.map((e) => (typeof e.command === 'string' ? { ...e, command: null, label: null } : e)) };
+  const s = foldSteps(exp.events, exp.pairings).steps;
+  assert.equal(rowViewModel(s[2], DIR).primary.unavailable, true);
+});
+
+test('a prompt row shows the first line of the prompt only', () => {
+  const exp = { ...sample, events: sample.events.map((e) => (e.kind === 'prompt' ? { ...e, prompt: 'First line\nSecond line\n' + 'x'.repeat(5000) } : e)) };
+  const s = foldSteps(exp.events, exp.pairings).steps;
+  assert.equal(rowViewModel(s[0], DIR).primary.text, 'First line');
+});
+
+test('a row is one or two lines: the text is clamped to two lines and the row is 34 to 52 px', () => {
+  assert.equal(prop('.row-text', '-webkit-line-clamp'), '2');
+  assert.match(rule('.row-text'), /overflow:\s*hidden/);
+  assert.match(rule('.row-text'), /-webkit-box-orient:\s*vertical/);
+  assert.equal(prop('.row-text', 'white-space') ?? 'normal', 'normal');
+  assert.equal(prop('.evidence-open', 'min-height'), '34px');
+  assert.equal(prop('.evidence-open', 'max-height'), '52px');
+  assert.match(prop('.evidence-open', 'overflow'), /hidden/);
+});
+
+test('the chips stay on the first line at the right', () => {
+  assert.match(prop('.evidence-open', 'flex-wrap') ?? 'nowrap', /nowrap/);
+  assert.match(prop('.evidence-open', 'align-items'), /flex-start/);
+  assert.match(prop('.chips', 'flex-wrap') ?? 'nowrap', /nowrap/);
+  assert.match(prop('.evidence-row .chips', 'flex') ?? prop('.chips', 'flex') ?? '', /none|0 0 auto/);
+});

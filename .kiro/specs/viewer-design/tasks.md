@@ -192,7 +192,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: pure `scrollIntoStrip` and selection helpers: selecting a step by any means returns a strip scroll offset and a list scroll offset and never asks the window to scroll; the stylesheet gives the evidence list and the detail panel `max-height: min(72vh, 760px)` with `overflow: auto` and the thin dark scrollbar, and at most 55vh for the list on narrow screens; no `scrollIntoView` and no `window.scroll*` call in `js/*.js`.
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 26. Evidence rows are one or two lines (V2)
+- [x] 26. Evidence rows are one or two lines (V2)
   - Tests first: the row model uses `event.label` for a command or test row (the old shortening without it), the first line of a prompt for a prompt row; text clamped to two lines by the stylesheet; rows 34 to 52 px by the stylesheet's own numbers.
   - **Done when:** `node --test internal/viewer/` passes.
 
