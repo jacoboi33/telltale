@@ -125,7 +125,7 @@
   - **Requirements:** REQ-11 (AC 61–62)
   - **Done when:** `go test ./...` passes; `go build -ldflags "-X github.com/jacoboi33/telltale/internal/export.ToolVersion=9.9.9"` prints `9.9.9` from `version`.
 
-- [ ] 18. Export and open defaults, `--out -`, `--no-browser`
+- [x] 18. Export and open defaults, `--out -`, `--no-browser`
   - Tests first: `export` with no `--session` picks the most recent of two sessions; `--out -` writes JSON to stdout and creates no file named `-`; `open --no-browser` never calls the launcher; `open` without it calls the launcher once with the printed URL; a launcher failure does not change the exit code; flag parsing rejects an unknown flag; `browserCommand` returns `open`, `xdg-open` and `rundll32 url.dll,FileProtocolHandler` for darwin, linux and windows. The launcher is replaced in `TestMain` so no test opens a real browser.
   - **Requirements:** REQ-11 (AC 63–64), REQ-8 (AC 44, 46)
   - **Done when:** `go test ./...` passes.

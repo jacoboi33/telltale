@@ -12,13 +12,14 @@ import (
 )
 
 // runExport implements `telltale export [--session ID] [--out FILE] [--sanitize]`.
-// The project is the one at projectDir. Without --out the JSON goes to stdout.
+// The project is the one at projectDir. Without --out, or with --out -, the
+// JSON goes to stdout.
 // It returns 0 on success and 1 for an unknown session or any other error.
 func runExport(args []string, stdout, stderr io.Writer, projectDir string) int {
 	fs := flag.NewFlagSet("export", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	sessionID := fs.String("session", "", "session ID (default: most recent session)")
-	out := fs.String("out", "", "output file (default: stdout)")
+	out := fs.String("out", "", `output file; "-" or omitted writes to stdout`)
 	sanitize := fs.Bool("sanitize", false, "replace home and project paths, redact secrets")
 	if err := fs.Parse(args); err != nil {
 		return 1
@@ -45,7 +46,7 @@ func runExport(args []string, stdout, stderr io.Writer, projectDir string) int {
 		return 1
 	}
 	b = append(b, '\n')
-	if *out == "" {
+	if *out == "" || *out == "-" {
 		stdout.Write(b)
 		return 0
 	}

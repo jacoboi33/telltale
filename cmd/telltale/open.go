@@ -10,6 +10,8 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os/exec"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -17,14 +19,47 @@ import (
 	"github.com/jacoboi33/telltale/internal/viewer"
 )
 
-// runOpen implements `telltale open [--session ID] [--port N]`. It serves the
+// openBrowser opens url in the default browser. Tests replace it.
+var openBrowser = launchBrowser
+
+// browserCommand returns the command that opens url on goos, or nil when the
+// OS has no known opener.
+func browserCommand(goos, url string) []string {
+	switch goos {
+	case "darwin":
+		return []string{"open", url}
+	case "linux":
+		return []string{"xdg-open", url}
+	case "windows":
+		return []string{"rundll32", "url.dll,FileProtocolHandler", url}
+	}
+	return nil
+}
+
+// launchBrowser starts the OS opener and does not wait for it.
+func launchBrowser(url string) error {
+	argv := browserCommand(runtime.GOOS, url)
+	if argv == nil {
+		return fmt.Errorf("no browser opener for %s", runtime.GOOS)
+	}
+	cmd := exec.Command(argv[0], argv[1:]...)
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go cmd.Wait() // reap the child
+	return nil
+}
+
+// runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the
 // embedded viewer and the session's unsanitised export on 127.0.0.1 until ctx
-// is cancelled. Only GET and HEAD are accepted.
+// is cancelled, and opens the default browser unless --no-browser is given.
+// Only GET and HEAD are accepted.
 func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, projectDir string) int {
 	flags := flag.NewFlagSet("open", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	sessionID := flags.String("session", "", "session ID (default: most recent session)")
 	port := flags.Int("port", 7999, "port to listen on (127.0.0.1 only)")
+	noBrowser := flags.Bool("no-browser", false, "print the URL but do not open a browser")
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}
@@ -61,7 +96,11 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 		return 1
 	}
 	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
-	fmt.Fprintf(stdout, "http://%s\n", ln.Addr())
+	url := "http://" + ln.Addr().String()
+	fmt.Fprintln(stdout, url)
+	if !*noBrowser {
+		_ = openBrowser(url) // a missing browser must not stop the server
+	}
 	go func() {
 		<-ctx.Done()
 		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
