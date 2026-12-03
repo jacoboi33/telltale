@@ -1,7 +1,7 @@
 // Entry point. Owns the single state object. All mutation goes through the
 // named functions below; later tasks add select, selectFinding and the renderers.
 import { createState } from './state.js';
-import { loadInitial, loadFiles, loadSample } from './loader.js';
+import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession } from './loader.js';
 import { mergeSessions } from './sessions.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
@@ -60,6 +60,20 @@ async function chooseSample(file) {
   if (!entry) return;
   const r = await loadSample((u) => fetch(u), entry);
   if (r.ok) {
+    addSessions([r.session]);
+    setError([]);
+  } else {
+    setError([r.error]);
+  }
+  render();
+}
+
+// The switch over the project's sessions. The page shows one server session at a time, so the
+// chosen one replaces the one before it. A failed load keeps what is on screen.
+async function chooseProjectSession(id) {
+  const r = await loadServerSession((u) => fetch(u), id);
+  if (r.ok) {
+    state.sessions = state.sessions.filter((s) => !s.fromServer);
     addSessions([r.session]);
     setError([]);
   } else {
@@ -161,7 +175,7 @@ async function start() {
   });
   trace.mount(el('trace'), { onSelect: select });
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
-  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample }, el('empty'));
+  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample, onProjectSession: chooseProjectSession }, el('empty'));
   keyboard.mount(navigate);
   detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
@@ -171,6 +185,7 @@ async function start() {
   state.loading = false;
   localMode = result.localMode;
   state.samples = result.samples ?? [];
+  if (localMode) state.projectSessions = await loadProjectSessions((u) => fetch(u));
   document.body.dataset.mode = localMode ? 'local' : 'static';
   addSessions(result.sessions);
   setError(result.error ? [result.error] : []);

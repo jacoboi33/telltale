@@ -2,12 +2,13 @@
 // Built once in mount and updated in render, so a render triggered by choosing an
 // option does not rebuild the control and drop keyboard focus.
 // Files are read with the File API by the caller and never uploaded.
-import { sessionOptions, sampleChoice, showSessionSwitch } from './sessions.js';
+import { sessionOptions, sampleChoice, showSessionSwitch, projectSessionChoice } from './sessions.js';
 import { renderNoSession } from './errors.js';
 
 let parts = null;
-let handlers = { onFiles: () => {}, onSession: () => {}, onSample: () => {} };
+let handlers = { onFiles: () => {}, onSession: () => {}, onSample: () => {}, onProjectSession: () => {} };
 let optionsKey = '';
+let projectKey = '';
 
 function el(tag, className, text) {
   const e = document.createElement(tag);
@@ -76,6 +77,7 @@ export function mount(root, h, noticeRoot) {
   const notice = noticeRoot ?? el('div', 'no-session');
   const session = selectField('Session', 'session-select', (v) => handlers.onSession(Number(v)));
   const sample = selectField('Sample', 'sample-select', (v) => handlers.onSample(v));
+  const project = selectField('Session', 'project-session-select', (v) => handlers.onProjectSession(v));
 
   const input = document.createElement('input');
   input.type = 'file';
@@ -91,14 +93,15 @@ export function mount(root, h, noticeRoot) {
   open.type = 'button';
   open.addEventListener('click', () => input.click());
 
-  root.replaceChildren(...(noticeRoot ? [] : [notice]), sample.wrap, session.wrap, open, input);
+  root.replaceChildren(...(noticeRoot ? [] : [notice]), project.wrap, sample.wrap, session.wrap, open, input);
   if (!dropAttached) {
     const veil = document.getElementById('dropveil');
     if (veil) attachDrop(document, veil, (files) => handlers.onFiles(files));
     dropAttached = true;
   }
-  parts = { notice, session, sample };
+  parts = { notice, session, sample, project };
   optionsKey = '';
+  projectKey = '';
 }
 
 function fill(select, entries, selectedValue) {
@@ -114,7 +117,7 @@ function fill(select, entries, selectedValue) {
 
 export function render(state) {
   if (!parts) return;
-  const { notice, session, sample } = parts;
+  const { notice, session, sample, project } = parts;
 
   if (state.sessions.length === 0) renderNoSession(notice);
   else notice.replaceChildren();
@@ -135,6 +138,19 @@ export function render(state) {
   }
 
   const active = state.sessions[state.activeSessionIndex];
+  const listed = projectSessionChoice(state.projectSessions ?? [], active && active.fromServer ? active.export.session?.session_id : null);
+  project.wrap.hidden = listed === null;
+  if (listed !== null) {
+    const key = JSON.stringify(listed.options);
+    if (key !== projectKey) {
+      projectKey = key;
+      fill(project.select, listed.options, listed.selected);
+    }
+    project.select.value = listed.selected ?? '';
+  } else {
+    projectKey = '';
+  }
+
   const choice = sampleChoice(state.samples, active && active.isSample ? active.fileName : null);
   sample.wrap.hidden = choice === null;
   if (choice !== null) {

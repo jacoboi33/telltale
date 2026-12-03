@@ -203,6 +203,12 @@
   - **Requirements:** REQ-8, extended
   - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
 
+- [x] 32. `telltale open` lists every session of the project
+  - Tests first (Go): `GET /sessions.json` is an array of exactly `session_id`, `first_seen`, `last_seen`, `event_count`, `verdict`, `project_name`, newest first, with `event_count` equal to the export's event count; `GET /export.json?session=<id>` serves that session, no parameter serves the selected (or most recent) one, an unknown id is 404; a project with no recording lists `[]`.
+  - Tests first (viewer): the switcher exists for more than one listed session and reads `<started time> · <VERDICT> · N steps`; `loadProjectSessions` gives `[]` for a 404, a network error, an HTML page or junk (a static copy); `loadServerSession` asks for `/export.json?session=<id>` with the id URL-encoded; a failed load returns an error instead of throwing.
+  - **Requirements:** REQ-8, extended
+  - **Done when:** `go test ./...` and `node --test internal/viewer/` pass.
+
 ## Task Dependency Graph
 
 ```json

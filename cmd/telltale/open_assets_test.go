@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -74,5 +75,87 @@ func TestHandlerWithoutRecordingFailsExportSoTheViewerFallsBack(t *testing.T) {
 	}
 	if res, _ := serve(t, h, "/sample/index.json"); res.StatusCode != 200 {
 		t.Errorf("/sample/index.json: %d", res.StatusCode)
+	}
+}
+
+type wireSession struct {
+	SessionID   string  `json:"session_id"`
+	FirstSeen   string  `json:"first_seen"`
+	LastSeen    string  `json:"last_seen"`
+	EventCount  int     `json:"event_count"`
+	Verdict     string  `json:"verdict"`
+	ProjectName *string `json:"project_name"`
+}
+
+func TestHandlerListsEverySessionNewestFirst(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.test("ok\n\nExit Code: 0")
+	second := &session{t, s.root, "s2"}
+	second.edit()
+	res, body := serve(t, newOpenHandler(s.root, "s1"), "/sessions.json")
+	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
+		t.Fatalf("GET /sessions.json: %d %v", res.StatusCode, res.Header)
+	}
+	var list []wireSession
+	dec := json.NewDecoder(strings.NewReader(body))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&list); err != nil {
+		t.Fatalf("%v: %q", err, body)
+	}
+	if len(list) != 2 || list[0].SessionID != "s2" || list[1].SessionID != "s1" {
+		t.Fatalf("want s2 then s1, got %+v", list)
+	}
+	_, exp := serve(t, newOpenHandler(s.root, "s1"), "/export.json")
+	var e struct {
+		Events []json.RawMessage `json:"events"`
+	}
+	json.Unmarshal([]byte(exp), &e)
+	if list[1].EventCount == 0 || list[1].EventCount != len(e.Events) {
+		t.Errorf("s1 event_count %d, export has %d events", list[1].EventCount, len(e.Events))
+	}
+	if list[1].Verdict != "VERIFIED" || list[0].Verdict != "UNVERIFIED" {
+		t.Errorf("verdicts: s1 %q, s2 %q", list[1].Verdict, list[0].Verdict)
+	}
+	for _, l := range list {
+		if l.FirstSeen == "" || l.LastSeen == "" || l.ProjectName == nil || *l.ProjectName != filepath.Base(s.root) {
+			t.Errorf("incomplete entry %+v", l)
+		}
+		if l.LastSeen < l.FirstSeen {
+			t.Errorf("last_seen %s before first_seen %s", l.LastSeen, l.FirstSeen)
+		}
+	}
+}
+
+func TestHandlerExportTakesASessionParameter(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	(&session{t, s.root, "s2"}).edit()
+	h := newOpenHandler(s.root, "s2") // the selected one is s2
+	idOf := func(path string) (int, string) {
+		res, body := serve(t, h, path)
+		var e struct {
+			Session struct {
+				SessionID string `json:"session_id"`
+			} `json:"session"`
+		}
+		json.Unmarshal([]byte(body), &e)
+		return res.StatusCode, e.Session.SessionID
+	}
+	if code, id := idOf("/export.json?session=s1"); code != 200 || id != "s1" {
+		t.Errorf("?session=s1: %d %q", code, id)
+	}
+	if code, id := idOf("/export.json"); code != 200 || id != "s2" {
+		t.Errorf("no parameter: %d %q, want the selected s2", code, id)
+	}
+	if code, _ := idOf("/export.json?session=nope"); code != 404 {
+		t.Errorf("unknown session: %d, want 404", code)
+	}
+}
+
+func TestHandlerSessionsListIsEmptyWithoutARecording(t *testing.T) {
+	res, body := serve(t, newOpenHandler(t.TempDir(), ""), "/sessions.json")
+	if res.StatusCode != 200 || strings.TrimSpace(body) != "[]" {
+		t.Errorf("%d %q, want 200 and []", res.StatusCode, body)
 	}
 }

@@ -70,3 +70,17 @@ export function sampleChoice(samples, activeFile) {
 export function showSessionSwitch(sessions) {
   return sessions.length > 1;
 }
+
+// The switch over the sessions a server lists (`telltale open`). It exists only when the
+// server lists more than one. The step count is the listing's event_count.
+export function projectSessionChoice(list, activeId) {
+  if (list.length < 2) return null;
+  const options = list.map((e) => {
+    const started = formatTimestamp(e.first_seen) ?? UNAVAILABLE;
+    const verdict = typeof e.verdict === 'string' && e.verdict !== '' ? e.verdict : UNAVAILABLE;
+    const n = Number.isInteger(e.event_count) ? e.event_count : null;
+    const steps = n === null ? `${UNAVAILABLE} steps` : `${n} ${n === 1 ? 'step' : 'steps'}`;
+    return { value: e.session_id, text: `${started} · ${verdict} · ${steps}` };
+  });
+  return { options, selected: options.some((o) => o.value === activeId) ? activeId : null };
+}

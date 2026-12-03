@@ -49,28 +49,85 @@ func launchBrowser(url string) error {
 	return nil
 }
 
-// newOpenHandler serves the embedded viewer and, at /export.json, the export of
-// the selected session (the most recent one when selected is empty). It is
-// read-only: only GET and HEAD are routed. When the project has no recording,
-// /export.json fails, and the viewer falls back to its bundled samples.
+// listedSession is one entry of /sessions.json.
+type listedSession struct {
+	SessionID   string    `json:"session_id"`
+	FirstSeen   time.Time `json:"first_seen"`
+	LastSeen    time.Time `json:"last_seen"`
+	EventCount  int       `json:"event_count"`
+	Verdict     string    `json:"verdict"`
+	ProjectName *string   `json:"project_name"`
+}
+
+// listProjectSessions describes every session of the project, newest first.
+// A project with no database has none.
+func listProjectSessions(projectDir string) ([]listedSession, error) {
+	rows, err := listSessions(projectDir)
+	if err != nil {
+		return nil, err
+	}
+	out := []listedSession{}
+	for _, r := range rows {
+		l, err := loadSession(projectDir, r.SessionID)
+		if err != nil {
+			return nil, err
+		}
+		s := export.BuildExport(l.row, l.events, l.pairings, l.verdict).Session
+		out = append(out, listedSession{
+			SessionID: s.SessionID, FirstSeen: s.FirstSeen, LastSeen: s.LastSeen,
+			EventCount: s.EventCount, Verdict: r.Verdict, ProjectName: s.ProjectName,
+		})
+	}
+	return out, nil
+}
+
+// newOpenHandler serves the embedded viewer and the project's recordings. It
+// is read-only: only GET and HEAD are routed.
+//
+//	/sessions.json         every session of the project, newest first
+//	/export.json           the export of ?session=ID, else of the selected
+//	                       session (the most recent when selected is empty)
+//
+// When the project has no recording, /export.json fails and the viewer falls
+// back to its bundled samples.
 func newOpenHandler(projectDir, selected string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(viewer.Files))
+	mux.HandleFunc("GET /sessions.json", func(w http.ResponseWriter, r *http.Request) {
+		list, err := listProjectSessions(projectDir)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, list)
+	})
 	mux.HandleFunc("GET /export.json", func(w http.ResponseWriter, r *http.Request) {
-		cur, err := loadSession(projectDir, selected)
+		id := selected
+		if q := r.URL.Query().Get("session"); q != "" {
+			id = q
+		}
+		cur, err := loadSession(projectDir, id)
+		if errors.Is(err, errNoSuchSession) {
+			http.Error(w, err.Error(), http.StatusNotFound)
+			return
+		}
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		b, err := json.MarshalIndent(export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict), "", "  ")
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(append(b, '\n'))
+		writeJSON(w, export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict))
 	})
 	return mux
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	b, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(append(b, '\n'))
 }
 
 // runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the

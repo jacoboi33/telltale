@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -60,6 +61,9 @@ func computeVerdict(projectDir, sessionID string) (rules.Verdict, error) {
 	return l.verdict, err
 }
 
+// errNoSuchSession is wrapped by the error loadSession returns for an ID that was never recorded.
+var errNoSuchSession = errors.New("no session")
+
 // loadedSession is everything derived from one session's stored events.
 type loadedSession struct {
 	row      store.SessionRow
@@ -98,7 +102,7 @@ func loadSession(projectDir, sessionID string) (loadedSession, error) {
 		if sessionID == "" {
 			return loadedSession{}, fmt.Errorf("no sessions recorded in %s", path)
 		}
-		return loadedSession{}, fmt.Errorf("no session with ID %q", sessionID)
+		return loadedSession{}, fmt.Errorf("%w with ID %q", errNoSuchSession, sessionID)
 	}
 	events, err := st.GetEvents(sessionID)
 	if err != nil {

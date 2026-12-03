@@ -5,6 +5,7 @@
 import { validateText } from './validate.js';
 
 const EXPORT_URL = '/export.json';
+const SESSIONS_URL = '/sessions.json';
 const SAMPLE_INDEX_URL = 'sample/index.json';
 const FALLBACK_SAMPLE = 'median-fix.export.json';
 const SAFE_SAMPLE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
@@ -19,8 +20,9 @@ async function fetchText(fetchFn, url) {
   }
 }
 
-function toSession(result, fileName, isSample, label = null, description = null) {
+function toSession(result, fileName, isSample, label = null, description = null, fromServer = false) {
   return {
+    fromServer,
     export: result.export,
     steps: [],
     fileName,
@@ -85,7 +87,7 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
     if (local !== null) {
       const r = validateText(local, 'export.json');
       if (r.ok) {
-        return { localMode: true, sessions: [toSession(r, 'export.json', false)], error: null, none: false, samples: [] };
+        return { localMode: true, sessions: [toSession(r, 'export.json', false, null, null, true)], error: null, none: false, samples: [] };
       }
       if (r.kind === 'no_events') {
         return { localMode: true, sessions: [], error: r, none: false, samples: [] };
@@ -105,6 +107,35 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
   } finally {
     setStatus('');
   }
+}
+
+// The project's sessions as `telltale open` lists them, newest first. A static copy has no
+// /sessions.json (a 404, a network error, or a host answering with its own page), which gives [].
+export async function loadProjectSessions(fetchFn) {
+  const text = await fetchText(fetchFn, SESSIONS_URL);
+  if (text === null) return [];
+  try {
+    const list = JSON.parse(text);
+    if (!Array.isArray(list)) return [];
+    return list.filter((e) => e && typeof e === 'object' && typeof e.session_id === 'string' && e.session_id !== '');
+  } catch {
+    return [];
+  }
+}
+
+// Loads one of those sessions' export from the server.
+// Returns { ok: true, session } or { ok: false, error }.
+export async function loadServerSession(fetchFn, sessionId) {
+  const text = await fetchText(fetchFn, `${EXPORT_URL}?session=${encodeURIComponent(sessionId)}`);
+  if (text === null) {
+    return {
+      ok: false,
+      error: { ok: false, kind: 'session_failed', message: 'This session could not be loaded', detail: 'The server did not return it', fileName: 'export.json' },
+    };
+  }
+  const r = validateText(text, 'export.json');
+  if (!r.ok) return { ok: false, error: r };
+  return { ok: true, session: toSession(r, 'export.json', false, null, null, true) };
 }
 
 // Loads one listed sample on request from the sample switch.
