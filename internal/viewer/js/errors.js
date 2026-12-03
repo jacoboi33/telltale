@@ -55,3 +55,8 @@ export function sourceNote(session) {
 export function renderSourceNote(root, session) {
   root.textContent = sourceNote(session);
 }
+
+// Takes away the "The viewer did not start" note that js/boot.js may have shown on a slow load.
+export function clearStartNote(doc) {
+  for (const note of doc.querySelectorAll('.start-failed')) note.remove();
+}

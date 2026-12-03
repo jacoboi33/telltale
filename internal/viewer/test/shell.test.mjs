@@ -12,7 +12,7 @@ test('html declares language, title and the viewer script and stylesheet', () =>
   assert.match(html, /<title>[^<]+<\/title>/);
   assert.match(html, /<link[^>]*rel="stylesheet"[^>]*href="styles\.css"/);
   const scripts = html.match(/<script\b[^>]*>/g) ?? [];
-  assert.deepEqual(scripts, ['<script defer src="js/boot.js">', '<script type="module" src="js/app.js">']);
+  assert.deepEqual(scripts, ['<script defer src="js/boot.js">', '<script type="module" id="app-module" src="js/app.js">']);
 });
 
 test('CSP meta matches the design exactly', () => {

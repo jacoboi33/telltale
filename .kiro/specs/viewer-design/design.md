@@ -950,3 +950,13 @@ The test runs fact keeps its form, "test runs: 52 (16 passed, 28 failed, 8 unkno
 
 `prefersLessMotion(root, matchMediaFn)` in `link.js` is true when `<html>` has `data-motion="off"` or the media query matches; `trace.js` uses it in place of its own check. `app.js` sets `data-motion="off"` on `<html>` before loading when `motionOff`. `styles.css` repeats the reduced-motion declaration under `:root[data-motion="off"]`.
 
+## Amendments (2026-12-03, fix round)
+
+### 34. Boot check without false alarms (task 34)
+
+The 4-second timer of the third round (see the third round above) showed the note over a page that worked when the 25 module files were slow. Now:
+
+- The module script has `id="app-module"`. `boot.js` listens for its `error` event. On the first error in a tab it reloads the page (`location.reload()`) after setting `sessionStorage['telltale-reloaded']`, because a failed module fetch is usually transient. On a later error in the same tab, or when sessionStorage throws, it shows the note at once. It never reloads twice.
+- With no error the timer is 15 seconds, and it still reads `data-telltale-started` only when it fires. A slow start is never reloaded.
+- At most one note is made. `app.js` calls `clearStartNote(document)` (in `errors.js`) right after it sets the attribute, so a note that appeared before a late start is taken away.
+- The content security policy is unchanged.

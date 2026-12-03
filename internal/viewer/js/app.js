@@ -12,7 +12,7 @@ import * as keyboard from './keyboard.js';
 import { target } from './nav.js';
 import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
-import { renderErrors, renderSourceNote } from './errors.js';
+import { renderErrors, renderSourceNote, clearStartNote } from './errors.js';
 import { parseLink, stepIndex, sampleName, viewLink } from './link.js';
 
 const state = createState();
@@ -186,6 +186,7 @@ async function openFiles(files) {
 
 async function start() {
   document.documentElement.setAttribute('data-telltale-started', '');
+  clearStartNote(document);
   verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId }, {
     warning: el('warning'),
     footerNote: el('footer-note'),

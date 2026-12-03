@@ -224,6 +224,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: `prefersLessMotion` is true for the attribute alone, for the media query alone and false for neither; `styles.css` has the `:root[data-motion="off"]` rule with `animation: none !important` and `transition: none !important`; `trace.js` calls `prefersLessMotion`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 34. Boot check without false alarms (V7)
+  - Tests first: `boot.test.mjs` with a fake page: the timer is 15000 ms; the `error` event of the module script `#app-module` reloads once and remembers it in sessionStorage, shows the note at once when the reload was already used or sessionStorage throws; one note at most; `clearStartNote` removes every `.start-failed`; `app.js` calls it in `start()`.
+  - Then write `boot.js`, `clearStartNote` in `errors.js`, the `id` in `index.html`, and update `docs/viewer-checklist.md`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -254,7 +259,8 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 15, "tasks": ["20"], "description": "Needs 19 and recorder-and-verdict task 37" },
     { "id": 16, "tasks": ["25", "26", "27", "28", "29", "30"], "description": "Fourth round (a long real session): 26 needs recorder-and-verdict task 40, 28 needs task 42" },
     { "id": 17, "tasks": ["31"], "description": "Release round (links into the viewer)" },
-    { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" }
+    { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" },
+    { "id": 19, "tasks": ["34"], "description": "Fix round: boot check" }
   ]
 }
 ```
