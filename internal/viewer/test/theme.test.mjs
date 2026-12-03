@@ -1,0 +1,88 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = new URL('../', import.meta.url);
+const read = (p) => readFileSync(fileURLToPath(new URL(p, root)), 'utf8');
+const css = read('styles.css');
+const html = read('index.html');
+const design = readFileSync(
+  fileURLToPath(new URL('../../.kiro/specs/heartbeat-viewer/design.md', root)),
+  'utf8',
+);
+
+// Tokens come from the design table so the two cannot drift apart.
+const block = design.split('## Colour and type tokens')[1].match(/:root \{([\s\S]*?)\n\}/)[1];
+const designTokens = new Map([...block.matchAll(/(--[a-z-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
+
+test('design table lists the expected tokens', () => {
+  assert.equal(designTokens.size, 14);
+});
+
+test('every design token is defined in :root with the design value', () => {
+  const root = css.match(/:root\s*\{([\s\S]*?)\}/)?.[1] ?? '';
+  for (const [name, value] of designTokens) {
+    const re = new RegExp(`${name}:\\s*${value}\\b`, 'i');
+    assert.match(root, re, `${name} should be ${value}`);
+  }
+});
+
+test('no url(, @import or web fonts', () => {
+  assert.doesNotMatch(css, /url\(/i);
+  assert.doesNotMatch(css, /@import/i);
+  assert.doesNotMatch(css, /@font-face/i);
+});
+
+test('one reduced-motion block removes animation and transition', () => {
+  const blocks = css.match(/@media\s*\(prefers-reduced-motion:\s*reduce\)/g) ?? [];
+  assert.equal(blocks.length, 1);
+  const body = css.split(/@media\s*\(prefers-reduced-motion:\s*reduce\)/)[1];
+  assert.match(body, /animation:\s*none\s*!important/);
+  assert.match(body, /transition:\s*none\s*!important/);
+});
+
+test('every animation and transition lives only where the reduced-motion block can cancel it', () => {
+  const [before, after] = css.split(/@media\s*\(prefers-reduced-motion:\s*reduce\)/);
+  assert.doesNotMatch(after.replace(/animation:\s*none\s*!important|transition:\s*none\s*!important/g, ''), /\banimation\s*:|\btransition\s*:/);
+  assert.match(before + after, /@keyframes/);
+});
+
+test('type stacks: typewriter headings, monospace evidence', () => {
+  assert.match(css, /--font-heading:[^;]*(Courier|monospace)/i);
+  assert.match(css, /--font-mono:[^;]*monospace/i);
+  assert.match(css, /h1[^{]*\{[^}]*font-family:\s*var\(--font-heading\)/);
+  assert.match(css, /\.mono[^{]*\{[^}]*font-family:\s*var\(--font-mono\)/);
+});
+
+test('focus outline is at least 2px', () => {
+  const m = css.match(/:focus-visible\s*\{[^}]*outline:\s*(\d+)px/);
+  assert.ok(m, 'focus-visible outline missing');
+  assert.ok(Number(m[1]) >= 2);
+});
+
+test('single column under 700px and no page-level horizontal scroll', () => {
+  assert.match(css, /@media\s*\(max-width:\s*699px\)/);
+  assert.match(css, /overflow-x:\s*hidden|overflow-wrap:\s*anywhere/);
+  assert.doesNotMatch(css, /body\s*\{[^}]*width:\s*\d+px/);
+});
+
+test('unavailable is muted by token, not by opacity', () => {
+  const m = css.match(/\.unavailable\s*\{([^}]*)\}/);
+  assert.ok(m);
+  assert.match(m[1], /color:\s*var\(--muted\)/);
+  assert.doesNotMatch(m[1], /opacity/);
+});
+
+test('verdict, severity and diff cues exist as styles', () => {
+  for (const sel of ['.verdict-head--verified', '.verdict-head--unverified', '.finding--active', '.diff-row--add', '.diff-row--remove', '.evidence-row--selected']) {
+    assert.ok(css.includes(sel), `${sel} missing`);
+  }
+});
+
+test('index.html has exactly one epigraph with the exact text and no inline style', () => {
+  const m = html.match(/<(\w+)[^>]*class="epigraph"[^>]*>([^<]*)</g) ?? [];
+  assert.equal(m.length, 1);
+  assert.equal(html.match(/class="epigraph"[^>]*>([^<]*)</)[1].trim(), 'It is the beating of his hideous heart!');
+  assert.doesNotMatch(html, /\sstyle=|<style\b/);
+});

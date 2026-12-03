@@ -83,7 +83,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Edit `internal/viewer/js/app.js` for `addSessions` and `setActiveSession`.
   - _Requirements: 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 7.6, 9.2, 10.3, 10.4, 10.5_
 
-- [ ] 10. Theme tokens, layout and reduced motion
+- [x] 10. Theme tokens, layout and reduced motion
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Replace `internal/viewer/styles.css` with the full stylesheet: the colour tokens from design.md, floorboard and paper surfaces from gradients and borders only, a typewriter-style heading stack and monospace evidence stack, no web fonts, images or external CSS, the single epigraph "It is the beating of his hideous heart!" in `index.html` text, 2 px or thicker focus outlines, shape and text cues beside every colour, muted "unavailable" style at 4.5:1, a single column under 700 px, no horizontal page scroll at 1280 px and 390 px, and one `prefers-reduced-motion: reduce` block that removes all animation and transition.
   - Edit `internal/viewer/index.html` only to add the epigraph element and any class hooks the earlier tasks left out. Add no inline style.
