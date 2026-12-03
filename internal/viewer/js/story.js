@@ -86,3 +86,27 @@ export function stepperModel(session, selection) {
   if (plan === null) return null;
   return plan.indexes.map((index, i) => ({ label: plan.labels[i], index, current: index === selection }));
 }
+
+/**
+ * The step to select when a session opens with nothing selected: for UNVERIFIED the first step
+ * cited by the first error finding (else by the first finding with evidence); for VERIFIED the
+ * first step of the story, else the last change; otherwise the first step. Null with no steps.
+ */
+export function initialSelection(session) {
+  const steps = session?.steps ?? [];
+  if (steps.length === 0) return null;
+  const label = session.export?.verdict?.verdict;
+  if (label === 'UNVERIFIED') {
+    const findings = Array.isArray(session.export.verdict.findings) ? session.export.verdict.findings : [];
+    const targets = findings.map((_, i) => findingTarget(session, i));
+    const error = findings.findIndex((f, i) => f?.severity === 'error' && targets[i] !== null);
+    if (error !== -1) return targets[error];
+    return targets.find((t) => t !== null) ?? 0;
+  }
+  if (label === 'VERIFIED') {
+    const plan = storyPlan(session);
+    if (plan !== null) return plan.indexes[0];
+    for (let i = steps.length - 1; i >= 0; i--) if (isChange(steps[i])) return i;
+  }
+  return 0;
+}

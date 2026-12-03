@@ -10,6 +10,7 @@ import * as verdict from './verdict.js';
 import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
 import { target } from './nav.js';
+import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
 import { renderErrors, renderSourceNote } from './errors.js';
 
@@ -37,11 +38,12 @@ export function addSessions(sessions) {
   setActiveSession(merged.activeIndex);
 }
 
-// Choosing another session resets the selection and the active finding (Requirement 6.3).
+// Choosing another session resets the active finding (Requirement 6.3) and selects the most
+// useful step of that session instead of leaving the detail panel empty (Requirement 15.5).
 export function setActiveSession(index) {
   if (!Number.isInteger(index) || index < 0 || index >= state.sessions.length) return;
   state.activeSessionIndex = index;
-  state.selection = null;
+  state.selection = initialSelection(state.sessions[index]);
   state.activeFindingIndex = null;
 }
 

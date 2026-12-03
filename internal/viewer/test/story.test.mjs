@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel } from '../js/story.js';
+import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel, initialSelection } from '../js/story.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
 import { sample as loadSample, sessionOf, fixture, withEvents as patchEvents } from './fixtures.mjs';
@@ -208,4 +208,39 @@ test('stepperModel gives the three labelled parts and marks the selected one cur
 test('stepperModel is null when there is no stepper', () => {
   assert.equal(stepperModel(sessionOf(withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } })), null), null);
   assert.equal(stepperModel(null, null), null);
+});
+
+const withFindings = (exp, verdict, findings) => sessionOf({ ...exp, verdict: { ...exp.verdict, verdict, findings } });
+const f = (severity, evidence) => ({ rule_id: 'R', severity, explanation: 'x', evidence });
+
+test('initialSelection, UNVERIFIED: the first step cited by the first error finding', () => {
+  assert.equal(initialSelection(sessionOf(fixture('masked-failure'))), 3);
+  const s = withFindings(sample, 'UNVERIFIED', [f('note', [3]), f('error', [13, 10]), f('error', [5])]);
+  assert.equal(initialSelection(s), s.evidence.get(10), 'the note comes first but the error finding wins; its earliest step');
+});
+
+test('initialSelection, UNVERIFIED: no error finding with evidence gives the first finding with evidence, then the first step', () => {
+  const notes = withFindings(sample, 'UNVERIFIED', [f('note', [9999]), f('warning', [10])]);
+  assert.equal(initialSelection(notes), notes.evidence.get(10));
+  const errorMissing = withFindings(sample, 'UNVERIFIED', [f('error', [9999]), f('note', [13])]);
+  assert.equal(initialSelection(errorMissing), errorMissing.evidence.get(13));
+  assert.equal(initialSelection(withFindings(sample, 'UNVERIFIED', [])), 0);
+});
+
+test('initialSelection, VERIFIED: the first step of the story, else the last change, else the first step', () => {
+  const s = sessionOf(sample);
+  assert.equal(initialSelection(s), storySteps(s)[0]);
+  assert.equal(initialSelection(sessionOf(fixture('change-by-command'))), 2);
+  const noStory = sessionOf(withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } }));
+  assert.equal(storySteps(noStory), null);
+  assert.equal(initialSelection(noStory), noStory.steps.findIndex((st) => st.seqs.includes(10)), 'the last change');
+  const noChange = sessionOf(withEvents({ 5: { exit_code: 0, test_outcome: 'passed' }, 10: { applied: false } }));
+  assert.equal(initialSelection(noChange), 0);
+});
+
+test('initialSelection, NO_CHANGES and an unknown label: the first step; no steps: null', () => {
+  assert.equal(initialSelection(withFindings(sample, 'NO_CHANGES', [])), 0);
+  assert.equal(initialSelection(withFindings(sample, 'MAYBE', [f('error', [13])])), 0);
+  assert.equal(initialSelection({ export: { verdict: { verdict: 'VERIFIED', findings: [] } }, steps: [], evidence: new Map() }), null);
+  assert.equal(initialSelection(null), null);
 });

@@ -147,7 +147,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Edit `detail.js` (guard title and note, output unwrapping, masked-failure line, "Files changed by this command", raw `tool_response`, no "Next: the rerun" on a test-run change) and `rows.js` (`titleFor` for guard), and style the new blocks.
   - _Requirements: 11.5, 12.4, 12.5, 12.10, 15.1, 15.2, 15.3, 15.4_
 
-- [ ] 16. Initial selection
+- [x] 16. Initial selection
   - Extend `story.test.mjs` first: `initialSelection` for UNVERIFIED (error finding, then first finding, then 0), VERIFIED (story, then last change, then 0), NO_CHANGES, an unknown label and no Steps.
   - Edit `story.js` and `app.js` (`setActiveSession`). The placeholder shows only when there are no Steps.
   - _Requirements: 15.5, 15.6_
