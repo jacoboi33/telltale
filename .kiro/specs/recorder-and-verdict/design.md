@@ -1008,3 +1008,7 @@ Redaction knew `KEY=value`, `ghp_`, `sk-` and `Bearer`. It now also replaces: th
 ### 52. Relative cwd (task 52)
 
 A relative `cwd` in a payload became the database root relative to wherever the hook ran, and with `file:` URIs it failed to open at all (`invalid uri authority`). `ingest` now takes the payload's cwd as the project root only when it is absolute, and otherwise uses the process's working directory, as it does for a missing cwd. The session row still shows the cwd as Kiro sent it; nothing is guessed.
+
+### 53. One listing, one pass, one verdict helper (task 53)
+
+`/sessions.json` listed the sessions, then called `loadSession` for each one to list them again, which opened the database and classified every session twice. `listSessions` now opens the database once and calls `buildSession` once per session. `sessionListing` is the single listing type: `sessions --json` gains `first_seen`, `last_seen` and `project_name`, and `/sessions.json` gains `start_time`, so both carry all seven members and a viewer reading either ignores what it does not use. `buildSession` is the only place events become a verdict; the stop guard calls `selectSession` as `telltale verdict` does, so the two cannot drift. `loadSession`, `loadedSession` and `errNoSuchSession` moved from `verdict.go` to `session.go`.

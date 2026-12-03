@@ -50,38 +50,6 @@ func launchBrowser(url string) error {
 	return nil
 }
 
-// listedSession is one entry of /sessions.json.
-type listedSession struct {
-	SessionID   string    `json:"session_id"`
-	FirstSeen   time.Time `json:"first_seen"`
-	LastSeen    time.Time `json:"last_seen"`
-	EventCount  int       `json:"event_count"`
-	Verdict     string    `json:"verdict"`
-	ProjectName *string   `json:"project_name"`
-}
-
-// listProjectSessions describes every session of the project, newest first.
-// A project with no database has none.
-func listProjectSessions(projectDir string) ([]listedSession, error) {
-	rows, err := listSessions(projectDir)
-	if err != nil {
-		return nil, err
-	}
-	out := []listedSession{}
-	for _, r := range rows {
-		l, err := loadSession(projectDir, r.SessionID)
-		if err != nil {
-			return nil, err
-		}
-		s := export.BuildExport(l.row, l.events, l.pairings, l.verdict).Session
-		out = append(out, listedSession{
-			SessionID: s.SessionID, FirstSeen: s.FirstSeen, LastSeen: s.LastSeen,
-			EventCount: s.EventCount, Verdict: r.Verdict, ProjectName: s.ProjectName,
-		})
-	}
-	return out, nil
-}
-
 // newOpenHandler serves the embedded viewer and the project's recordings. It
 // is read-only: only GET and HEAD are routed.
 //
@@ -95,7 +63,7 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(viewer.Files))
 	mux.HandleFunc("GET /sessions.json", func(w http.ResponseWriter, r *http.Request) {
-		list, err := listProjectSessions(projectDir)
+		list, err := listSessions(projectDir)
 		if err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return

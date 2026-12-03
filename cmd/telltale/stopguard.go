@@ -86,28 +86,17 @@ func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning, treeS
 // guard returns the warning to show, or nil when the agent may stop. When it
 // returns a warning it has already recorded it in stop_guards.
 func guard(st *store.Store, sessionID string) (*guardWarning, error) {
-	events, err := st.GetEvents(sessionID)
+	l, err := selectSession(st, sessionID, "the database")
 	if err != nil {
 		return nil, err
 	}
-	norms := norm.ClassifySession(events)
+	v := l.verdict
 	maxEdit := 0
-	for _, n := range norms {
+	for _, n := range l.events {
 		if norm.IsChange(n) && n.Seq > maxEdit {
 			maxEdit = n.Seq
 		}
 	}
-	project := ""
-	sessions, err := st.GetSessions()
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range sessions {
-		if r.SessionID == sessionID {
-			project = r.Cwd
-		}
-	}
-	v := rules.RunVerdictIn(sessionID, project, norms, norm.PairEvents(events))
 	if v.Label != rules.Unverified {
 		return nil, nil
 	}

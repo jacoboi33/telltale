@@ -2,18 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/jacoboi33/telltale/internal/export"
-	"github.com/jacoboi33/telltale/internal/norm"
 	"github.com/jacoboi33/telltale/internal/rules"
-	"github.com/jacoboi33/telltale/internal/store"
 )
 
 // exitUnverified is the exit code for an UNVERIFIED session.
@@ -61,59 +57,6 @@ func runVerdict(args []string, stdout, stderr io.Writer, projectDir string) int 
 func computeVerdict(projectDir, sessionID string) (rules.Verdict, error) {
 	l, err := loadSession(projectDir, sessionID)
 	return l.verdict, err
-}
-
-// errNoSuchSession is wrapped by the error loadSession returns for an ID that was never recorded.
-var errNoSuchSession = errors.New("no session")
-
-// loadedSession is everything derived from one session's stored events.
-type loadedSession struct {
-	row      store.SessionRow
-	events   []norm.NormEvent
-	pairings []norm.Pairing
-	verdict  rules.Verdict
-}
-
-// loadSession reads one session from the project's database and normalises
-// it. An empty sessionID selects the most recent session.
-func loadSession(projectDir, sessionID string) (loadedSession, error) {
-	path := dbPath(projectDir)
-	if _, err := os.Stat(path); err != nil {
-		return loadedSession{}, fmt.Errorf("no recordings found at %s", path)
-	}
-	st, err := store.Open(path)
-	if err != nil {
-		return loadedSession{}, err
-	}
-	defer st.Close()
-	sessions, err := st.GetSessions()
-	if err != nil {
-		return loadedSession{}, err
-	}
-	var l loadedSession
-	found := false
-	for i, s := range sessions {
-		if sessionID == "" && i == 0 {
-			sessionID = s.SessionID
-		}
-		if s.SessionID == sessionID {
-			l.row, found = s, true
-		}
-	}
-	if !found {
-		if sessionID == "" {
-			return loadedSession{}, fmt.Errorf("no sessions recorded in %s", path)
-		}
-		return loadedSession{}, fmt.Errorf("%w with ID %q", errNoSuchSession, sessionID)
-	}
-	events, err := st.GetEvents(sessionID)
-	if err != nil {
-		return loadedSession{}, err
-	}
-	l.events = norm.ClassifySession(events)
-	l.pairings = norm.PairEvents(events)
-	l.verdict = rules.RunVerdictIn(sessionID, l.row.Cwd, l.events, l.pairings)
-	return l, nil
 }
 
 // maxLine is the longest finding line `telltale verdict` prints, in characters.

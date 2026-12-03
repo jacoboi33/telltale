@@ -304,6 +304,11 @@
   - Then use the payload's cwd as the project root only when `filepath.IsAbs`.
   - **Done when:** `go test ./...` passes.
 
+- [x] 53. One pass and one type for the session listing; one verdict helper (G8)
+  - Tests first: `telltale sessions --json` and `/sessions.json` are byte for byte the same and carry `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count`, `verdict` and `project_name`; building a listing of two sessions builds two sessions (a counting hook), for the command and for the handler; a session row with no events is `UNKNOWN`; for five session states the stop guard speaks exactly when `telltale verdict` says UNVERIFIED; the guard fails on an unknown session.
+  - Then move `loadSession` and `loadedSession` to `cmd/telltale/session.go` with `buildSession` (events to verdict) and `selectSession`, and make `computeVerdict`, export, open, sessions and the stop guard all use them.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

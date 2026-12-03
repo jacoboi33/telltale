@@ -81,6 +81,7 @@ func TestHandlerWithoutRecordingFailsExportSoTheViewerFallsBack(t *testing.T) {
 
 type wireSession struct {
 	SessionID   string  `json:"session_id"`
+	StartTime   string  `json:"start_time"`
 	FirstSeen   string  `json:"first_seen"`
 	LastSeen    string  `json:"last_seen"`
 	EventCount  int     `json:"event_count"`
