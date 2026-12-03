@@ -55,7 +55,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - **Validates: Property 2**
   - _Requirements: 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 4.14, 4.15, 7.1, 7.2, 7.5_
 
-- [ ] 6. Verdict panel and findings
+- [x] 6. Verdict panel and findings
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Create `internal/viewer/js/verdict.js`: verdict block above trace and list, plain label text with an icon shape for each of the three values, the three phrases "the heart is at rest", "the heart is still beating" and "No file was changed", `verdict.summary`, an unknown-label note that keeps the rest of the page, session id, project, `first_seen` and `last_seen` with UTC offset, the not-sanitized note, the `redactions` count, and the "N pairing(s) ignored" warning. List findings numbered from 1 with `rule_id`, `severity`, `explanation` and one evidence link per `seq`; render an evidence `seq` that is in no step as plain text "event not in this export". Show "No findings" when empty. Set the document `title` to include the Verdict_Label.
   - Edit `internal/viewer/js/app.js` to add `selectFinding(n)` and render the verdict block. Evidence links call `select` for the owning step, and a finding marks its evidence Beats and rows with "finding N".

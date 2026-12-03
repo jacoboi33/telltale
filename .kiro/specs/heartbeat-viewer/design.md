@@ -358,6 +358,28 @@ function lineDiff(oldText, newText, { maxLines = 4000 } = {}) ->
   function (`renderDiffRows`) shared by both the parsed-schema-diff path and
   any future `lineDiff` output, since both produce the same `DiffRow[]` shape.
 
+## Verdict block (`verdict.js`)
+
+`verdict.js` exports a pure `verdictModel(session, activeFindingIndex)`, plus the
+pure `findingTarget(session, index)`, `findingMarks(session, index)` and
+`pageTitle(session)`; only `mount` and `render` touch the DOM.
+
+- `addSessions` in `app.js` folds each export once and stores `steps`,
+  `ignoredPairings` and `evidence` (the `evidenceIndex` map) on the session
+  entry, so renderers never refold. (Tasks 3 to 5 built `foldSteps` but left
+  `session.steps` empty; this wires it.)
+- `selectFinding(n)` takes a 1-based finding number, or `null` to clear.
+  `state.activeFindingIndex` stays 0-based. A finding selects the earliest step
+  (lowest step index) that holds any of its evidence seqs, not the first seq in
+  the array, because schema request 5 says evidence order carries no meaning.
+- An evidence link inside finding N sets that finding active and selects the
+  owning step. `trace.js` marks each evidence beat with a visible "finding N"
+  label and adds it to the beat's accessible name. Evidence list rows get the
+  same marker from `findingMarks` in task 7.
+- A seq in no step is plain text "event not in this export". An unknown verdict
+  label is shown as received, with the note "unknown verdict label" and no
+  phrase. `document.title` is `<label>: Tell-Tale heartbeat viewer`.
+
 ## Colour and type tokens
 
 Defined as CSS custom properties in `styles.css`, dark candle-lit palette.

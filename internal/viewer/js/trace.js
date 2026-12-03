@@ -1,5 +1,6 @@
 // DOM: the heartbeat trace. Built with createElementNS/createElement and setAttribute
 // only; every string goes in as an attribute value or textContent.
+import { findingMarks } from './verdict.js';
 import { beatFor, tailFor, traceLabel, BEAT_VIEWBOX as VB } from './beats.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -24,15 +25,16 @@ function drawPart(part) {
   return svgEl('path', { d: part.d, fill: part.fill === 'solid' ? 'currentColor' : 'none', stroke: 'currentColor', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' });
 }
 
-function beatButton(step, index, selected) {
+function beatButton(step, index, selected, mark) {
   const beat = beatFor(step);
   const b = document.createElement('button');
   b.type = 'button';
   b.className = `beat beat--${beat.shape}`;
   b.dataset.index = String(index);
   b.setAttribute('aria-pressed', selected ? 'true' : 'false');
-  b.setAttribute('aria-label', beat.accessibleName);
-  b.title = beat.accessibleName;
+  const name = mark ? `${beat.accessibleName}, ${mark}` : beat.accessibleName;
+  b.setAttribute('aria-label', name);
+  b.title = name;
   const svg = svgEl('svg', { viewBox: `${VB.x} ${VB.y} ${VB.width} ${VB.height}`, width: VB.width * 2, height: VB.height * 2, 'aria-hidden': 'true', focusable: 'false' });
   svg.append(svgEl('line', { class: 'baseline', x1: VB.x, y1: 0, x2: VB.x + VB.width, y2: 0, stroke: 'currentColor', 'stroke-width': 1 }));
   for (const part of beat.parts) svg.append(drawPart(part));
@@ -40,6 +42,13 @@ function beatButton(step, index, selected) {
     svg.append(svgEl('rect', { class: 'beat-ring', x: VB.x + 1, y: VB.y + 1, width: VB.width - 2, height: VB.height - 2, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5, 'stroke-dasharray': '3 2' }));
   }
   b.append(svg);
+  if (mark) {
+    b.dataset.finding = mark;
+    const m = document.createElement('span');
+    m.className = 'finding-mark';
+    m.textContent = mark;
+    b.append(m);
+  }
   b.addEventListener('click', () => onSelect(index));
   return b;
 }
@@ -74,7 +83,8 @@ export function render(state) {
   group.className = 'trace-line';
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', traceLabel(steps.length, label));
-  steps.forEach((s, i) => group.append(beatButton(s, i, state.selection === i)));
+  const marks = findingMarks(session, state.activeFindingIndex);
+  steps.forEach((s, i) => group.append(beatButton(s, i, state.selection === i, marks.get(i) ?? null)));
   const tail = tailFor(label);
   group.append(tailSvg(tail.kind, tail.kind === 'pulse' && !reducedMotion()));
 
