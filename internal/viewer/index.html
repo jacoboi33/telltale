@@ -1,11 +1,47 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<title>Tell-Tale</title>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none';">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tell-Tale heartbeat viewer</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-<h1>Tell-Tale</h1>
-<p>The viewer is not built yet. The recorded session is at <a href="export.json">export.json</a>.</p>
+  <div id="dropveil" class="drop-veil" hidden aria-hidden="true"><p>Drop an export to open it</p></div>
+  <div id="warning" class="warning-bar" role="alert" hidden></div>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <h1 class="wordmark">Tell-Tale</h1>
+      <p class="tagline">The agent said it was done. Here's what actually happened.</p>
+      <div id="picker" class="header-tools" role="group" aria-label="Open a session"></div>
+    </div>
+  </header>
+  <main class="wrap">
+    <div id="status" role="status" aria-live="polite"></div>
+    <div id="announce" role="status" aria-live="polite" class="visually-hidden"></div>
+    <div id="alert" role="alert"></div>
+    <p id="source"></p>
+    <div id="empty"></div>
+    <section id="band" class="band" aria-label="Verdict" hidden>
+      <div id="verdict" class="band-grid"></div>
+      <div class="epigraph-block">
+        <p class="epigraph">It is the beating of his hideous heart!</p>
+        <p class="epigraph-by">Poe, The Tell-Tale Heart, 1843</p>
+      </div>
+    </section>
+    <section id="trace" class="monitor" aria-label="Heartbeat trace"></section>
+    <div class="columns">
+      <section id="evidence" class="panel" aria-label="Evidence"></section>
+      <section id="detail" class="panel detail" aria-label="Step detail"></section>
+    </div>
+  </main>
+  <footer class="site-footer wrap">
+    <p>Recorded on this machine by Tell-Tale from Kiro hooks. Replay is read-only: nothing here was run again.</p>
+    <p id="footer-note" class="footer-note"></p>
+  </footer>
+  <script type="module" src="js/app.js"></script>
 </body>
 </html>

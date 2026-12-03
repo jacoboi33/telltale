@@ -1,0 +1,243 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { loadInitial, loadFiles, loadSample } from '../js/loader.js';
+
+const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
+const sampleText = read('sample/median-fix.export.json');
+const indexText = read('sample/index.json');
+
+// A fake fetch that answers from a table of url -> text, or status codes.
+function fakeFetch(table, calls = []) {
+  return async (url) => {
+    calls.push(url);
+    if (!(url in table)) throw new TypeError('network error');
+    const v = table[url];
+    if (typeof v === 'number') return { ok: false, status: v, text: async () => '' };
+    return { ok: true, status: 200, text: async () => v };
+  };
+}
+
+test('Local_Mode: a valid /export.json is shown and no sample is requested', async () => {
+  const calls = [];
+  const r = await loadInitial(fakeFetch({ '/export.json': sampleText }, calls));
+  assert.equal(r.localMode, true);
+  assert.equal(r.sessions.length, 1);
+  assert.equal(r.sessions[0].isSample, false);
+  assert.equal(r.sessions[0].fileName, 'export.json');
+  assert.equal(r.error, null);
+  assert.deepEqual(calls, ['/export.json']);
+});
+
+test('a 404 on /export.json falls through to the first listed sample', async () => {
+  const calls = [];
+  const r = await loadInitial(
+    fakeFetch(
+      {
+        '/export.json': 404,
+        'sample/index.json': indexText,
+        'sample/median-fix.export.json': sampleText,
+      },
+      calls,
+    ),
+    () => {},
+    () => {},
+  );
+  assert.equal(r.localMode, false);
+  assert.equal(r.sessions.length, 1);
+  assert.equal(r.sessions[0].isSample, true);
+  assert.equal(r.sessions[0].fileName, 'median-fix.export.json');
+  // Every listed file is probed, so that a missing one can be skipped (Requirement 17.4).
+  assert.deepEqual(calls, ['/export.json', 'sample/index.json', 'sample/median-fix.export.json', 'sample/untested.export.json', 'sample/caught.export.json']);
+});
+
+test('an invalid /export.json falls through to the sample', async () => {
+  const r = await loadInitial(
+    fakeFetch({
+      '/export.json': '{"nope":1}',
+      'sample/index.json': indexText,
+      'sample/median-fix.export.json': sampleText,
+    }),
+  );
+  assert.equal(r.localMode, false);
+  assert.equal(r.sessions[0].isSample, true);
+});
+
+test('an empty local export reports no events and does not swap in a sample', async () => {
+  const o = JSON.parse(sampleText);
+  o.events = [];
+  const calls = [];
+  const r = await loadInitial(fakeFetch({ '/export.json': JSON.stringify(o) }, calls));
+  assert.equal(r.localMode, true);
+  assert.equal(r.sessions.length, 0);
+  assert.equal(r.error.kind, 'no_events');
+  assert.deepEqual(calls, ['/export.json']);
+});
+
+test('missing sample/index.json falls back to median-fix alone', async () => {
+  const r = await loadInitial(
+    fakeFetch({ 'sample/median-fix.export.json': sampleText }),
+  );
+  assert.equal(r.sessions.length, 1);
+  assert.equal(r.sessions[0].isSample, true);
+});
+
+test('unparseable sample/index.json falls back to median-fix alone', async () => {
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': 'not json', 'sample/median-fix.export.json': sampleText }),
+  );
+  assert.equal(r.sessions.length, 1);
+});
+
+test('index entries with unsafe file names are not fetched', async () => {
+  const calls = [];
+  const idx = JSON.stringify([{ label: 'evil', file: '../../etc/passwd' }]);
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': idx, 'sample/median-fix.export.json': sampleText }, calls),
+  );
+  assert.ok(!calls.some((c) => c.includes('passwd')));
+  assert.equal(r.sessions.length, 1);
+});
+
+test('nothing loads: no sessions, no error, none flag set', async () => {
+  const r = await loadInitial(fakeFetch({}), () => {}, () => {});
+  assert.equal(r.localMode, false);
+  assert.deepEqual(r.sessions, []);
+  assert.equal(r.none, true);
+});
+
+test('status text shows "Loading session" while requests run and clears after', async () => {
+  const seen = [];
+  await loadInitial(fakeFetch({ '/export.json': sampleText }), (t) => seen.push(t));
+  assert.equal(seen[0], 'Loading session');
+  assert.equal(seen.at(-1), '');
+});
+
+test('loadFiles keeps valid files and reports each invalid file by name', async () => {
+  const files = [
+    { name: 'good.json', text: sampleText },
+    { name: 'bad.json', text: '{' },
+    { name: 'other.json', text: '{"a":1}' },
+  ];
+  const r = await loadFiles(files, async (f) => f.text);
+  assert.equal(r.sessions.length, 1);
+  assert.equal(r.sessions[0].fileName, 'good.json');
+  assert.equal(r.sessions[0].isSample, false);
+  assert.deepEqual(r.errors.map((e) => [e.fileName, e.kind]), [
+    ['bad.json', 'invalid_json'],
+    ['other.json', 'not_export'],
+  ]);
+});
+
+test('loadFiles turns a failed read into an error, not an exception', async () => {
+  const r = await loadFiles([{ name: 'x.json' }], async () => {
+    throw new Error('disk gone');
+  });
+  assert.equal(r.sessions.length, 0);
+  assert.equal(r.errors[0].fileName, 'x.json');
+  assert.match(r.errors[0].detail, /disk gone/);
+});
+
+const three = JSON.stringify([
+  { label: 'Fixed and proven', description: 'It was fixed.', file: 'a.export.json' },
+  { label: 'Said done, never tested', description: 'It was not tested.', file: 'b.export.json' },
+  { label: 'Caught at the door', description: 'The guard spoke.', file: 'c.export.json' },
+]);
+
+test('listed samples that can be read are offered with their labels and descriptions; the first one loads', async () => {
+  const warnings = [];
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': three, 'sample/a.export.json': sampleText, 'sample/b.export.json': sampleText, 'sample/c.export.json': sampleText }),
+    () => {},
+    (m) => warnings.push(m),
+  );
+  assert.deepEqual(r.samples, [
+    { file: 'a.export.json', label: 'Fixed and proven', description: 'It was fixed.' },
+    { file: 'b.export.json', label: 'Said done, never tested', description: 'It was not tested.' },
+    { file: 'c.export.json', label: 'Caught at the door', description: 'The guard spoke.' },
+  ]);
+  assert.equal(r.sessions.length, 1);
+  assert.equal(r.sessions[0].fileName, 'a.export.json');
+  assert.equal(r.sessions[0].label, 'Fixed and proven');
+  assert.equal(r.sessions[0].description, 'It was fixed.');
+  assert.deepEqual(warnings, []);
+  assert.equal(r.error, null);
+});
+
+test('a listed sample whose file is missing is skipped with one console warning, and left out of the switch', async () => {
+  const warnings = [];
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': three, 'sample/a.export.json': sampleText, 'sample/b.export.json': 404 }),
+    () => {},
+    (m) => warnings.push(m),
+  );
+  assert.deepEqual(r.samples.map((e) => e.file), ['a.export.json']);
+  assert.equal(r.error, null, 'no error box');
+  assert.equal(r.sessions.length, 1);
+  assert.equal(warnings.length, 2, 'one warning for b (404) and one for c (network error)');
+  assert.ok(warnings[0].includes('b.export.json'));
+  assert.ok(warnings[1].includes('c.export.json'));
+});
+
+test('when the first listed sample is missing the next readable one loads', async () => {
+  const warnings = [];
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': three, 'sample/b.export.json': sampleText }),
+    () => {},
+    (m) => warnings.push(m),
+  );
+  assert.equal(r.sessions[0].fileName, 'b.export.json');
+  assert.deepEqual(r.samples.map((e) => e.file), ['b.export.json']);
+  assert.equal(warnings.length, 2);
+});
+
+test('a listed sample that is not a valid export is skipped with a warning, not an error', async () => {
+  const warnings = [];
+  const r = await loadInitial(
+    fakeFetch({ 'sample/index.json': three, 'sample/a.export.json': sampleText, 'sample/b.export.json': '{"a":1}', 'sample/c.export.json': '{' }),
+    () => {},
+    (m) => warnings.push(m),
+  );
+  assert.deepEqual(r.samples.map((e) => e.file), ['a.export.json']);
+  assert.equal(r.error, null);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /b\.export\.json/);
+});
+
+test('no listed sample can be read: no session, no error, no switch', async () => {
+  const warnings = [];
+  const r = await loadInitial(fakeFetch({ 'sample/index.json': three }), () => {}, (m) => warnings.push(m));
+  assert.deepEqual(r.sessions, []);
+  assert.deepEqual(r.samples, []);
+  assert.equal(r.none, true);
+  assert.equal(r.error, null);
+  assert.equal(warnings.length, 3);
+});
+
+test('an entry without a description still loads, with a null description', async () => {
+  const idx = JSON.stringify([{ label: 'A', file: 'a.export.json' }, { file: 'b.export.json', description: 7 }]);
+  const r = await loadInitial(fakeFetch({ 'sample/index.json': idx, 'sample/a.export.json': sampleText, 'sample/b.export.json': sampleText }));
+  assert.deepEqual(r.samples, [
+    { file: 'a.export.json', label: 'A', description: null },
+    { file: 'b.export.json', label: 'b.export.json', description: null },
+  ]);
+});
+
+test('loadSample carries the label and the description', async () => {
+  const r = await loadSample(fakeFetch({ 'sample/a.export.json': sampleText }), { file: 'a.export.json', label: 'A', description: 'D' });
+  assert.equal(r.ok, true);
+  assert.equal(r.session.label, 'A');
+  assert.equal(r.session.description, 'D');
+  const bad = await loadSample(fakeFetch({}), { file: 'a.export.json', label: 'A', description: 'D' });
+  assert.equal(bad.ok, false);
+});
+
+test('the real sample/index.json lists three samples and loads the first one that exists', async () => {
+  const idx = JSON.parse(indexText);
+  const table = { 'sample/index.json': indexText };
+  table[`sample/${idx[0].file}`] = sampleText;
+  const r = await loadInitial(fakeFetch(table), () => {}, () => {});
+  assert.equal(r.sessions[0].fileName, idx[0].file);
+  assert.deepEqual(r.samples.map((e) => e.label), ['Fixed and proven']);
+});

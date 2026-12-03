@@ -1,0 +1,72 @@
+// Session list rules. Pure: no DOM, no fetch.
+import { formatTimestamp } from './format.js';
+
+const UNAVAILABLE = 'unavailable';
+
+// Milliseconds since the epoch, or null when absent or unparseable.
+function instant(iso) {
+  if (typeof iso !== 'string') return null;
+  const t = Date.parse(iso);
+  return Number.isNaN(t) ? null : t;
+}
+
+// Absent instants sort after present ones.
+function compareInstant(a, b) {
+  if (a === b) return 0;
+  if (a === null) return 1;
+  if (b === null) return -1;
+  return a - b;
+}
+
+function compareSessions(a, b) {
+  return (
+    compareInstant(instant(a.export.session?.first_seen), instant(b.export.session?.first_seen)) ||
+    compareInstant(instant(a.exportedAt), instant(b.exportedAt)) ||
+    String(a.fileName).localeCompare(String(b.fileName))
+  );
+}
+
+// Oldest first_seen first. Array.prototype.sort is stable, so full ties keep input order.
+export function sortSessions(sessions) {
+  return [...sessions].sort(compareSessions);
+}
+
+// Adds `incoming` to `existing`, keeps the list sorted, and reports where the first
+// incoming session landed (null when nothing was added).
+export function mergeSessions(existing, incoming) {
+  const sessions = sortSessions([...existing, ...incoming]);
+  return { sessions, activeIndex: incoming.length > 0 ? sessions.indexOf(incoming[0]) : null };
+}
+
+// One picker entry per session. Sessions that share a session_id also show exported_at
+// and the file name, so the entries can be told apart.
+export function sessionOptions(sessions) {
+  const counts = new Map();
+  for (const s of sessions) {
+    const id = s.export.session?.session_id;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return sessions.map((s, index) => {
+    const id = s.export.session?.session_id ?? UNAVAILABLE;
+    const label = s.export.verdict?.verdict ?? UNAVAILABLE;
+    const first = formatTimestamp(s.export.session?.first_seen);
+    let text = `${id} · ${label} · ${first === null ? 'first seen unavailable' : `first seen ${first}`}`;
+    if (counts.get(s.export.session?.session_id) > 1) {
+      const exported = formatTimestamp(s.exportedAt);
+      text += ` · exported ${exported === null ? UNAVAILABLE : exported} · ${s.fileName}`;
+    }
+    return { index, text };
+  });
+}
+
+// The sample switch exists only when more than one sample is listed.
+export function sampleChoice(samples, activeFile) {
+  if (samples.length < 2) return null;
+  const selected = samples.some((e) => e.file === activeFile) ? activeFile : null;
+  return { options: samples.map(({ file, label }) => ({ file, label })), selected };
+}
+
+// The session switch exists only when more than one session is loaded.
+export function showSessionSwitch(sessions) {
+  return sessions.length > 1;
+}

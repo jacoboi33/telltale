@@ -1,0 +1,180 @@
+// Entry point. Owns the single state object. All mutation goes through the
+// named functions below; later tasks add select, selectFinding and the renderers.
+import { createState } from './state.js';
+import { loadInitial, loadFiles, loadSample } from './loader.js';
+import { mergeSessions } from './sessions.js';
+import * as picker from './picker.js';
+import * as trace from './trace.js';
+import * as detail from './detail.js';
+import * as verdict from './verdict.js';
+import * as evidence from './evidence.js';
+import * as keyboard from './keyboard.js';
+import { target } from './nav.js';
+import { initialSelection } from './story.js';
+import { foldSteps, evidenceIndex } from './steps.js';
+import { renderErrors, renderSourceNote } from './errors.js';
+
+const state = createState();
+let localMode = false;
+
+export function getState() {
+  return state;
+}
+
+export function isLocalMode() {
+  return localMode;
+}
+
+export function addSessions(sessions) {
+  if (sessions.length === 0) return;
+  for (const s of sessions) {
+    const { steps, ignoredPairings } = foldSteps(s.export.events, s.export.pairings);
+    s.steps = steps;
+    s.ignoredPairings = ignoredPairings;
+    s.evidence = evidenceIndex(steps);
+  }
+  const merged = mergeSessions(state.sessions, sessions);
+  state.sessions = merged.sessions;
+  setActiveSession(merged.activeIndex);
+}
+
+// Choosing another session resets the active finding (Requirement 6.3) and selects the most
+// useful step of that session instead of leaving the detail panel empty (Requirement 15.5).
+export function setActiveSession(index) {
+  if (!Number.isInteger(index) || index < 0 || index >= state.sessions.length) return;
+  state.activeSessionIndex = index;
+  state.selection = initialSelection(state.sessions[index]);
+  state.activeFindingIndex = null;
+}
+
+function chooseSession(index) {
+  setActiveSession(index);
+  render();
+}
+
+// The sample switch shows a sample that is already loaded instead of loading it twice.
+async function chooseSample(file) {
+  const loaded = state.sessions.findIndex((s) => s.isSample && s.fileName === file);
+  if (loaded >= 0) return chooseSession(loaded);
+  const entry = state.samples.find((e) => e.file === file);
+  if (!entry) return;
+  const r = await loadSample((u) => fetch(u), entry);
+  if (r.ok) {
+    addSessions([r.session]);
+    setError([]);
+  } else {
+    setError([r.error]);
+  }
+  render();
+}
+
+export function select(index) {
+  state.selection = index;
+  render();
+}
+
+// n is a 1-based finding number, or null to clear. Selects the finding's first
+// evidence step when there is one.
+export function selectFinding(n) {
+  const session = state.sessions[state.activeSessionIndex];
+  const index = n === null ? null : n - 1;
+  const known = session && index !== null && index >= 0 && index < session.export.verdict.findings.length;
+  state.activeFindingIndex = known ? index : null;
+  const target = known ? verdict.findingTarget(session, index) : null;
+  if (target !== null) state.selection = target;
+  render();
+}
+
+// An evidence link inside finding n: marks that finding and selects the owning step.
+function selectEvidence(n, stepIndex) {
+  state.activeFindingIndex = n - 1;
+  select(stepIndex);
+}
+
+// The Copy button beside the session id.
+async function copySessionId(id) {
+  try {
+    await navigator.clipboard.writeText(id);
+    el('announce').textContent = 'Session id copied';
+  } catch {
+    el('announce').textContent = 'Could not copy the session id';
+  }
+}
+
+// Step controls and keys: both paths call this, so they share one disable rule.
+export function navigate(action) {
+  const session = state.sessions[state.activeSessionIndex];
+  if (!session) return;
+  const next = target(action, session.steps, state.selection);
+  if (next !== null) select(next);
+}
+
+export const goFirst = () => navigate('first');
+export const goPrev = () => navigate('prev');
+export const goNext = () => navigate('next');
+export const goLast = () => navigate('last');
+export const goNextTestRun = () => navigate('testRun');
+export const goNextEdit = () => navigate('edit');
+
+export function setError(errors) {
+  state.error = errors.length > 0 ? errors : null;
+}
+
+function el(id) {
+  return document.getElementById(id);
+}
+
+function render() {
+  renderErrors(el('alert'), state.error ?? []);
+  renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
+  document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
+  el('band').hidden = !state.sessions[state.activeSessionIndex];
+  verdict.render(state, { hostname: location.hostname });
+  trace.render(state);
+  evidence.render(state);
+  detail.render(state);
+  announceSelection();
+  picker.render(state);
+}
+
+let announced = null;
+
+function announceSelection() {
+  if (state.selection === announced) return;
+  announced = state.selection;
+  const session = state.sessions[state.activeSessionIndex];
+  const step = session && state.selection !== null ? session.steps[state.selection] : null;
+  el('announce').textContent = evidence.announcement(step);
+}
+
+async function openFiles(files) {
+  const { sessions, errors } = await loadFiles(files);
+  addSessions(sessions);
+  setError(errors);
+  render();
+}
+
+async function start() {
+  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId }, {
+    warning: el('warning'),
+    footerNote: el('footer-note'),
+  });
+  trace.mount(el('trace'), { onSelect: select });
+  evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
+  picker.mount(el('picker'), { onFiles: openFiles, onSession: chooseSession, onSample: chooseSample }, el('empty'));
+  keyboard.mount(navigate);
+  detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
+  state.loading = true;
+  const result = await loadInitial((u) => fetch(u), (t) => {
+    el('status').textContent = t;
+  });
+  state.loading = false;
+  localMode = result.localMode;
+  state.samples = result.samples ?? [];
+  document.body.dataset.mode = localMode ? 'local' : 'static';
+  addSessions(result.sessions);
+  setError(result.error ? [result.error] : []);
+  render();
+}
+
+if (typeof document !== 'undefined') start();

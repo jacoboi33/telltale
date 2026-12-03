@@ -1,0 +1,187 @@
+# Implementation Plan: Viewer Design
+
+## Overview
+
+The redesign is built in `internal/viewer/` in nine tasks. The pure parts come first and are written test-first with `node --test`: waveform points and path assembly (`ecg.js`), row text and the unavailable rule (`rows.js`), duration in words (`format.js`), and the verdict and story models. The page shell and stylesheet come next, then each DOM module on top of the pure results. The last task updates `docs/viewer-checklist.md` and runs everything.
+
+Run the tests from the repository root:
+
+```
+node --test internal/viewer/test/*.test.mjs
+go test ./...
+```
+
+Property-style tests use the seeded `mulberry32` generator in `internal/viewer/test/rng.mjs`, at least 100 iterations each, with the seed in the assertion message. DOM modules have no automated browser test; they are checked by `docs/viewer-checklist.md` (task 9) and by the static checks in `safety.test.mjs` and `theme.test.mjs`.
+
+Scope rule for every task: work stays inside `internal/viewer/` and `docs/`. Do not create or edit `internal/viewer/embed.go`. Do not change Go code or the export schema. Add no framework, no build step, no npm dependency, no web font, no CDN and no inline `style` attribute or `<style>` element.
+
+Rule for existing tests: every existing test keeps passing, or is updated in the same task with the reason given in that task (the full list is in design.md, "Existing tests that must change, and why"). A task is done when `node --test internal/viewer/test/*.test.mjs` and `go test ./...` pass after its last edit.
+
+Order: tasks 1, 2 and 3 touch different files and can run in either order. Task 4 follows them. Tasks 5 to 8 each edit `app.js` or `styles.css`, so they run one after another. Task 9 is last.
+
+## Tasks
+
+- [x] 1. Row text, chips, unavailable rule and duration in words (pure)
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Write `internal/viewer/test/rows.test.mjs` first. Examples on the `sample/median-fix.export.json` fixture folded with `foldSteps`: the prompt row text is the prompt's first line; the two test runs have prefix `cd ... && ` and text `go test ./...`; the read and the edit show `mathx/median.go` with project dir `/work/toy-go`; start, stop and end rows have empty text; chips are `failed (exit 1)`, `passed`, `applied`, none for prompt, read, start, stop, end. Further examples: a path outside the project dir stays as recorded; a null project dir leaves paths as recorded; `cd "my dir" && make` and `cd a && cd b && x` shorten only the leading `cd`; a guard message `"Edits came after the last test. Run the tests."` gives the first sentence; a command with no exit code and a post event gives the chip `exit unavailable`; an unpaired pre gives `no result recorded`; `is_cached` adds the chip `cached`; `titleFor` gives `Step 5 · Edit · mathx/median.go`; `namedFindings` returns the findings whose `rule_id` appears in a message.
+  - **Property 8: Unavailable only where Kiro could have sent a value** (seeded, 100+ iterations): random steps of every kind with random null fields; `unavailableFields` is empty for prompt, start, stop, end and other, and lists exactly the null expected fields for the other kinds; no chip or primary text contains "unavailable" unless the list is not empty.
+  - **Property 9: Primary text rules** (seeded, 100+ iterations): prompt text has no newline and is a prefix of the first line; `relativePath(dir + '/' + p, dir) === p`; `prefix + text` rebuilds the command with its leading `cd … &&` replaced.
+  - Create `internal/viewer/js/rows.js` (pure, no DOM): `relativePath`, `splitCd`, `firstLine`, `firstSentence`, `primaryText`, `chipsFor`, `isExpected`, `unavailableFields`, `titleFor`, `namedFindings`, `rowViewModel`, using `field` from `steps.js`.
+  - Extend `internal/viewer/test/format.test.mjs` first, then add `durationWords` and `formatClock` to `internal/viewer/js/format.js`. Examples: 10.567 s gives `10 seconds`; 125 s `2 minutes 5 seconds`; 3780 s `1 hour 3 minutes`; 3600 s `1 hour`; 90000 s `1 day 1 hour`; 1 s `1 second`; 0.4 s `under a second`; last before first, null and a bad string give `null`; `formatClock` gives `HH:MM:SS` for a valid time and `null` otherwise.
+  - **Property 10: Duration in words is exact to its unit** (seeded, 100+ iterations).
+  - Do not change `evidence.js` or any DOM module in this task: `rowViewModel` is new and unused until task 8, so the page keeps working.
+  - **Validates: Properties 8, 9 and 10**
+  - _Requirements: 2.14, 2.18, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 5.13, 5.14, 5.15, 5.16, 5.17, 6.2, 6.6, 6.12, 6.13_
+
+- [x] 2. Waveforms, path assembly and the shape table (pure)
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Write `internal/viewer/test/ecg.test.mjs` first, from the table in design.md ("Waveforms"): one example per shape id checking its exact point list; the 16 Step shapes plus `tail-beat` and `tail-rest` are pairwise different (points and marks); every waveform starts at `[0,0]`, ends at `[84,0]`, has non-decreasing `x` in `[0,84]`, `y` in `[-90,54]` and no gap on its first point; the height ordering, the dip depths, the single gap of `test-unknown`, the down-then-up order of `edit-applied` and the gap points of `edit-cancelled` (Property 5); `assemble` on the 8 sample shapes with a `rest` tail of 3 gives width `924`, first point `(0,100)`, last point `(924,100)`, the `d` string starts with `M0,100`, and one `M` plus the number of gap points; `tailSlotsFor(1240, 8)` is 7 and `tailSlotsFor(300, 8)` is 3; `scrollLeftFor` returns the current value for a visible slot and a centred value (never below 0) for a hidden one.
+  - **Property 1: The ECG path never moves left** (seeded, 100+ iterations, random shape lists and tail kinds).
+  - **Property 2: One path element, gaps are the only breaks** (seeded, 100+ iterations).
+  - **Property 3: Waveforms are pairwise different** and **Property 4: Waveforms are well formed**.
+  - **Property 5: Heights follow the story**.
+  - **Property 7: The tail always reaches the edge** (seeded, 100+ iterations over widths and step counts).
+  - Create `internal/viewer/js/ecg.js` (pure): constants, `WAVES`, `TAIL_SHAPES`, `waveFor`, `tailSlotsFor`, `assemble`, `scrollLeftFor`.
+  - Extend `internal/viewer/test/beats.test.mjs` first, then edit `internal/viewer/js/beats.js`: add shapes `command-fail` and `guard` to the table and to `SHAPES`; `beatFor` returns `wave` (from `waveFor`), `tag` and `glyph` in addition to everything it returns today; label `guard` for kind `guard`. Keep `parts` and `BEAT_VIEWBOX` for now so `trace.js` keeps working until task 7. Update, with the reasons in design.md: Property 4 of the heartbeat-viewer spec now expects `command-fail` for a command with a non-zero exit code and includes the `guard` kind. Add **Property 6: Shape is a pure function of kind and outcome** over `wave`, `tag` and `glyph`.
+  - Edit `internal/viewer/js/steps.js`: add `'guard'` to `STEP_KINDS`. Add one example to `steps.test.mjs` that kind `guard` with `hook_event_name` `TelltaleGuard` stays `guard`, while `mystery` and `weird` still become `other`.
+  - **Validates: Properties 1, 2, 3, 4, 5, 6 and 7**
+  - _Requirements: 4.2, 4.3, 4.4, 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 4.14, 4.15, 4.16, 4.17, 4.18, 4.19, 4.20, 4.21, 4.22, 4.23, 4.24, 4.25, 4.26, 4.33, 10.9_
+
+- [x] 3. Verdict, facts and story models (pure)
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Extend `internal/viewer/test/verdict.test.mjs` first. Update the phrase test: `NO_CHANGES` now reads `nothing was changed` (Requirement 2.4; the old text was "No file was changed"). Add examples: `stampWord` is `VERIFIED`, `UNVERIFIED`, `NO CHANGES`, and the received text for an unknown label; `factsModel` on the sample gives `toy-go` (title `/work/toy-go`), `sess_bb0504ed` (title the full id), a start time with a UTC offset, `10 seconds`, `8`, `2 (1 passed, 1 failed)`, `1 (1 applied, 0 cancelled)`; a null `cwd` or `first_seen` gives `null` values; a test run without an exit code adds `, 1 unknown`; `verifiedLine` on the sample gives step numbers 5 and 6 and returns `null` when the last test run failed or no applied edit exists; `isLocalHost` is true for `localhost`, `127.0.0.1`, `[::1]` and false for `example.com`; `unsanitizedPlacement(true, 'example.com')` is `top`, with `localhost` is `footer`, and `unsanitizedPlacement(false, …)` is `none`.
+  - **Property 12: Flags only for cited steps** (seeded, 100+ iterations): `flagsFor` flags a step only if it holds evidence of an `error` finding or of the active finding, and flags all of those.
+  - Edit `internal/viewer/js/verdict.js`: change `VERDICT_PHRASES.NO_CHANGES`; add `stampWord`, `facts`, `noFindingsLine`, `unsanitized`, `severityClass` to `verdictModel`; add `factsModel`, `verifiedLine`, `flagsFor`, `isLocalHost`, `unsanitizedPlacement`. Keep every existing export and field. Do not change `render` yet.
+  - Extend `internal/viewer/test/story.test.mjs` first, then add `storySteps` to `internal/viewer/js/story.js`: on the sample it returns the steps with seq 5, 10 and 13; it returns `null` for an UNVERIFIED session and when no failing test run exists.
+  - **Property 11: The story stepper is ordered** (seeded, 100+ iterations).
+  - **Validates: Properties 11 and 12**
+  - _Requirements: 2.2, 2.4, 2.6, 2.8, 2.9, 2.13, 2.14, 2.15, 2.16, 2.17, 2.18, 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 4.29, 4.30, 7.3, 7.4_
+
+- [x] 4. Page shell, tokens and base stylesheet
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Update tests first. `theme.test.mjs`: read the token block from `.kiro/specs/viewer-design/design.md` ("## Colour and type tokens") instead of the heartbeat-viewer design, expect 18 colour tokens, and rename the verdict selectors to `.stamp--verified`, `.stamp--unverified`, `.finding--active`, `.diff-row--add`, `.diff-row--remove`, `.evidence-row--selected` (reason: the token table moved to this spec and the `.verdict-head--*` classes are gone). Keep the other theme tests as they are: no `url(`, `@import` or `@font-face`; one reduced-motion block that removes animation and transition and every `animation:` and `transition:` declaration before it; heading and mono stacks; focus outline of at least 2 px; `@media (max-width: 699px)`; `.unavailable` muted by token; the exact single epigraph. `shell.test.mjs`: add checks for the favicon `link` (`rel="icon"`, `href="favicon.svg"`), the `h1` text `Tell-Tale`, the tagline, the footer sentence, and the elements `#band`, `#dropveil`, `#warning`, `#empty`, `#footer-note`; check that `drop-area` no longer appears; keep the CSP, no-inline-style and sample-copy tests unchanged. Add a test that `favicon.svg` exists, starts with `<svg`, and has no `<script`, `style=` or `href`.
+  - Create `internal/viewer/favicon.svg`: 32 × 32 viewBox, rounded square in `#0d0a07`, a baseline in `#ece3d0` with one small beat, a small heart in `#ff5c4d` on it.
+  - Rewrite `internal/viewer/index.html` to the outline in design.md: same CSP `meta` (unchanged), `lang="en"`, title, favicon link, drop veil, warning bar, header with `h1.wordmark`, tagline and `#picker`, `main` with the existing live regions, `#empty`, `section#band` (hidden) holding `#verdict` and the static epigraph and its attribution, `section#trace`, `.columns` with `#evidence` and `#detail`, the footer with the fixed sentence and `#footer-note`, and the one module script. Keep every existing id. No inline style or script.
+  - Rewrite `internal/viewer/styles.css`: the `:root` token block exactly as in design.md; page background with floorboard seams; `.wrap` (max 1240 px, centred); panels; buttons (transparent, 1 px `--control` border, lit on hover); `:focus-visible` outline 3 px `--focus`; `.visually-hidden`; `.unavailable`; `.mono`, `.mono-inline`; chips; the header, footer, drop veil and warning bar; the two breakpoints (`max-width: 699px` and `min-width: 1000px`); body and code sizes (16 px, 13.5 px); the single `@media (prefers-reduced-motion: reduce)` block at the end. Styles for the band, monitor, evidence and detail come in tasks 6 to 8. The page stays usable (old class names unstyled) between tasks.
+  - Edit `internal/viewer/js/app.js` only to show and hide `#band` and to pass nothing new yet. No other behaviour change.
+  - _Requirements: 7.1, 7.9, 8.1, 8.2, 8.3, 8.4, 8.5, 8.6, 8.7, 8.8, 8.9, 8.10, 8.11, 8.12, 9.6, 10.4, 10.11_
+
+- [x] 5. Header tools, page-wide drop, footer and warnings
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Edit `internal/viewer/js/picker.js`: remove `label.drop-area`; build the Open export `button` and the hidden multi-file `input` (accept `.json,application/json`); keep the sample and session selects (same ids, labels and option text) and the `renderNoSession` notice, now mounted into the third `mount` argument when it is given; add the page-wide drag listeners on `document` described in design.md ("`picker.js` page-wide drop"): veil only for drags that carry files, depth counter, `preventDefault` on drop of files, files handed to `handlers.onFiles`, input cleared after use.
+  - Edit `internal/viewer/js/verdict.js` `mount` and `render` minimally to fill `#footer-note` (redactions count, the unsanitized notice on localhost, the "N pairing(s) ignored" warning) and `#warning` (unsanitized notice when not on localhost), using `unsanitizedPlacement` and the existing model strings. Remove the sanitized and pairings notes from the verdict block so they appear in no other place.
+  - Edit `internal/viewer/js/app.js`: pass `el('empty')` to `picker.mount`; pass `location.hostname` to `verdict.render`.
+  - Style the header tools, selects, Open export button, drop veil, warning bar, footer and footer note in `styles.css`.
+  - Checklist-visible behaviour (checked in task 9): Open export opens the picker; dropping a file anywhere loads it; dragging text shows no veil; a non-localhost unsanitized export shows the warning bar at the top and a localhost one shows the footer note.
+  - _Requirements: 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 1.10, 1.11, 1.12, 1.13, 1.14, 7.1, 7.2, 7.3, 7.4, 7.5, 7.6, 7.7, 7.8, 10.6, 10.7, 10.8_
+
+- [x] 6. Verdict band: stamp, facts, findings and story stepper
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Rewrite the DOM part of `internal/viewer/js/verdict.js` `render` to the outline in design.md: `.stamp` with the existing `iconSvg` and `strong.stamp-word` (`stampWord`), `verdict-phrase`, `verdict-summary`, the unknown-label note, the `dl.facts` grid from `factsModel` (value `unavailable` in `.unavailable` when `null`, `title` attributes, Copy button hidden when `navigator.clipboard` is missing), the stepper from `storySteps` (`ol.story-stepper`, three buttons labelled "1 The failing test", "2 The edit", "3 The passing rerun", `aria-current="step"` on the part whose step is selected), the no-findings line with two `button.step-link` links from `verifiedLine`, and one `li.finding` per finding with "Finding N", `rule_id`, explanation, severity chip, evidence links (plain text "event not in this export" for a seq in no Step) and "Show the evidence" (`handlers.onFinding`); "Clear finding" while a finding is active; the focus restore of the finding button stays. Every string goes in with `textContent`.
+  - Edit `internal/viewer/js/app.js`: add the `onStoryStep` handler (`select(index)`) and the Copy handler (clipboard write, announce "Session id copied" in `#announce`); keep `followStory`, `selectFinding` and `selectEvidence`. `state.js` is unchanged.
+  - Style the band in `styles.css`: two-column grid (stamp column left, facts right), the stamp (double border, `rotate(-2deg)`, 56 px word, 36 px below 700 px), tones for verified, unverified and no-changes, the slow glow keyframes for UNVERIFIED (declared before the reduced-motion block), facts grid, finding cards, severity chips, stepper, step links, epigraph and attribution (small italic, band bottom), and the narrow rules (one column, facts in two columns of small items).
+  - Update `verdict.test.mjs` only if a model field it checks was renamed in task 3 (none expected).
+  - _Requirements: 2.1, 2.3, 2.5, 2.7, 2.10, 2.11, 2.12, 2.19, 2.20, 2.21, 2.22, 2.23, 2.24, 3.1, 3.2, 3.3, 3.4, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 3.12, 3.13, 9.1, 9.2, 9.3, 10.3, 10.13_
+
+- [x] 7. Heart monitor
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Rewrite `internal/viewer/js/trace.js` as the heart monitor, built with `createElement`, `createElementNS` and `setAttribute` only: panel head with "● REC" and `formatClock(first_seen)`; `.monitor-scroll` and `.strip`; `svg.ecg` with `defs` (the tone gradient with two `stop`s per slot, the fade mask for a rest tail), `g.ecg-marks` (guard hearts and rings, other dots), `path.ecg-line#ecg-path` from `assemble(...).d`, and `path.ecg-beat` from `tailD` for UNVERIFIED; one `button.slot` per Step (`aria-pressed`, `aria-label` from `beatFor(step).accessibleName` plus `, finding N` per flag from `flagsFor`, `.slot-flags`, `.tick` with number, `tag` and `glyph`); `.tail-cell` children with the "still beating" or "at rest" label; `.trace-note` with `tailFor().text` under the panel. Build once per `{session, tailSlots, verdictLabel}` and update `aria-pressed`, flags and labels in place; add `ecg--draw` only on the first build for a session and remove it on `animationend`; use `scrollLeftFor` when the selection changes; a `ResizeObserver` on `.monitor-scroll` recomputes `tailSlotsFor` and rebuilds without the draw animation; add `strip--long` above 150 slots. The group role and accessible name still come from `traceLabel`.
+  - Edit `internal/viewer/js/beats.js` to remove `parts` and `BEAT_VIEWBOX`. Update `beats.test.mjs` in the same task: remove the `parts` assertions that task 2 left in place, with the reason that the icon drawings no longer exist.
+  - Edit `internal/viewer/js/app.js` only if the trace needs new state (it should not).
+  - Style the monitor in `styles.css`: glass with grid gradients, bezel, 240 px panel, `.monitor-scroll`, fixed 84 px `.slot` and `.tail-cell`, tick labels, flags, hover and focus-visible light, selected background with corner brackets, tone classes for the gradient stops, line stroke glow, guard heart and ripple rings, other dots, tail label colours, and the keyframes (`ecg-reveal`, `heartbeat`, ripple) declared before the reduced-motion block. The narrow rules keep the height and scroll sideways.
+  - _Requirements: 4.1, 4.2, 4.5, 4.6, 4.7, 4.20, 4.21, 4.23, 4.24, 4.25, 4.27, 4.28, 4.29, 4.30, 4.31, 4.32, 4.33, 4.34, 4.35, 9.4, 10.5, 10.10, 10.12_
+
+- [x] 8. Evidence list and detail panel
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Update tests first. In `nav.test.mjs` remove the two `rowModel` tests and keep the `announcement` test (reason: rows are now built by `rowViewModel`, tested in `rows.test.mjs` in task 1; they no longer show `seqRange` or a raw subject). In `detail.test.mjs` add: the `guard` kind shows `message`; diff rows carry `meta` (true for a `@@` line and for `---`/`+++` before the first hunk, false for real context lines and for a `---` line inside a hunk); the other `detailModel` examples stay as they are.
+  - Edit `internal/viewer/js/detail.js`: add `FIELDS.guard` and `meta` on diff rows; rewrite `render` per design.md ("Detail panel models"): title from `titleFor` with chips, the main block per kind (diff block with gutter and tints, terminal block with the existing "Show the rest" control, quotation, heart's-voice quotation with the named findings as buttons, read output, reason), the prominent "Next: the edit" and "Next: the rerun" buttons, the single closed `details.raw[data-raw-disclosure]` "Record details", and the placeholder "Select a step to see what it did." The Unavailable_Word appears only through `isExpected`.
+  - Edit `internal/viewer/js/evidence.js`: remove `rowModel`; build rows from `rowViewModel(step, session.export.session.cwd)`; the toolbar buttons with a small SVG icon and text and the key or keys from `KEY_LEGEND` in `title`; the one key hint line "Keys: arrows or j/k to step, t next test, e next edit"; keep `announcement`, the focus restore of a toolbar button, the finding mark text from `findingMarks` and scroll-into-view of the selected row. `keyboard.js` and `nav.js` are not edited.
+  - Style the evidence panel and detail panel in `styles.css`: toolbar, rows with the selected left bar and lit background, chips by tone, the two columns (42% / 58%) at 1000 px and up, the sticky detail with its own max height, `pre.diff` with red and green tinted rows and a muted header, `.terminal`, quotations, the heart's-voice quotation, the `details` styling, the narrow rules (one column, detail in normal flow), and a last check pass over the whole stylesheet at 1400, 1280 and 390 px.
+  - _Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7, 5.8, 5.9, 5.10, 5.11, 5.12, 5.13, 5.14, 5.15, 5.16, 5.17, 5.18, 5.19, 5.20, 6.1, 6.2, 6.3, 6.4, 6.5, 6.6, 6.7, 6.8, 6.9, 6.10, 6.11, 6.12, 6.13, 6.14, 9.5, 9.6, 10.1, 10.2, 10.12, 10.13_
+
+- [x] 9. Checklist update and final verification
+  - Stay inside `internal/viewer/` and `docs/`; do not create or edit `embed.go`.
+  - Edit `docs/viewer-checklist.md` to match the new page, keeping every topic that `safety.test.mjs` looks for (1280 px, 390 px, Keyboard, legend, reduced motion, greyscale, Content-Security-Policy, `sample/index.json`, No session loaded, not valid JSON, not a Tell-Tale export, Unsupported export version, no events, out of order, not sanitized, seq 5, seq 10, seq 13, session picker, Firefox, Chrome, Safari, `file:`). Update, do not delete, these items: section 1 gets 1400 px, the 1240 px content width, the one-line header, the verdict band visible without scrolling, the monitor keeps its height and scrolls inside its panel at 390 px, detail sticky at 1400 px; section 2 refers to the toolbar, Slots and rows, and "the key hint line (the former key legend) lists every key" with Home and End in the First and Last button titles; section 3 covers the stamp glow, the drawing animation, the beating tail and the guard ripples; section 4 covers the shapes of the monitor (prompt, read, command, command with non-zero exit, passing, failing and unknown-exit test run, applied and cancelled edit, stop, guard, other) in greyscale; section 5 adds `favicon.svg` to the allowed requests; section 6 changes the drop-area wording to the Open export button and the page-wide drop veil, and the unsanitized check to the footer note on localhost and the top bar elsewhere; section 7 keeps seq 5, 10, 13 and adds the stepper; add checks for: no "unavailable" on prompt, start, stop and end rows; a command without an exit code shows "exit unavailable"; the long-session scroll and selected-slot scroll; a hand-edited export with a `guard` event (kind `guard`, `hook_event_name` `TelltaleGuard`, a `message`) shows the heart glyph, its row and its quotation; the copy button; Open export; the drop veil. Keep the run record table.
+  - Run `node --test internal/viewer/test/*.test.mjs` and `go test ./...` from the repository root; both must pass. Run `gofmt -l .` and expect no output.
+  - Serve with `python3 -m http.server -d internal/viewer 8000` and walk the checklist once at 1400 px, 1280 px and 390 px; fill one row of the run record.
+  - _Requirements: 8.4, 8.5, 9.6, 10.1, 10.2, 10.3, 10.4, 10.6, 10.10, 10.11, 10.13, 10.14, 10.15_
+
+## Amendment tasks, 2026-12-02
+
+Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 2026-12-02". The same scope rule holds for each: work stays inside `internal/viewer/` and `docs/`; do not create or edit `internal/viewer/embed.go`; no inline `style`, no `<style>`, no inline script, no `element.style` call; every string goes in with `textContent` or an attribute value. Each task writes its tests first and is done when `node --test internal/viewer/` and `go test ./...` pass after its last edit. Each task is one commit with a message that starts "kiro: viewer-design task N:".
+
+- [x] 10. Outcome and change model, and the new waveforms (pure)
+  - Create `internal/viewer/test/fixtures.mjs` (`withOutcomes`, `loadSample`) and the hand-written exports under `internal/viewer/test/fixtures/`: `change-by-command.export.json` (a failing test, then `sed ... && go test ./...` that passes and changes `mathx/median.go`), `masked-failure.export.json` (exit code 0, outcome failed; a plain command change of two files; a test run with outcome null), `tracking-limited.export.json` (findings `TEST_ORDER_UNKNOWN` and `CHANGE_TRACKING_LIMITED`, a command change with `changed_files` null) and `sanitized.export.json` (`cwd` `$PROJECT`, a guard event). Move the existing tests that read the sample to `withOutcomes` (reason in design.md).
+  - Write `outcome.test.mjs` first: one example for each row of the `outcome.js` table, including a missing member, an unknown outcome string, a command change read from the post event only, and an unpaired pre.
+  - Extend `ecg.test.mjs` first: exact points and tones of the five `change-*` shapes; they are pairwise different from all other shapes; **Property 16**.
+  - Extend `beats.test.mjs` first: shape by outcome (`passed`, `failed`, `null`, masked failure), the combined shapes, `changed`, accessible names with `result unavailable` and `changed N files`.
+  - Create `internal/viewer/js/outcome.js`. Add `tones` support and the five shapes to `ecg.js`. Edit `beats.js` (`shapeOf`, `glyphOf`, `outcomeText`, `changed`).
+  - **Validates: Properties 13 (shape, glyph, name) and 16**
+  - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.8, 12.6, 12.7_
+
+- [x] 11. Rows, facts, verdict line, story and navigation on outcomes and changes (pure)
+  - Extend tests first: `rows.test.mjs` (chips for passed, failed, masked, null outcome, `changed 1 file`, `changed N files`, `changed files unavailable`, `unavailableFields` with `test_outcome`, the guard title; Property 8 updated), `verdict.test.mjs` (`changes` fact, outcome counts, `verifiedLine` with `same`), `story.test.mjs` (the three plans, the one-part plan, `nextEditLink`, `nextRerunLink`, Property 11 updated), `nav.test.mjs` (**Property 14**: `e` stops on Command_Changes).
+  - Edit `rows.js`, `verdict.js`, `story.js` and `nav.js` to use `outcome.js`. `verdict.js` render shows the combined "also ran the tests" line.
+  - **Validates: Properties 13 and 14**
+  - _Requirements: 11.1, 11.3, 11.4, 11.7, 11.9, 12.1, 12.2, 12.3, 12.4, 12.8, 12.9_
+
+- [x] 12. Step numbers for people
+  - Extend `verdict.test.mjs` first: evidence entries carry `stepNumber` and `label`; a finding that cites seqs 5 and 6 of one Step shows one link; a seq in no Step is `event not in this export`; **Property 18**.
+  - Edit `verdict.js` (model and `evidenceNode`) to show "Evidence: step N". Search every DOM module for `seq`, `title` and `aria-label` and confirm that only Record_Details shows a seq; add a static test in `safety.test.mjs` that fails when a DOM module other than `detail.js` builds visible text with `seq`.
+  - _Requirements: 13.1, 13.2, 13.3, 13.4_
+
+- [x] 13. Samples, project placeholder, session switch and width
+  - Extend tests first: `loader.test.mjs` (a missing sample file is skipped with one warning and not listed; an invalid one too; the first readable one loads; descriptions are carried), `errors.test.mjs` (`sourceNote`), `shell.test.mjs` (three entries in order with the exact labels and descriptions; keys `description`, `file`, `label`; first file is `median-fix.export.json`), `verdict.test.mjs` (`$PROJECT` gives `hidden: true`; `$PROJECT/sub` gives `sub`), `sessions.test.mjs` (the session switch shows for two sessions and not for one, via a pure `showSessionSwitch`), `theme.test.mjs` (`max-width: 1320px`), `safety.test.mjs` (`1320 px`).
+  - Edit `loader.js`, `errors.js`, `app.js`, `picker.js`, `sessions.js`, `verdict.js`, `styles.css` (`.wrap`, `.hidden-value`) and `sample/index.json`. Do not create the other sample files.
+  - _Requirements: 16.1, 16.2, 16.3, 17.1, 17.2, 17.3, 17.4, 17.5_
+
+- [x] 14. Heart monitor strip: layout, scrollbars and labels
+  - Extend `ecg.test.mjs` first: `layoutFor` examples and **Property 15**; `assemble` with a slot width of 132 and a beat width; `tailSlotsFor` and `scrollLeftFor` updated (design.md).
+  - Extend `theme.test.mjs` first: `.tick-kind` is 11 px with letter-spacing, `.tick-num` is 13 px, `scrollbar-width: thin`, `scrollbar-color` from tokens, `::-webkit-scrollbar` rules, `color-scheme: dark`, `.slot` has `max-width: 132px`, no fixed height on `.monitor-scroll`.
+  - Edit `ecg.js` (`layoutFor`, stretch, `TAIL_MIN_SLOTS` 4), `trace.js` (single `.tail`, pencil span, measured width, SVG-only rebuild on resize) and `styles.css` (strip flex rules, label row, scrollbars on every scrolling box).
+  - Check in Chrome at 1400, 1280 and 390 px with a short and a long session: no scrollbar for a short one, a dark thin scrollbar under the labels for a long one.
+  - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 12.7_
+
+- [x] 15. Detail panel
+  - Extend `detail.test.mjs` first: `parseOutput` examples and **Property 17**; `detailModel` gives `output`, `maskedFailure`, `changedFiles`, `toolResponse`; the guard title (also in `rows.test.mjs`).
+  - Edit `detail.js` (guard title and note, output unwrapping, masked-failure line, "Files changed by this command", raw `tool_response`, no "Next: the rerun" on a test-run change) and `rows.js` (`titleFor` for guard), and style the new blocks.
+  - _Requirements: 11.5, 12.4, 12.5, 12.10, 15.1, 15.2, 15.3, 15.4_
+
+- [x] 16. Initial selection
+  - Extend `story.test.mjs` first: `initialSelection` for UNVERIFIED (error finding, then first finding, then 0), VERIFIED (story, then last change, then 0), NO_CHANGES, an unknown label and no Steps.
+  - Edit `story.js` and `app.js` (`setActiveSession`). The placeholder shows only when there are no Steps.
+  - _Requirements: 15.5, 15.6_
+
+- [x] 17. Checklist and final verification
+  - Edit `docs/viewer-checklist.md` for Requirements 11 to 17 and keep every topic `safety.test.mjs` looks for.
+  - Run `node --test internal/viewer/`, `gofmt -l .`, `go vet ./...` and `go test ./...`. Walk the checklist once in Chrome with the fixtures at 1400, 1280 and 390 px.
+  - _Requirements: 14.6, 16.3, 17.3_
+
+## Notes
+
+- Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
+- Property tests belong to their module's task. None is optional.
+- Avoid writing `style=` anywhere in `js/*.js`, including comments and variable names such as `const style =`: `safety.test.mjs` matches `\bstyle\s*=`.
+- Dependency order: 1, 2 and 3 can run in any order, then 4 → 5 → 6 → 7 → 8 → 9. Amendments: 10, then 11, then 12 and 13, then 14 and 15 (different files), then 16, then 17. They are run one after another in that numeric order.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    { "id": 0, "tasks": ["1", "2", "3"] },
+    { "id": 1, "tasks": ["4"] },
+    { "id": 2, "tasks": ["5"] },
+    { "id": 3, "tasks": ["6"] },
+    { "id": 4, "tasks": ["7"] },
+    { "id": 5, "tasks": ["8"] },
+    { "id": 6, "tasks": ["9"] },
+    { "id": 7, "tasks": ["10"] },
+    { "id": 8, "tasks": ["11", "13"] },
+    { "id": 9, "tasks": ["12"] },
+    { "id": 10, "tasks": ["14", "15"] },
+    { "id": 11, "tasks": ["16"] },
+    { "id": 12, "tasks": ["17"] }
+  ]
+}
+```

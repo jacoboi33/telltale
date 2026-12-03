@@ -1,0 +1,841 @@
+# Design Document
+
+## Overview
+
+Viewer Design changes the look and layout of the Heartbeat Viewer (`internal/viewer/`) and leaves its behaviour alone. It reads the same export (schema version 1, `internal/export/schema.go`), folds it into the same Steps (`steps.js`), and keeps the same state object (`state.js`), selection rules, keyboard map and loading states. What changes is the markup in `index.html`, the whole of `styles.css`, the DOM modules (`verdict.js`, `trace.js`, `evidence.js`, `detail.js`, `picker.js`), the pure shape table in `beats.js`, and a few small additive functions. Two pure modules are new: `ecg.js` (waveforms and path assembly) and `rows.js` (row text, chips and the unavailable rule). One static file is new: `favicon.svg`.
+
+The page, top to bottom at 1400 px: header bar; verdict band (stamp, summary, findings, facts, epigraph); heart monitor; evidence list (left, 42%) and detail panel (right, 58%, sticky); footer.
+
+Everything stays inside `internal/viewer/` and `docs/`. `internal/viewer/embed.go` is not created or edited.
+
+### What was read
+
+This design is grounded in these files at commit `264e5da` on branch `viewer`: `docs/brief.md` ("Name and look"), `.kiro/steering/*.md`, `.kiro/specs/heartbeat-viewer/*`, `internal/viewer/index.html`, `styles.css`, `js/*.js`, `test/*.mjs`, `sample/*`, `docs/viewer-checklist.md` and `internal/export/schema.go`. All 210 existing node tests and `go test ./...` pass at that commit. Every module, function and field name below exists in those files, except the ones marked **new**.
+
+## Architecture
+
+```
+index.html (CSP meta, skeleton, one <script type="module" src="js/app.js">, favicon link)
+    │
+    app.js ── owns the one state object; render() calls the renderers in order
+    │
+    ├── pure (node --test)                 ├── DOM (manual checklist)
+    │   steps.js     fold, field            │   picker.js    header tools, page drop
+    │   beats.js     shape table            │   verdict.js   stamp, facts, findings, stepper
+    │   ecg.js  NEW  waveforms, path        │   trace.js     heart monitor
+    │   rows.js NEW  row text, chips        │   evidence.js  toolbar, rows
+    │   verdict.js   models (pure half)     │   detail.js    detail panel
+    │   story.js     story targets          │   errors.js    alert, empty state (unchanged)
+    │   format.js    dates, durations       │   keyboard.js  one keydown listener (unchanged)
+    │   nav.js, diff.js, sessions.js, validate.js, loader.js, state.js (unchanged)
+```
+
+The split the heartbeat-viewer spec made stays: every rule that can be tested without a DOM lives in a pure function that takes data and returns data. The DOM modules only turn those results into elements with `createElement`, `createElementNS`, `setAttribute` and `textContent`.
+
+### DOM outline
+
+```
+body
+├─ #dropveil.drop-veil[hidden][aria-hidden]       "Drop an export to open it"
+├─ #warning.warning-bar[hidden]                   unsanitized export, not on localhost
+├─ header.site-header > .wrap.header-row
+│   ├─ h1.wordmark                                "Tell-Tale"
+│   ├─ p.tagline
+│   └─ #picker.header-tools                       built by picker.js
+│       ├─ .picker-field (Sample select)          hidden unless >1 sample
+│       ├─ .picker-field (Session select)         hidden unless >1 session
+│       └─ button.open-export + input[type=file][hidden]
+├─ main.wrap
+│   ├─ #status[role=status], #announce[.visually-hidden], #alert[role=alert], #source
+│   ├─ #empty                                     "No session loaded" text (errors.js)
+│   ├─ section#band.band[hidden][aria-label=Verdict]
+│   │   ├─ #verdict.band-grid                     built by verdict.js
+│   │   │   ├─ .band-main
+│   │   │   │   ├─ .stamp.stamp--{verified|unverified|no_changes|unknown}
+│   │   │   │   │    ├─ svg.verdict-icon          (existing iconSvg)
+│   │   │   │   │    └─ strong.stamp-word
+│   │   │   │   ├─ p.verdict-phrase
+│   │   │   │   ├─ p.verdict-summary
+│   │   │   │   ├─ p.note (unknown label only)
+│   │   │   │   ├─ ol.story-stepper > li > button.stepper-part[aria-current]
+│   │   │   │   ├─ p.no-findings (links: button.step-link)
+│   │   │   │   └─ ol.findings > li.finding.finding--{error|warning|note}[.finding--active]
+│   │   │   │        ├─ .finding-head: strong "Finding 1", span.finding-rule, span.chip.chip--severity
+│   │   │   │        ├─ p.finding-explanation
+│   │   │   │        ├─ p.finding-evidence: button.evidence-link "seq 5" … | span.evidence-missing
+│   │   │   │        └─ button.finding-open "Show the evidence" (+ "Clear finding" while active)
+│   │   │   └─ dl.facts: div.fact > dt, dd (7 facts); the session dd holds button.copy-id
+│   │   └─ .epigraph-block: p.epigraph, p.epigraph-by
+│   ├─ section#trace.monitor[aria-label]          built by trace.js
+│   │   ├─ .monitor-head: span.rec "● REC 04:15:08", span.monitor-count
+│   │   ├─ .monitor-scroll                        overflow-x:auto, the only horizontal scroller
+│   │   │   └─ .strip
+│   │   │       ├─ svg.ecg[viewBox][width][height][aria-hidden]
+│   │   │       │    ├─ defs: linearGradient#ecg-tone (stop.tone-*), mask#ecg-fade [rest tail only]
+│   │   │       │    ├─ g.ecg-marks: guard hearts and rings, "other" dots
+│   │   │       │    ├─ path.ecg-line#ecg-path   THE one path
+│   │   │       │    └─ path.ecg-beat            [unverified tail only, decorative overlay]
+│   │   │       └─ .slots[role=group][aria-label]
+│   │   │            ├─ button.slot ×N [aria-pressed][aria-label]
+│   │   │            │    ├─ span.slot-flags > span.flag ("F1")
+│   │   │            │    └─ span.tick > span.tick-num, span.tick-kind, span.tick-glyph
+│   │   │            └─ span.tail-cell ×T         first one carries span.tail-label
+│   │   └─ p.trace-note                           reduced-motion text, outside the 240 px panel
+│   ├─ .columns
+│   │   ├─ section#evidence.panel
+│   │   │    ├─ .step-controls[role=group] > button.step-control ×6 [data-action][title]
+│   │   │    ├─ p.key-hint
+│   │   │    └─ ol.evidence-list > li.evidence-row[.evidence-row--selected]
+│   │   │         └─ button.evidence-open[aria-pressed]
+│   │   │              span.row-number, span.row-tag, span.row-text (span.muted-prefix + span.mono-inline),
+│   │   │              span.chips > span.chip …, span.finding-mark
+│   │   └─ section#detail.panel.detail
+│   │        ├─ h2.detail-title  + .chips
+│   │        ├─ .detail-main: pre.diff | .terminal | blockquote.quote | blockquote.quote--heart
+│   │        ├─ .detail-next: button.story-next …
+│   │        └─ details.raw[data-raw-disclosure] > summary "Record details" …
+├─ footer.site-footer.wrap
+│   ├─ p                                          fixed sentence
+│   └─ p#footer-note.footer-note                  sanitized notice, redactions, pairings warning
+└─ script[type=module][src=js/app.js]
+```
+
+`#band`, `#warning` and `#dropveil` are toggled with the `hidden` attribute by `app.js` and `picker.js`. A `hidden` attribute is not a `style` attribute, so the CSP is not involved. The epigraph is static text in `index.html`, so the existing theme test that checks `index.html` for exactly one `class="epigraph"` with the exact text keeps working.
+
+## Content-Security-Policy and dynamic geometry
+
+`index.html` keeps its policy exactly (the shell test compares the directives):
+
+```
+default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none';
+```
+
+Conclusion on `style-src 'self'`:
+
+- It blocks every inline `style` attribute (written in markup or set with `setAttribute('style', …)`) and every `<style>` element.
+- Current browsers do not apply `style-src` to CSSOM changes made from script, such as `element.style.setProperty(…)`. So `setProperty` would be allowed by the policy.
+- This design does **not** use it. `safety.test.mjs` also scans every `js/*.js` file for `style=`, and relying on a browser exemption is a weaker position than not needing it.
+
+So all geometry and variation come from three sources only:
+
+1. SVG presentation attributes set with `setAttribute`: `viewBox`, `width`, `height`, `d`, `x`, `y`, `cx`, `cy`, `r`, `offset`, `x1`, `x2`, `gradientUnits`, `maskUnits`, `stroke`, `fill`, `stroke-width`, `href`, `mask`, `class`. These are not the `style` attribute and are not governed by `style-src`.
+2. CSS classes defined in `styles.css`: tones (`tone-base`, `tone-ok`, `tone-bad`, `tone-edit`, `tone-muted`), states (`slot[aria-pressed=true]`, `.evidence-row--selected`, `.finding--active`), kinds (`.stamp--verified`).
+3. Child count. The width of the slot row and of the tail is a number of fixed-width children (each `.slot` and `.tail-cell` is 84 px by a class), not a computed inline width.
+
+References such as `stroke="url(#ecg-tone)"` and `mask="url(#ecg-fade)"` are same-document fragment references. They fetch nothing, so `default-src 'none'` and `img-src 'self'` do not apply. They are written as attributes by `trace.js`; `styles.css` contains no `url(` (the theme test keeps that rule).
+
+## Colour and type tokens
+
+Defined as CSS custom properties in `:root` of `styles.css`. `theme.test.mjs` reads the block below from this file, so the spec and the stylesheet cannot drift. Contrast is the WCAG relative-luminance ratio, computed for each pair listed in the tables.
+
+```css
+:root {
+  --bg: #0d0a07;
+  --panel: #17110b;
+  --panel-raised: #1e1610;
+  --selection: #2a1f12;
+  --glass: #060504;
+  --border: #2c2117;
+  --control: #8a7d66;
+  --text: #ece3d0;
+  --muted: #a39a88;
+  --amber: #f0b24a;
+  --green: #9fd8b4;
+  --red: #ff5c4d;
+  --focus: #ffd37a;
+  --note: #9cc4e8;
+  --diff-add: #a6e3a1;
+  --diff-remove: #ff9d90;
+  --diff-add-bg: #10261a;
+  --diff-remove-bg: #2b1311;
+  --font-heading: "American Typewriter", "Courier Prime", "Courier New", ui-monospace, serif;
+  --font-body: Georgia, "Iowan Old Style", "Times New Roman", serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s5: 48px;
+}
+```
+
+18 colour tokens, 3 font stacks, 5 spacing steps (the 8 px scale). Body text is 16 px, evidence and code 13.5 px, wordmark 28 px, stamp word 56 px (36 px below 700 px), summary 20 px.
+
+| Token | Use | Ratio against |
+| --- | --- | --- |
+| `--text` #ece3d0 | body text, row text | 15.48 on `--bg`, 14.68 on `--panel`, 13.98 on `--panel-raised`, 12.63 on `--selection`, 15.97 on `--glass` |
+| `--muted` #a39a88 | labels, `unavailable`, muted prefix, hints | 7.08 on `--bg`, 6.72 on `--panel`, 6.40 on `--panel-raised`, 5.78 on `--selection`, 7.31 on `--glass`, 5.73 on `--diff-add-bg`, 6.26 on `--diff-remove-bg` |
+| `--amber` #f0b24a | edit tone, warning severity, REC accents | 10.50 on `--bg`, 9.96 on `--panel`, 9.49 on `--panel-raised`, 10.83 on `--glass` |
+| `--green` #9fd8b4 | VERIFIED, passing test, ok chip | 12.18 on `--bg`, 11.55 on `--panel`, 11.00 on `--panel-raised`, 12.56 on `--glass` |
+| `--red` #ff5c4d | UNVERIFIED, failing test, error severity, flags | 6.48 on `--bg`, 6.14 on `--panel`, 5.85 on `--panel-raised`, 5.29 on `--selection`, 6.68 on `--glass` |
+| `--note` #9cc4e8 | NO CHANGES, note severity, links | 10.23 on `--panel` |
+| `--focus` #ffd37a | focus outline | 13.96 on `--bg`, 11.40 on `--selection`, 14.40 on `--glass` |
+| `--control` #8a7d66 | button, select and chip borders | 4.64 on `--panel`, 4.89 on `--bg`, 5.05 on `--glass` (needs 3:1) |
+| `--diff-add` #a6e3a1 | added line text | 10.75 on `--diff-add-bg` |
+| `--diff-remove` #ff9d90 | removed line text | 8.70 on `--diff-remove-bg` |
+| `--border` #2c2117 | panel edges only | 1.19 on `--panel`. Decorative; no control relies on it |
+
+Lit states use translucent fills over the glass. They were checked as blended colours: selected slot (amber at 12% over `--glass`, #221a0c) gives `--text` 13.48, `--muted` 6.17, `--green` 10.61, `--red` 5.64; hovered slot (bone at 6%, #141210) gives `--muted` 6.71. The blood-red glow of the UNVERIFIED stamp is a `box-shadow`; no text sits on it (the word is `--red` on `--panel`, 6.14, and 56 px counts as large text anyway). Every ECG colour (`--text`, `--green`, `--red`, `--amber`, `--muted`) is at least 7.08:1 on `--glass`, above the 3:1 needed for graphics.
+
+Non-colour cues kept from the heartbeat-viewer design: verdict by word and icon shape; severity by chip text; step kind by waveform shape and Kind_Tag; selection by bracket corners, bar and `aria-pressed`; finding marker by flag text "F1" and the words "finding N"; diff lines by `+`/`-` gutter.
+
+Surfaces (CSS only, no `url(`): the page is `--bg` with a `repeating-linear-gradient` of 1 px seams every 120 px at `rgba(0,0,0,0.45)` and a faint amber radial wash at the top. Panels are `--panel` with `1px solid --border` and a 4 px radius. The monitor glass is `--glass` with two grid gradients (`linear-gradient` lines every 24 px at `rgba(236,227,208,0.05)`), an inset `box-shadow` for the bezel and a 12 px radius.
+
+## Layout
+
+| Region | Wide (≥ 1000 px) | Middle (700–999 px) | Narrow (< 700 px) |
+| --- | --- | --- | --- |
+| `.wrap` | max 1240 px, centred, 24 px side padding | same | 12 px side padding |
+| Header | one line: wordmark, tagline, tools | one line, tagline may wrap | wordmark, tagline, tools stacked |
+| `#verdict` grid | `minmax(0,1fr)` + facts 360–420 px | same | one column; facts 2 columns of small items |
+| Stamp word | 56 px | 56 px | 36 px |
+| `.columns` | `minmax(0,42fr) minmax(0,58fr)`, gap 24 px | one column | one column |
+| `#detail` | `position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow: auto` | normal flow | normal flow |
+| Monitor | 240 px tall, strip scrolls inside | same | same height, scrolls sideways inside |
+
+Existing breakpoints keep their values: the single column rule is `@media (max-width: 699px)` (the theme test looks for it) and the middle rule is `@media (min-width: 1000px)` for the columns. `body` keeps `overflow-x: hidden` and every panel keeps `overflow-wrap: anywhere` and `min-width: 0` on grid children, so the page itself never scrolls sideways. Only `.monitor-scroll`, `pre.diff` and `.terminal` scroll horizontally.
+
+The monitor panel is 8 px padding + 24 px head row + 160 px plot + 40 px tick row + 8 px padding = 240 px.
+
+## Waveforms
+
+### Coordinates
+
+One Slot is 84 px wide. A waveform is a list of points `[x, y]` or `[x, y, 1]` in **slot-local pixels**: `x` runs 0 to 84 left to right, `y = 0` is the baseline, positive `y` is **down** in the SVG, negative is up. The third element `1` marks a gap: the segment that ends at that point is not drawn (the path uses `M` instead of `L`). Every waveform starts at `[0, 0]`, ends at `[84, 0]`, has `x` non-decreasing, and stays inside `y ∈ [-90, 54]`. In the SVG the baseline is `BASELINE_Y = 100` of a plot `PLOT_HEIGHT = 160` tall, so the highest point is y = 10 and the lowest y = 154.
+
+```
+SLOT_WIDTH = 84    PLOT_HEIGHT = 160    BASELINE_Y = 100    TAIL_MIN_SLOTS = 3
+```
+
+### Table
+
+`tone` selects the gradient colour of the Slot (below). `cue` is the non-colour description returned as `nonColourCue`. Shapes are told apart by points alone.
+
+| shape id | points | tone | cue |
+| --- | --- | --- | --- |
+| `prompt` | [0,0] [14,0] [21,-5.4] [28,-9.9] [35,-12.9] [42,-14] [49,-12.9] [56,-9.9] [63,-5.4] [70,0] [84,0] | base | low rounded bump |
+| `session-start` | [0,0] [28,0] [28,-24] [28,0] [84,0] | base | short vertical tick, left of centre |
+| `session-end` | [0,0] [56,0] [56,-24] [56,0] [84,0] | base | short vertical tick, right of centre |
+| `read` | [0,0] [34,0] [42,-9] [50,0] [84,0] | base | small low blip |
+| `command` | [0,0] [14,0] [19,-34] [45,-34] [50,0] [84,0] | base | medium flat-topped pulse |
+| `command-fail` | [0,0] [14,0] [19,-34] [45,-34] [50,0] [56,20] [66,20] [72,0] [84,0] | bad | flat-topped pulse with a dip below the baseline |
+| `test-pass` | [0,0] [24,0] [29,8] [38,-88] [47,14] [52,0] [84,0] | ok | tall clean spike between two small dips |
+| `test-fail` | [0,0] [12,0] [16,8] [22,-80] [27,-24] [32,-70] [38,52] [43,-14] [48,30] [54,0] [84,0] | bad | tall jagged double spike plunging far below the baseline |
+| `test-unknown` | [0,0] [24,0] [29,8] [38,-84] [46,-84,1] [55,14] [60,0] [84,0] | base | tall spike with a gap at its tip |
+| `edit-applied` | [0,0] [24,0] [30,30] [38,-46] [44,0] [84,0] | edit | sharp biphasic stroke, down first then up |
+| `edit-cancelled` | [0,0] [24,0] [26,10] [27,15,1] [30,30] [31.9,12] [32.7,4,1] [34.6,-14] [35.5,-22,1] [38,-46] [40.6,-26] [41.7,-18,1] [43.5,-4] [44,0,1] [84,0] | muted | the edit stroke as a dashed line |
+| `stop` | [0,0] [24,0] [28,-16] [50,-16] [50,-34] [50,0] [84,0] | base | short raised plateau ending in a bar |
+| `guard` | [0,0] [24,0] [33,-26] [42,-12] [51,-26] [60,0] [84,0] | bad | heart glyph with two ripple rings on the line |
+| `unpaired-pre` | [0,0] [20,0] [28,-14] [50,-14] [56,0,1] [84,0] | base | rises and stops in mid-air |
+| `unpaired-post` | [0,0] [34,-14,1] [56,-14] [64,0] [84,0] | base | starts in mid-air |
+| `other` | [0,0] [84,0] | base | tiny dot on the baseline |
+| `tail-beat` | [0,0] [8,0] [12,-6] [16,0] [26,0] [30,8] [35,-58] [40,12] [44,0] [54,0] [60,-10] [66,-14] [72,-10] [78,0] [84,0] | bad | one heartbeat per slot (tail, UNVERIFIED) |
+| `tail-rest` | [0,0] [84,0] | base | flat line (tail, VERIFIED, NO_CHANGES, unknown) |
+
+`tail-beat` and `tail-rest` are tail shapes, not Step shapes. `SHAPES` in `beats.js` lists the 16 Step shapes (the 14 it has today plus `command-fail` and `guard`); `ecg.js` also exports `TAIL_SHAPES = ['tail-beat', 'tail-rest']`.
+
+Marks (drawn as separate decorative elements in `g.ecg-marks`, never part of the line):
+
+| shape id | mark |
+| --- | --- |
+| `guard` | heart glyph `M0,8 C-14,-2 -9,-13 0,-6 C9,-13 14,-2 0,8 Z` translated to slot-local (42,-44), class `guard-heart`; circles at (42,-44) with r 16 and r 26, classes `guard-ring guard-ring--1` and `guard-ring--2` |
+| `other` | circle at (42,0), r 3, class `other-dot` |
+
+Everything else is the line alone. The heart's lowest point is y = -36 and the outer ring's top is y = -70, inside the 90 px headroom.
+
+The dashed shape is built with gap points instead of `stroke-dasharray`, so it is dashed in the data (testable) and also when the stroke is gradient-coloured and glowing. The `test-unknown` gap is 8 px wide along x between the two tips; with a butt line cap and a 2.5 px stroke, 8 px of empty space is visible.
+
+Shape by Step (this is `shapeOf` in `beats.js`, with two additions in bold):
+
+| Step | shape |
+| --- | --- |
+| `unpaired` is `pre` or `post` | `unpaired-pre`, `unpaired-post` |
+| `test_run`, exit code null / 0 / not 0 | `test-unknown` / `test-pass` / `test-fail` |
+| `edit`, `applied` true / otherwise | `edit-applied` / `edit-cancelled` |
+| `command`, exit code not 0 | **`command-fail`** |
+| `command`, exit code 0 or null | `command` |
+| `prompt`, `read`, `stop`, `other` | same id |
+| `session_start`, `session_end` | `session-start`, `session-end` |
+| `guard` | **`guard`** |
+| any other kind | `other` |
+
+`accessibleName` and `outcome` text do not change (`beatFor` tests keep their expected strings). `guard` has label `guard` and no outcome, so its name is "Step 9, guard".
+
+### Kind tags and glyphs
+
+| Step kind | Kind_Tag | Tick glyph |
+| --- | --- | --- |
+| `prompt` | PROMPT | none |
+| `session_start` | START | none |
+| `session_end` | END | none |
+| `read` | READ | none |
+| `command` | CMD | none |
+| `test_run` | TEST | `✓` exit 0, `✗` exit not 0, `?` exit code unavailable |
+| `edit` | EDIT | none |
+| `stop` | STOP | none |
+| `guard` | GUARD | none |
+| other | OTHER | none |
+
+`beatFor(step)` gains `tag` and `glyph` (empty string when none). The Tick_Label is a text node pair inside the Slot button. The button's `aria-label` is the accessible name, so the tick text is not read twice.
+
+## Assembling the one path
+
+`ecg.js` (pure) exports:
+
+```js
+export const SLOT_WIDTH, PLOT_HEIGHT, BASELINE_Y, TAIL_MIN_SLOTS;
+export const WAVES;                         // the table above, keyed by shape id
+export function waveFor(shape)              // WAVES[shape], or WAVES.other for an unknown id
+export function tailSlotsFor(viewportWidth, stepCount) // max(3, ceil(viewportWidth / 84) - stepCount)
+export function assemble(shapes, tailKind, tailSlots)
+export function scrollLeftFor(slotIndex, viewportWidth, scrollLeft) // new scrollLeft that shows the slot
+```
+
+`assemble(shapes, tailKind, tailSlots)` where `shapes` is the list of Step shape ids in order and `tailKind` is `'beat'` or `'rest'`:
+
+1. Build the slot list: one entry per Step shape, then `tailSlots` entries of `tail-beat` (kind `beat`) or `tail-rest` (kind `rest`).
+2. Walk the slots. Slot `i` has origin `x0 = i * 84`. For each point `[px, py, gap]` of its waveform, the absolute point is `(x0 + px, BASELINE_Y + py)`.
+3. The first point of every slot after the first is `(x0, BASELINE_Y)`, which is the last point of the slot before. It is dropped, so no point is repeated. The first slot's first point opens the path.
+4. Emit `M x,y` for the first point, then for each later point `L x,y`, or `M x,y` when the point has `gap = 1`. Numbers are written with at most one decimal and no trailing zero.
+5. Return:
+
+```js
+{
+  d,                      // the single path string
+  width,                  // (shapes.length + tailSlots) * 84
+  height: PLOT_HEIGHT,
+  points,                 // [{ x, y, gap }] as emitted, for tests
+  gapCount,               // number of points with gap = 1
+  slots,                  // [{ shape, x0, x1, tone }] one per slot including tail slots
+  tail: { kind, x0, x1 }, // x0 = shapes.length * 84, x1 = width
+  toneStops,              // [{ offset, tone }]: two per slot, offset = x / width
+  tailD,                  // path string of the tail alone (decorative overlay), '' for rest
+}
+```
+
+Consequences, used as test properties: the first point is `(0, 100)`; the last point is `(width, 100)`; `x` never decreases from point to point; the number of `M` commands in `d` is `1 + gapCount`; at every slot boundary `x = 84·i` the line is at `y = 100`.
+
+`trace.js` writes `d` into `path.ecg-line` with `setAttribute('d', d)`. One path element draws the whole session. A Step with a gap (cancelled edit, unknown exit code, unpaired) adds `M` jumps inside that same element, still one element and still left to right.
+
+### Colour by Slot
+
+The line gets its per-Slot colour from one horizontal `linearGradient#ecg-tone` with `gradientUnits="userSpaceOnUse"`, `x1="0"`, `x2="<width>"`, `y1 = y2 = 0`. For each slot it has two `stop` elements at the slot's left and right edge with the same `class`, `tone-<tone>`. So colour changes are hard edges at slot boundaries and the path stays one element. The gradient is userSpaceOnUse because a horizontal flat segment has an empty bounding box and an objectBoundingBox gradient would not paint it. `styles.css` sets `stop-color` per tone class:
+
+| class | `stop-color` |
+| --- | --- |
+| `tone-base` | `var(--text)` |
+| `tone-ok` | `var(--green)` |
+| `tone-bad` | `var(--red)` |
+| `tone-edit` | `var(--amber)` |
+| `tone-muted` | `var(--muted)` |
+
+`path.ecg-line` has `stroke="url(#ecg-tone)"`, `fill="none"`, `stroke-width="2.5"`, `stroke-linejoin="round"`, `stroke-linecap="butt"` as attributes. The glow is CSS: `filter: drop-shadow(0 0 3px rgba(236, 227, 208, 0.45))`. Above 150 Slots, `trace.js` adds the class `strip--long`, which sets `filter: none` on the line so very long sessions stay cheap to paint.
+
+## The tail
+
+`tailSlotsFor(viewportWidth, stepCount)` = `max(3, ceil(viewportWidth / 84) - stepCount)`, where `viewportWidth` is `.monitor-scroll`'s `clientWidth` (falling back to `window.innerWidth` when it is 0). So the line always reaches the right edge: either the steps already fill the panel and the tail is the 3 slots minimum, or the tail fills the rest. A `ResizeObserver` on `.monitor-scroll` recomputes it when it changes by a whole slot, and rebuilds the strip without the drawing animation.
+
+| Verdict_Label | `tailKind` | Line | Label | Animation |
+| --- | --- | --- | --- | --- |
+| `UNVERIFIED` | `beat` | one `tail-beat` per tail slot, tone bad | "still beating" | `.ecg-beat` overlay flares in a lub-dub rhythm |
+| `VERIFIED`, `NO_CHANGES` | `rest` | flat, then faded | "at rest" | none (the fade is static) |
+| anything else | `rest` | flat, then faded | none | none |
+
+**Beating (UNVERIFIED).** A decorative overlay `path.ecg-beat` (`aria-hidden`) is drawn from `tailD` on top of the line. `tailD` is only the tail part of the same points, so the geometry cannot disagree with the line. CSS gives it a wider, brighter red stroke and this animation, before the reduced-motion block:
+
+```css
+.ecg-beat { animation: heartbeat 1.4s ease-in-out infinite; opacity: 0.35; }
+@keyframes heartbeat {
+  0%, 60%, 100% { opacity: 0.15; }
+  15%           { opacity: 1; }
+  30%           { opacity: 0.25; }
+  45%           { opacity: 0.85; }
+}
+```
+
+The two peaks at 15% and 45% are the "lub-dub". Under reduced motion the animation is removed by the single reduced-motion block, and the overlay stays at its static `opacity: 0.35`, so the tail is drawn and brighter than the line, and still labelled.
+
+**At rest (VERIFIED, NO_CHANGES).** The line is the flat `tail-rest` run. A `mask#ecg-fade` fades it out: `maskUnits="userSpaceOnUse"` with `x=0 y=0 width=<width> height=160`, holding a white `rect` over the steps part and a `rect` over the tail part filled with `linearGradient#ecg-fade` (white at `offset 0`, black at `offset 1`, `userSpaceOnUse`, from `tail.x0` to `tail.x1`). The path gets `mask="url(#ecg-mask)"`. The fade is static, so it needs no reduced-motion handling. UNVERIFIED sessions get no mask.
+
+**Labels.** `.tail-cell:first-child` holds `span.tail-label` with the text. It is `white-space: nowrap`, 12 px mono, `--muted` (for rest) or `--red` (for beating). `.trace-note` under the panel keeps the full sentence from `tailFor()` ("The heart is still beating: the session ended with unproven changes." / "The heart is at rest.").
+
+**Drawing on load.** The first time `trace.render` builds a strip for a session object, the `svg.ecg` gets the class `ecg--draw`, and CSS reveals it left to right:
+
+```css
+.ecg--draw { animation: ecg-reveal 1.2s ease-out both; }
+@keyframes ecg-reveal {
+  from { clip-path: inset(-12px 100% -12px -12px); }
+  to   { clip-path: inset(-12px -12px -12px -12px); }
+}
+```
+
+An `animationend` listener removes the class. A clip reveal is used instead of a `stroke-dashoffset` draw because the path has several sub-paths (`M` jumps for gaps), and dash patterns restart in every sub-path, which would not draw left to right. With reduced motion the animation is removed, no `clip-path` is ever applied, and the whole line shows at once. Later renders (selection, active finding, resize) update the existing elements and never add `ecg--draw` again.
+
+## Selection, finding flags and focus
+
+**Build once, update in place.** `trace.render(state)` keeps a key `{session, tailSlots, verdictLabel}`. When the key changes it builds the strip (svg, slots, tail cells). When the key is the same it only updates each slot: `aria-pressed` (the attribute is the style hook for the selected state), the flags and the `aria-label`. Because the DOM is not rebuilt on selection, keyboard focus on a Slot is never lost, and the existing "restore focus" code in `trace.js` goes away.
+
+**Selected Slot.** `.slot[aria-pressed="true"]` has a lit background (`rgba(240,178,74,0.12)` over the glass) and four corner brackets drawn with eight `linear-gradient` backgrounds (two 12 px × 2 px bars per corner). Brackets are the non-colour cue. `trace.js` sets the scroll position of `.monitor-scroll` with `scrollLeftFor(index, clientWidth, scrollLeft)` when `state.selection` changed: it returns the current `scrollLeft` when the Slot is fully visible, otherwise the value that centres the Slot (clamped to ≥ 0). This replaces `scrollIntoView`, so the page is never scrolled sideways or up and down by the monitor.
+
+**Hover and focus.** `.slot:hover` and `.slot:focus-visible` get a lighter background (`rgba(236,227,208,0.06)`). The focus ring is `outline: 3px solid var(--focus); outline-offset: -3px` (inside the Slot, so the scroll container does not clip it).
+
+**Flags.** `verdict.js` gains a pure `flagsFor(session, activeFindingIndex)` returning `Map<stepIndex, [{ number, active }]>`:
+
+- every finding with `severity === 'error'` flags each Step that holds one of its `evidence` seqs (`session.evidence.get(seq)`), with `active: false`;
+- the active finding (`activeFindingIndex`) flags its evidence Steps whatever its severity, with `active: true`. If the same finding is both, one flag with `active: true`.
+
+A flag is `span.flag` with the text `F<number>` (for example `F1`), red text on a dark tint above the Slot, and `flag--active` adds a filled background and a solid border. The accessible name of a Slot is `beatFor(step).accessibleName` plus `, finding N` for each flag, in finding order. With no flags the name is exactly the existing one. `findingMarks` (existing, unchanged) still produces the "finding N" text that `evidence.js` shows on rows.
+
+**Evidence rows.** `.evidence-row--selected` has a 3 px left bar in `--amber` and the `--selection` background. `.evidence-open:focus-visible` has the same 3 px focus outline.
+
+## The unavailable rule
+
+`rows.js` owns one table of the fields Kiro (or Tell-Tale) could have sent for each kind:
+
+| Kind | Fields that count as "could have been sent" |
+| --- | --- |
+| `command`, `test_run` | `command`; `exit_code` (only when the Step has a `post` event) |
+| `edit`, `read` | `path` |
+| `guard` | `message` |
+| `prompt`, `session_start`, `stop`, `session_end`, `other` | none |
+
+`isExpected(step, name)` is true when the kind's list holds `name`, and, for `exit_code`, when `step.post` is set. `unavailableFields(step)` returns the expected names whose `field(step, name)` is `null`. The word "unavailable" is shown if and only if a name is in that list: in the Primary_Text slot (command, path or message missing), in the chip (`exit unavailable`), and in the Detail_Panel main block. Nowhere else. In particular a prompt row with no prompt text, and every start, stop and end row, never shows it. An unpaired PreToolUse shows the chip "no result recorded" and no `exit_code` word, because Kiro never had an exit code to send yet.
+
+`detailModel` keeps returning `null` values for missing fields (its tests stay valid). The DOM code asks `isExpected` before drawing the word, and omits a null field the kind never carries.
+
+## Row text and chips
+
+`rows.js` (pure, new):
+
+```js
+export function relativePath(path, projectDir)     // string | null
+export function splitCd(command)                   // { prefix: 'cd ... && ' | '', text }
+export function firstLine(text)
+export function firstSentence(text)
+export function primaryText(step, projectDir)      // { prefix, text, unavailable }
+export function chipsFor(step)                     // [{ text, tone, unavailable }]
+export function isExpected(step, name)
+export function unavailableFields(step)
+export function titleFor(step, projectDir)         // "Step 5 · Edit · mathx/median.go"
+export function namedFindings(findings, message)   // indexes of findings whose rule_id appears in message
+export function rowViewModel(step, projectDir)     // number, tag, kindLabel, primary, chips
+```
+
+Primary_Text rules, by kind (`field(step, name)` is the existing function in `steps.js`):
+
+| Kind | `text` | `prefix` | `unavailable` |
+| --- | --- | --- | --- |
+| `prompt` | `firstLine(prompt)`, '' when null | '' | false |
+| `command`, `test_run` | `splitCd(command).text` | `'cd ... && '` when the command starts with `cd <dir> &&` | `command` is null |
+| `edit`, `read` | `relativePath(path, projectDir)` | '' | `path` is null |
+| `guard` | `firstSentence(message)` | '' | `message` is null |
+| `session_start`, `stop`, `session_end` | '' | '' | false |
+| `other` | `command ?? path ?? ''`, same shortening | | false |
+
+- `splitCd` matches `^cd\s+("[^"]*"|'[^']*'|[^\s&;|]+)\s*&&\s*`. Only a leading `cd … &&` is shortened; `cd` elsewhere in the command is left alone.
+- `relativePath` trims trailing `/` or `\` from the directory; it returns `.` when the path equals the directory, the remainder when the path starts with `<dir>/` or `<dir>\`, and the path unchanged otherwise (also when the directory is null, empty or `/` after trimming).
+- `firstLine` is the text up to the first `\n`, trimmed.
+- `firstSentence` takes the first line and cuts after the first `.`, `!` or `?` that is followed by whitespace or the end of the line; if there is none, the whole line.
+
+Outcome chips (`chipsFor`), in order, tones in brackets:
+
+| Step | chips |
+| --- | --- |
+| `test_run`, exit 0 | `passed` (ok) |
+| `test_run`, exit not 0 | `failed (exit N)` (bad) |
+| `test_run`, exit null, has `post` | `exit unavailable` (muted, `unavailable: true`) |
+| `test_run` with `is_cached` true | extra chip `cached` (neutral) |
+| `command`, exit N | `exit N` (ok when N is 0, bad otherwise) |
+| `command`, exit null, has `post` | `exit unavailable` (muted, `unavailable: true`) |
+| `edit`, applied true / otherwise | `applied` (edit) / `cancelled` (muted) |
+| unpaired `pre` / `post` | `no result recorded` / `no start recorded` (muted) |
+| everything else | none |
+
+The row's `Kind_Tag` is the tag from the table above. The rows no longer show the `seq` range; it moves to Record details.
+
+## Verdict band models
+
+`verdict.js` keeps `verdictModel`, `findingTarget`, `findingMarks`, `pageTitle`, `VERDICT_PHRASES`. Changes:
+
+- `VERDICT_PHRASES.NO_CHANGES` becomes `nothing was changed` (was `No file was changed`).
+- `verdictModel` keeps every field it has today and adds: `stampWord` (`VERIFIED`, `UNVERIFIED`, `NO CHANGES`, or the received label for an unknown one), `facts` (below), `noFindingsLine` (below), `unsanitized` (`exp.sanitized === false`), and `findings[i].severityClass` (`error`, `warning`, `note`, or `unknown`). The old `project`, `firstSeen`, `lastSeen` fields stay (tests use them).
+- New pure exports: `factsModel(session)`, `verifiedLine(session)`, `flagsFor(session, activeFindingIndex)`, `isLocalHost(hostname)`, `unsanitizedPlacement(unsanitized, hostname)`.
+
+`factsModel(session)` returns seven entries `{ key, label, value, title, copy }`, `value` `null` when unavailable (the DOM then draws the Unavailable_Word):
+
+| key | label | value | title |
+| --- | --- | --- | --- |
+| `project` | project | last non-empty segment of `session.cwd` split on `/` and `\` | full `cwd` |
+| `session` | session | first 13 characters of `session.session_id` | full id (also what Copy copies) |
+| `started` | started | `formatTimestamp(first_seen)` | none |
+| `duration` | duration | `durationWords(first_seen, last_seen)` | none |
+| `steps` | steps | `String(steps.length)` | none |
+| `tests` | test runs | `N` or `N (P passed, F failed)`, plus `, U unknown` when U > 0 | none |
+| `edits` | edits | `N (A applied, C cancelled)` | none |
+
+`durationWords(firstIso, lastIso)` (new, in `format.js`): `null` when either is missing or unparseable, or when last is before first. Otherwise take whole seconds (floor of milliseconds). Pick the largest of day, hour, minute, second that is non-zero; print it and the next smaller unit when that is non-zero. Singular for 1. Under one second: `under a second`. Examples: 10.567 s → `10 seconds`; 125 s → `2 minutes 5 seconds`; 3780 s → `1 hour 3 minutes`; 3600 s → `1 hour`; 90000 s → `1 day 1 hour`.
+
+`formatClock(iso)` (new, in `format.js`): the `HH:MM:SS` part of `formatTimestamp(iso)`, or `null`. It feeds the REC label.
+
+`verifiedLine(session)`: when the last Step of kind `edit` with `applied === true` exists at index `e`, and the last Step of kind `test_run` has index greater than `e` and exit code 0, returns `{ edit: {index, number}, test: {index, number} }` (numbers are `stepNumber`). Otherwise `null`. For the sample: edit is step 5, test run is step 6, so the line reads "No findings. The last change (step 5) was followed by a passing test run (step 6)." The DOM shows the line only when `verdict.findings` is empty and the label is `VERIFIED` and `verifiedLine` is not null; any other empty-findings case shows "No findings." (`noFindings`, unchanged).
+
+`story.js` keeps `storyStart`, `nextEditLink`, `nextRerunLink` unchanged and gains `storySteps(session)`: when `storyStart(session)` has `form: 'failing'` it returns `[failing, edit, rerun]`, three strictly increasing step indexes, where `edit` is `nextEditLink(steps, failing)` and `rerun` is the first passing test run after `edit`. Otherwise `null`. On the sample these are the Steps with seq 5, 10 and 13. The UNVERIFIED "finding" form has no stepper: the first Finding_Card's "Show the evidence" button does what the old "Follow the story" did (`selectFinding(1)`).
+
+The Detail_Panel's "Next: the edit" and "Next: the rerun" buttons still come from `nextEditLink` and `nextRerunLink`, so their targets do not change.
+
+## Detail panel models
+
+`detail.js` keeps `detailModel(step, events)` and `UNAVAILABLE`. Changes:
+
+- `FIELDS.guard = ['message']` is added.
+- Each diff row gets `meta: boolean`, true for a `context` row that is a hunk header (`@@`) or, before the first hunk, a `---` or `+++` file header line. `parseDiff` is unchanged. The DOM draws meta rows muted, without a gutter symbol.
+- `render` is rewritten around the "main thing" of each kind:
+
+| Kind | Main block | Chips |
+| --- | --- | --- |
+| `edit` | `pre.diff` (rows `div.diff-row--add|remove|context|meta`; gutter `span.diff-symbol` with `+`, `-` or space, aria-hidden; the existing visually-hidden "added: / removed: " text stays) | `applied` or `cancelled` |
+| `command`, `test_run` | `.terminal`: a first line `$ <command>` then the `tool_response` (truncated at 20,000 characters with the existing "Show the rest" control) | exit chip, `cached` |
+| `prompt` | `blockquote.quote` | none |
+| `guard` | `blockquote.quote.quote--heart` holding the `message`, then a list of the findings from `namedFindings(findings, message)`, each as a button that calls the same handler as "Show the evidence" | none |
+| `read` | path line, then `.terminal` with the response | none |
+| `session_end` | `reason` as a paragraph | none |
+| others | nothing | none |
+
+Below the main block: the existing "Next: the edit" and "Next: the rerun" buttons (`button.story-next`, now a filled prominent button). Then one `details.raw[data-raw-disclosure]` named "Record details", closed, holding: Step_Seqs, first and last event with `arrived_at`, owned permissions, unmatched permissions, pairing notes (`no result recorded`, `no start recorded`), and the raw `payload` and `tool_input` per event. The `data-raw-disclosure` attribute stays because `keyboard.js` ignores keys inside it.
+
+The title line is `titleFor(step, projectDir)`: `Step N · Kind · subject`, where Kind is the word form (`Edit`, `Test run`, `Command`, `Prompt`, `Read`, `Guard`, `Session start`, `Stop`, `Session end`, `Other`) and subject is the Primary_Text with its prefix (omitted, with its separator, when empty). Example: `Step 5 · Edit · mathx/median.go`.
+
+## Components and Interfaces
+
+### File and module changes
+
+| Path | Change | What stays the same |
+| --- | --- | --- |
+| `index.html` | New skeleton (outline above), favicon link, header, band, footer, drop veil, static epigraph | CSP `meta` byte for byte; `lang="en"`; one module script; relative URLs only; ids `status`, `alert`, `verdict`, `trace`, `evidence`, `detail`, `picker` |
+| `styles.css` | Rewritten with the token block, layout, monitor, stamp, diff, terminal | One `prefers-reduced-motion` block; no `url(`, `@import`, `@font-face`; 2 px+ focus outline; `.unavailable` muted by token; breakpoint `max-width: 699px`; class names `.mono`, `.mono-inline`, `.visually-hidden`, `.unavailable`, `.finding--active`, `.diff-row--add`, `.diff-row--remove`, `.evidence-row--selected` |
+| `favicon.svg` | **New**: 32 × 32 viewBox, `--bg` rounded square, bone baseline, red heart. No script, no external reference | n/a |
+| `js/ecg.js` | **New** (pure): waveform table, `assemble`, `tailSlotsFor`, `scrollLeftFor` | n/a |
+| `js/rows.js` | **New** (pure): row text, chips, unavailable rule, titles, named findings | n/a |
+| `js/beats.js` | Adds `command-fail` and `guard` to the table; `beatFor` returns `wave` (from `ecg.js`), `tag`, `glyph`; `parts` and `BEAT_VIEWBOX` removed in task 7 | Shape ids, `label`, `outcome`, `accessibleName`, `nonColourCue`, `tailFor`, `traceLabel`, `SHAPES` |
+| `js/trace.js` | Rewritten as the heart monitor | `mount(el, { onSelect })`, `render(state)`, group role and accessible name from `traceLabel`, `aria-pressed`, reduced-motion text under the panel |
+| `js/verdict.js` | New models; `render` rewritten: stamp, facts, finding cards, stepper, no-findings line | `findingTarget`, `findingMarks`, `pageTitle`, `verdictModel` fields, `iconSvg`, focus restore of the finding button |
+| `js/evidence.js` | Toolbar with icons and key titles (read from `KEY_LEGEND` in `keyboard.js`), one key hint line, new rows built from `rowViewModel` | `announcement`, `mount(el, { onAction, onSelect })`, `render(state)`, scroll the selected row into view |
+| `js/detail.js` | `render` rewritten; `meta` on diff rows; `guard` field | `detailModel` fields and values, `UNAVAILABLE`, 20,000-character cut |
+| `js/picker.js` | Header tools, Open export button, page-wide drop | selects with labels, option text from `sessions.js`, File API only |
+| `js/app.js` | New regions, band visibility, stepper and copy handlers, hostname passed to the footer | single state object, `addSessions`, `setActiveSession`, `select`, `selectFinding`, `navigate`, `go*`, error handling, announcements |
+| `js/steps.js` | `'guard'` added to `STEP_KINDS` (one line) | everything else, including unknown kind → `other` |
+| `js/story.js` | `storySteps` added | `storyStart`, `nextEditLink`, `nextRerunLink` |
+| `js/format.js` | `durationWords`, `formatClock` added | existing functions |
+| `js/errors.js`, `keyboard.js`, `nav.js`, `diff.js`, `sessions.js`, `validate.js`, `loader.js`, `state.js`, `package.json` | none | all |
+
+### `app.js` wiring
+
+- `render()` shows or hides `#band` (`hidden`) and the epigraph with it, depending on whether a session exists, and calls `verdict.render(state, { hostname: location.hostname })` before `trace.render(state)`.
+- The verdict handlers gain `onStoryStep(index)`, which calls `select(index)`, and `onCopy`, which writes `session.session_id` with `navigator.clipboard.writeText` and puts "Session id copied" in `#announce`. There is no `followStory`: the VERIFIED story is the stepper (`onStoryStep`) and the UNVERIFIED form is the first Finding_Card's "Show the evidence" button (`selectFinding`). `story.js` also exports `stepperModel(session, selection)`, the pure model behind the stepper buttons (label, step index, `current`).
+- `picker.mount(el('picker'), handlers, el('empty'))` passes the empty-state container, so the "No session loaded" text sits in `main` and not in the header.
+- The footer note and the top warning are filled by `verdict.render`.
+
+### `picker.js` page-wide drop
+
+`mount` builds the Open export `button` (`type="button"`, text "Open export") and a hidden `input[type=file][multiple][accept=".json,application/json"]` that the button clicks. The existing `change` handler calls `handlers.onFiles(files)` and clears the input. It also adds listeners on `document`:
+
+- `dragenter` and `dragover`: when `event.dataTransfer?.types` includes `Files`, call `preventDefault()`, add one to a depth counter on `dragenter`, and show `#dropveil` (remove its `hidden`).
+- `dragleave`: subtract one; at zero hide the veil.
+- `drop`: when the drag carried files, `preventDefault()` (so the browser never navigates to the dropped file), reset the counter, hide the veil, call `handlers.onFiles(Array.from(event.dataTransfer.files))`.
+- `dragend` and `Escape` are not needed: a drag cancelled by Escape fires `dragleave` on the document.
+
+A drag with no files (text, links) is ignored and never shows the veil. The old `label.drop-area` is removed, so `.drop-area` leaves the stylesheet.
+
+## Data Models
+
+The state object (`state.js` `createState()`) is unchanged: `sessions`, `samples`, `activeSessionIndex`, `selection`, `activeFindingIndex`, `loading`, `error`. The session object that `loader.js` and `addSessions` build is unchanged: `export`, `steps`, `ignoredPairings`, `evidence` (`Map<seq, stepIndex>`), `fileName`, `exportedAt`, `isSample`, `label`.
+
+New or extended plain-data shapes, all produced by pure functions:
+
+| Shape | Producer | Fields |
+| --- | --- | --- |
+| Waveform | `waveFor(shape)` | `{ points: [[x, y, gap?]…], tone, marks: [], cue }` |
+| Assembly | `assemble(shapes, tailKind, tailSlots)` | `{ d, width, height, points, gapCount, slots, tail, toneStops, tailD }` |
+| Beat | `beatFor(step)` | existing `shape`, `label`, `outcome`, `accessibleName`, `nonColourCue`, plus `wave`, `tag`, `glyph` |
+| Row view | `rowViewModel(step, projectDir)` | `{ number, tag, kindLabel, primary: { prefix, text, unavailable }, chips: [{ text, tone, unavailable }] }` |
+| Fact | `factsModel(session)` | `{ key, label, value \| null, title \| null, copy \| null }` ×7 |
+| Flag | `flagsFor(session, activeFindingIndex)` | `Map<stepIndex, [{ number, active }]>` |
+| Story steps | `storySteps(session)` | `[failingIndex, editIndex, rerunIndex]` or `null` |
+| Detail model | `detailModel(step, events)` | existing fields, diff rows gain `meta` |
+
+The export schema is read, never written. `guard` events are read as ordinary events whose `kind` is `guard` and whose `message` member is a string or absent (see "Schema requests").
+
+## Error Handling
+
+| Situation | What the viewer does |
+| --- | --- |
+| Export has no `guard` events, or the schema has no `message` | Nothing changes from today; the `guard` shape and detail block are simply never used |
+| A `guard` event with a null or missing `message` | Row shows the Unavailable_Word (the field is expected for `guard`); detail shows it in the muted style |
+| Unknown event `kind` | `steps.js` still folds it into `other`; the line shows the dot on the baseline |
+| Unknown shape id passed to `waveFor` | Returns the `other` waveform; `assemble` never throws on well-typed input |
+| Unknown verdict label | Stamp shows the received text with the unknown-label note; tail is a flat line with no label; the rest of the page renders |
+| `session.cwd`, `session_id`, `first_seen` or `last_seen` is null or unparseable | Facts depending on it show the Unavailable_Word; REC label shows "REC" without a time; relative paths stay as recorded |
+| `last_seen` before `first_seen` | Duration shows the Unavailable_Word; nothing is guessed |
+| `navigator.clipboard` missing or the write rejects | Copy button is not drawn, or the live region says "Could not copy the session id"; no exception reaches the page |
+| `ResizeObserver` missing | The tail length is computed once per build from the current width |
+| A drag without files | No veil; the browser's own handling is untouched |
+| A dropped file that is not a valid export | Same error message and file name as before, in the alert region; a previously loaded session stays on screen |
+| `findings[i].evidence` names a seq in no Step | Plain text "event not in this export"; `findingTarget` returns `null`, so "Show the evidence" marks the finding and leaves the selection alone |
+| Very long session (more than 150 Slots) | Glow filter dropped (`strip--long`); the strip still scrolls inside the panel |
+| Reduced motion | The one reduced-motion block removes every animation and transition; the finished line, the tail and the text labels are all still shown |
+
+## Testing Strategy
+
+Tests run with the existing setup: from the repository root, `node --test internal/viewer/test/*.test.mjs` (Node 20.11; `internal/viewer/js/package.json` already declares `{ "type": "module" }`) and `go test ./...`. Property-style tests use the seeded `mulberry32` in `test/rng.mjs`, at least 100 iterations, seed in the assertion message, tagged **Feature: viewer-design, Property N: title**. At the start, 210 node tests pass.
+
+New test files: `ecg.test.mjs`, `rows.test.mjs`. Extended: `format.test.mjs`, `story.test.mjs`, `verdict.test.mjs`, `beats.test.mjs`, `steps.test.mjs`, `detail.test.mjs`, `nav.test.mjs`, `theme.test.mjs`, `shell.test.mjs`.
+
+**Existing tests that must change, and why** (each is updated in the task that changes the code behind it):
+
+| Test | Change | Reason |
+| --- | --- | --- |
+| `beats.test.mjs`: "beat table row", "eight shapes pairwise different … in drawing", "all shape drawings pairwise different", "unavailable exit code draws a gapped spike", "only the edit-cancelled shape … filled/unfilled" | Compare `wave.points` and gap flags instead of `parts`; the gapped-spike test checks exactly one gap point at `y ≤ -80`; the filled/unfilled test is replaced by "edit-cancelled has gap points, edit-applied has none" | Icon parts (paths, circles, rects, fill) are replaced by waveform points |
+| `beats.test.mjs`: Property 4 | Expected shape for `command` with a non-zero exit code is `command-fail`; `guard` added to the generator; `seen.size >= 12` stays | Command failure now has its own waveform |
+| `verdict.test.mjs`: "UNVERIFIED and NO_CHANGES phrases" | Expected phrase `nothing was changed` | Requirement 2.4 |
+| `nav.test.mjs`: the two `rowModel` tests | Replaced by `rows.test.mjs` tests of `rowViewModel`; `rowModel` is removed with the old row layout. The `announcement` test stays | Rows no longer show `seqRange` or a raw subject; they show Primary_Text and chips |
+| `theme.test.mjs` | Tokens read from this file's `## Colour and type tokens` block (18 colour tokens); verdict selectors become `.stamp--verified`, `.stamp--unverified`, `.finding--active`, `.diff-row--add`, `.diff-row--remove`, `.evidence-row--selected` | The token table moved to this spec; the old `.verdict-head--*` classes are gone |
+| `shell.test.mjs` | Adds: favicon `link`, `h1` text, tagline text, the footer sentence, no `drop-area`, `#band`, `#dropveil`, `#warning`, `#empty` present | New skeleton |
+| `steps.test.mjs` | One example: kind `guard` stays `guard`; `mystery` and `weird` still become `other` | `guard` is a known kind now |
+| `docs/viewer-checklist.md` section text | Updated in task 9, including the `safety.test.mjs` checklist-topics test (the topics it looks for stay present) | New layout wording |
+
+Every other existing test stays as it is.
+
+**Examples (pure)**: the sample (`median-fix`) gives: facts `toy-go`, `sess_bb0504ed`, duration `10 seconds`, steps `8`, test runs `2 (1 passed, 1 failed)`, edits `1 (1 applied, 0 cancelled)`; rows for the 8 steps (prompt text; `START` empty; `cd ... && ` prefix for the two test runs; `mathx/median.go` for the read and the edit; `failed (exit 1)`, `passed`, `applied`; STOP and END empty); the verified line "step 5 … step 6"; stepper indexes at seq 5, 10, 13.
+
+**Static checks**: `safety.test.mjs` (already scans every `js/*.js` and `index.html`) covers the new modules automatically; `favicon.svg` gets a test that it has no `<script`, no `style=` and no `href`.
+
+## Correctness Properties
+
+*A property is a characteristic that holds across all valid executions: a formal statement that bridges the requirements and machine-checked tests.*
+
+### Property 1: The ECG path never moves left
+
+For any list of Step shape ids (drawn from `SHAPES`), any tail kind and any tail length ≥ 3, `assemble` SHALL return points whose `x` never decreases, whose first point is `(0, 100)` and whose last point is `(width, 100)`, where `width = (shapes.length + tailSlots) * 84`.
+
+**Validates: Requirements 4.3, 4.4, 4.26**
+
+### Property 2: One path element, gaps are the only breaks
+
+For the same inputs, the `d` string returned by `assemble` SHALL contain exactly `1 + gapCount` `M` commands, and `gapCount` SHALL equal the sum of the gap points of the slots' waveforms.
+
+**Validates: Requirements 4.2, 4.3**
+
+### Property 3: Waveforms are pairwise different
+
+The 16 Step shapes of `SHAPES` SHALL have pairwise different `{ points, marks }`, and `tail-beat` and `tail-rest` SHALL differ from each other and from every Step shape (`tail-rest` and `other` draw the same flat line and differ by the dot mark of `other`).
+
+**Validates: Requirements 4.8, 4.9, 4.10, 4.11, 4.12, 4.13, 4.14, 4.15, 4.16, 4.17, 4.18, 4.19, 4.20, 4.21, 4.22**
+
+### Property 4: Waveforms are well formed
+
+Every waveform SHALL start at `[0,0]`, end at `[84,0]`, have `x` non-decreasing within `[0, 84]`, have `y` within `[-90, 54]`, and have no gap flag on its first point.
+
+**Validates: Requirements 4.3, 4.4**
+
+### Property 5: Heights follow the story
+
+The highest rise (most negative `y`) SHALL be ordered `read < prompt < command < every test shape`; `test-fail` SHALL reach `y ≥ 48` below the baseline; `test-pass` SHALL stay within `y ≤ 14` below the baseline; `test-unknown` SHALL have exactly one gap point at `y ≤ -80`; `edit-applied` SHALL go down (`y > 0`) before it goes up (`y < 0`); `edit-cancelled` SHALL have at least one gap point and `edit-applied` none; `command-fail` SHALL be `command` plus a dip below the baseline.
+
+**Validates: Requirements 4.12, 4.13, 4.14, 4.15, 4.16, 4.17, 4.18**
+
+### Property 6: Shape is a pure function of kind and outcome
+
+For any two Steps with equal `kind`, `unpaired`, exit code and `applied` value, `beatFor` SHALL return equal `shape`, `wave`, `tag` and `glyph`, whatever their `seqs`, numbers or text.
+
+**Validates: Requirements 4.8, 4.33**
+
+### Property 7: The tail always reaches the edge
+
+For any viewport width and Step count, `tailSlotsFor` SHALL return at least 3, and `(stepCount + tailSlots) * 84` SHALL be at least the viewport width.
+
+**Validates: Requirements 4.26**
+
+### Property 8: Unavailable only where Kiro could have sent a value
+
+For any Step, `unavailableFields(step)` SHALL be empty when the kind is `prompt`, `session_start`, `stop`, `session_end` or `other`; and for `command`, `test_run`, `edit`, `read` and `guard` it SHALL list exactly the expected fields (table above) whose value is `null`. No chip and no Primary_Text SHALL contain the word "unavailable" unless `unavailableFields` is not empty.
+
+**Validates: Requirements 5.16, 5.17, 6.12, 6.13**
+
+### Property 9: Primary text rules
+
+For any prompt text, the Primary_Text SHALL contain no newline and SHALL be a prefix of the text's first line. For any directory `d` and relative path `p` made of path segments, `relativePath(d + '/' + p, d)` SHALL equal `p`. For any command, `prefix + text` SHALL equal the command with its leading `cd <dir> &&` replaced, and a command without a leading `cd … &&` SHALL have an empty prefix and equal text.
+
+**Validates: Requirements 5.5, 5.6, 5.7, 5.8**
+
+### Property 10: Duration in words is exact to its unit
+
+For any whole number of seconds from 1 to 10⁷, `durationWords` SHALL match `<n> <unit>[ <m> <smaller unit>]` with singular for 1, the first unit the largest non-zero one, and the printed number(s) SHALL equal the true quotient and remainder of the elapsed seconds. For a negative span or an unparseable time it SHALL return `null`.
+
+**Validates: Requirements 2.14, 2.18**
+
+### Property 11: The story stepper is ordered
+
+When `storySteps(session)` is not `null`, it SHALL return three strictly increasing indexes whose Steps are a failing test run, an applied edit and a passing test run.
+
+**Validates: Requirements 3.10, 3.11**
+
+### Property 12: Flags only for cited steps
+
+For any session and active finding, every Step that `flagsFor` flags SHALL hold at least one evidence seq of a finding with severity `error`, or of the active finding; and no Step outside those sets SHALL be flagged.
+
+**Validates: Requirements 4.29, 4.30**
+
+## Schema requests
+
+Items the viewer needs that `internal/export/schema.go` does not carry. The schema is not changed by this spec.
+
+1. **Guard events.** `EventKind` has no `guard` value and `ExportEvent` has no `message` member. The viewer reads `kind: "guard"`, `hook_event_name: "TelltaleGuard"` and `message` when an export carries them, and shows an export without them as it does today. The recorder is about to start exporting them. Until then guard rendering is verified by tests with hand-built events and by the checklist with a hand-edited export.
+2. **Findings named by a guard.** A guard event does not carry the indexes of the findings it named. The viewer lists the verdict findings whose `rule_id` text appears in `message` (Assumption A7).
+
+## Assumptions
+
+- **A1.** The unavailable rule is a fixed table by Step kind (see "The unavailable rule"). `exit_code` counts only when the Step has a `post` event, because a Step with only a PreToolUse has no result yet and is described by the chip "no result recorded".
+- **A2.** The Stamp shows `NO CHANGES` (space) for the machine value `NO_CHANGES`, as the design brief asked, while `docs/brief.md` says machine values stay plain. The machine value stays in `document.title`, the session picker and `verdictModel.label`. If this is wrong, change `stampWord` in one place.
+- **A3.** "Header bar" is not sticky. "Sticky under the header on wide screens" is read as: the detail panel stays in view 16 px below the top of the viewport while the page scrolls, at widths ≥ 1000 px.
+- **A4.** Slots are exactly 84 px, not "at least 84 px". Fixed width makes the geometry a pure function. A user cannot widen them.
+- **A5.** `session-start` and `session-end` are both a short vertical tick as asked, told apart by position (left of centre, right of centre) so that all shapes are pairwise different.
+- **A6.** The line is one `path` element. Gap shapes (cancelled edit, unknown exit code, unpaired) add `M` jumps inside it. Per-Slot colour comes from a hard-stop gradient, not extra paths. The UNVERIFIED heartbeat flare is a separate decorative overlay path built from the same tail points, because partial animation of one path is not possible with CSS alone.
+- **A7.** "The findings it named" in a guard message means verdict findings whose `rule_id` is a substring of the message. Nothing else links a guard event to findings today.
+- **A8.** The CSP conclusion stands on the policy text and current browser behaviour for CSSOM writes, but nothing here depends on the CSSOM exemption, because no `element.style` call is used.
+- **A9.** `firstSentence` cuts at the first `.`, `!` or `?` followed by whitespace or the end of the line. An abbreviation such as "e.g. " cuts early; the detail panel still shows the whole message.
+- **A10.** Paths are compared as text with `/` or `\` separators. No case folding, no `..` resolution.
+- **A11.** The facts "test runs" and "edits" count Steps (a paired Pre and Post is one), not events. A test run with an unavailable exit code adds `, U unknown`.
+- **A12.** The "Open export" button, the sample switch and the session switch replace the old drop box. The "No session loaded" text moves into `main` (`#empty`) and says the same as before; the checklist wording about the "drop area" is updated.
+- **A13.** The page-wide drop listens on `document` and prevents the default action only for drags that carry files. Dropping a file on a non-file target no longer makes the browser open the file.
+- **A14.** Above 150 Slots the line loses its drop-shadow glow (`strip--long`) to keep paint cost down. Very long sessions (thousands of Steps) make a very wide SVG; no virtualisation is attempted.
+- **A15.** Unsanitized exports on `localhost`, `127.0.0.1` or `[::1]` show the notice in the footer; on any other host the warning bar at the top. Using the host name only changes where a warning is shown, not how data loads (the heartbeat-viewer rule that data loading never branches on host name still holds).
+- **A16.** `internal/viewer/embed.go` is owned by another spec and does not exist at this commit. If it lists files by name, `favicon.svg` must be added there by that spec. This spec does not touch it.
+- **A17.** The Tick_Label glyphs `✓`, `✗` and `?` rely on system fonts; they are inside the `aria-hidden` visual label and the same information is in the accessible name.
+- **A18.** `.kiro/specs/viewer-design/.config.kiro` is created because the spec format needs it. It is left out of the single commit on purpose (the instruction was to commit the three spec documents only).
+
+## Amendments, 2026-12-02
+
+These changes follow Requirements 11 to 17. Where they differ from the text above, this section wins.
+
+### New pure module `outcome.js`
+
+All reading of the new export members lives in one file so that no other module guesses.
+
+| Function | Result |
+| --- | --- |
+| `testOutcome(step)` | `"passed"`, `"failed"` or `null`: `field(step, 'test_outcome')` for a `test_run` Step, `null` for any other kind and for any other value |
+| `isMaskedFailure(step)` | `testOutcome(step) === 'failed'` and `field(step, 'exit_code') === 0` |
+| `isCommandChange(step)` | kind `command` or `test_run`, `step.post` present, `step.post.counts_as_change === true` (A20) |
+| `isEditChange(step)` | kind `edit` and `field(step, 'applied') === true` |
+| `isChange(step)` | `isEditChange \|\| isCommandChange` |
+| `isEditStop(step)` | kind `edit` (any, as before) or `isCommandChange`; the stop of "Next edit" |
+| `changedFiles(step)` | the strings of `step.post.changed_files` when it is an array, else `null` |
+| `changeCount(files)` | `changed 1 file`, `changed N files`, or `changed files unavailable` when `files` is `null` or empty |
+
+`isFailingTest` and `isPassingTest` in `story.js` and every count in `verdict.js` call `testOutcome`. Nothing else reads `exit_code` of a test run, except the chip text "failed (exit N)", the accessible name and the guard.
+
+### Waveforms for a Command_Change
+
+Five new shapes join the table. Each is the amber edit stroke followed at once by the command's own shape, compressed to fit one 84 px slot. A wave may now carry `tones`, a list of `[x, tone]` pairs: the gradient changes colour hard at each `x`.
+
+| Shape id | Points (slot-local, y up is negative) | Tones | Gap |
+| --- | --- | --- | --- |
+| `change-command` | (0,0) (10,0) (14,22) (19,-36) (24,0) (28,0) (32,-34) (56,-34) (60,0) (84,0) | 0 edit, 26 base | none |
+| `change-command-fail` | (0,0) (6,0) (10,22) (15,-36) (20,0) (22,0) (26,-34) (44,-34) (48,0) (52,20) (62,20) (68,0) (84,0) | 0 edit, 22 bad | none |
+| `change-test-pass` | (0,0) (18,0) (22,26) (28,-40) (34,0) (38,0) (43,8) (52,-88) (61,14) (66,0) (84,0) | 0 edit, 36 ok | none |
+| `change-test-fail` | (0,0) (2,0) (6,22) (11,-36) (16,0) (18,0) (22,8) (28,-80) (33,-24) (38,-70) (44,52) (49,-14) (54,30) (60,0) (84,0) | 0 edit, 17 bad | none |
+| `change-test-unknown` | (0,0) (18,0) (22,26) (28,-40) (34,0) (38,0) (43,8) (52,-84) (60,-84,gap) (67,14) (72,0) (84,0) | 0 edit, 36 base | one |
+
+`beatFor` picks the shape: an unpaired Step keeps its unpaired shape; otherwise a Command_Change gives `change-` plus the shape it would have had (`command`, `command-fail`, `test-pass`, `test-fail`, `test-unknown`). `beatFor` also returns `changed: true` and `tag` unchanged; the DOM puts the pencil `✎` in its own `aria-hidden` span before the tag. A test run's shape comes from `testOutcome`: passed `test-pass`, failed `test-fail`, `null` `test-unknown`.
+
+Accessible name: `Step N, kind, outcome` plus `, changed N files` or `, changed files unavailable`. A test run's outcome text is `passed`, `failed` or `result unavailable`, with `, exit code N` after `passed` and `failed` when the code is known.
+
+### Row chips
+
+`chipsFor` order: outcome chip, `cached`, then the change chip. A test run: `passed` (ok), `failed (exit N)` or `failed` (bad), `result unavailable` (muted, unavailable) when the Step has a result event and no outcome. A command keeps `exit N` and `exit unavailable`. The change chip is `changeCount(files)` with tone `edit`; `changed files unavailable` is muted and marked unavailable. `unavailableFields` for a test run becomes `command` and `test_outcome` (outcome only with a result event); a Command_Change with no files adds `changed_files`.
+
+### Verdict, facts and story
+
+- `factsModel`: the `edits` fact becomes `changes`, label `changes`, value `N (A by edit tool, B by command)`. The `tests` fact counts `passed`, `failed` and `unknown` by `testOutcome`. The `project` fact has `hidden: true` and value `hidden in this export` when `cwd` is `"$PROJECT"`; the DOM puts it in `.hidden-value` (muted italic).
+- `verifiedLine`: last Change_Step `c`, last test run `t`; both set, `t >= c`, `testOutcome(t) === 'passed'`. `t === c` is the combined case (Requirement 12.9) and the model marks it `same: true`.
+- `storyPlan(session)` in `story.js` returns `{ indexes, labels }` or `null`, and `storySteps` returns its `indexes`. Only `VERIFIED` sessions have a plan. For the first failing test `i` that has a Change_Step `j` after it: if `j` is also a passing test, the plan is `[i, j]` with the labels `1 The failing test`, `2 The fix and rerun`; else the plan needs a passing test `k` after `j` and is `[i, j, k]` with the old three labels. If no failing test starts a plan, the first Step that is both a Command_Change and a passing test gives `[j]` with `1 The fix and rerun`. `nextEditLink` goes from a failing test to the next Change_Step; `nextRerunLink` goes from a Change_Step that is not itself a test run to the next test run.
+- `initialSelection(session)` in `story.js` is pure: UNVERIFIED gives `findingTarget` of the first `error` finding, else of the first finding with evidence in a Step, else `0`; VERIFIED gives `storyPlan.indexes[0]`, else the last Change_Step, else `0`; NO_CHANGES and any other label give `0`; no Steps give `null`. `app.js` calls it in `setActiveSession`.
+
+### Step numbers
+
+`verdictModel` evidence entries gain `stepNumber` (the Step's `stepNumber`, `null` when missing) and `label` (`step N`, or `event not in this export`). The DOM shows `Evidence: step 4, step 5` with one link per distinct Step. `seq` is read only by `detail.js` in Record_Details.
+
+### Strip layout
+
+CSS decides the widths and the DOM stays free of inline style. `.strip` is a flex row with `min-width: 100%` and `width: max-content`. `.slot` is `flex: 1 1 0; min-width: 84px; max-width: 132px`. One `.tail` element after the slots is `flex: 4 1 0; min-width: 336px` and holds the tail label. The browser then does what Requirement 14 asks: Slots share the spare width up to 132 px, the tail takes the rest, and below 84 px per Slot the Strip is wider than the panel and scrolls.
+
+The SVG is drawn from the same rule in pure code, `layoutFor(viewportWidth, stepCount)`:
+
+```
+slot = clamp(viewportWidth / (stepCount + 4), 84, 132)
+width = max(viewportWidth, (stepCount + 4) * 84)       when it fits: exactly viewportWidth
+tailWidth = width - stepCount * slot
+tailSlots = floor(tailWidth / slot)                    at least 4
+beat = tailWidth / tailSlots                           each tail beat, between one and two slots wide
+```
+
+`assemble(shapes, tailKind, tailSlots, slotWidth = 84, beatWidth = slotWidth)` stretches every Waveform's x by `slotWidth / 84` (or `beatWidth / 84` in the tail). Marks keep their size and move with the slot centre. `tailSlotsFor(viewportWidth, stepCount)` returns `layoutFor(...).tailSlots`; `scrollLeftFor` takes the slot width as a fourth argument. `trace.js` measures the scroll area's inner width (`getBoundingClientRect().width` minus the 2 px border, floored), calls `layoutFor`, builds the SVG, and rebuilds only the SVG when a `ResizeObserver` reports a new width.
+
+Rows inside the Strip: the plot area is 160 px (`PLOT_HEIGHT`); under it the label row is 52 px: step number (13 px), Kind_Tag (11 px, `letter-spacing: 0.08em`, muted), glyph. The tail label sits in the same row. The scroll area has no fixed height: it is 212 px of content plus the scrollbar below it, so the scrollbar never covers a label. The panel loses its fixed 224 px height.
+
+Scrollbars: `:root` sets `color-scheme: dark`; every element sets `scrollbar-width: thin; scrollbar-color: var(--control) var(--glass)`; `::-webkit-scrollbar` rules (10 px, track `--glass`, thumb `--control` with a 2 px `--glass` border) cover older WebKit. No new token is needed.
+
+### Detail panel
+
+- `titleFor` for kind `guard` returns `Step N · Guard · Tell-Tale spoke`. The row text still uses the first sentence of the message.
+- `parseOutput(text)` in `detail.js` (pure): `/^Output:\n([\s\S]*)\n\nExit Code: (-?\d+)\s*$/` gives `{ output, exitCode }` with trailing newlines of `output` removed; no match gives `{ output: text, exitCode: null, wrapped: false }`. Only command and test-run output is parsed; a `read_file` response is shown as it is. An empty output shows "No output." in the muted style.
+- `detailModel` gains `output` (`{ text, wrapped }`), `maskedFailure`, `changedFiles` (`null` or the array) and `changeChip`, and `raw` entries gain `toolResponse`. Record details shows `tool_response` as the raw string.
+- Order in a command's main block: the masked-failure line, the command line, "Files changed by this command" with the list, then the output block.
+- The guard block adds `p.guard-note` under the quotation.
+
+### Samples
+
+`sample/index.json`, one entry per line so that replacing one is a one-line change:
+
+```json
+[
+  {"label": "Fixed and proven", "description": "Kiro saw the test fail, fixed the bug and ran the tests again.", "file": "median-fix.export.json"},
+  {"label": "Said done, never tested", "description": "Kiro changed the code and stopped. Nothing shows the change works.", "file": "untested.export.json"},
+  {"label": "Caught at the door", "description": "Kiro tried to finish without testing. Tell-Tale spoke up.", "file": "caught.export.json"}
+]
+```
+
+When the recordings arrive, the first line's `file` becomes `proven.export.json`. `loadInitial(fetchFn, setStatus, warn = console.warn)` reads every listed file, validates it, skips and warns about each file that is missing or invalid, and returns only the readable entries as `samples` (with `description`). It loads the first readable one. `sourceNote(session)` in `errors.js` is pure: `Sample: LABEL. DESCRIPTION`, `Sample: LABEL.` without a description, `Sample session` when the label is unknown, and an empty string for a file the user opened.
+
+### Existing tests that must change, and why
+
+| Test | Change | Reason |
+| --- | --- | --- |
+| All tests that read `sample/median-fix.export.json` and expect pass or fail from an exit code (`rows`, `story`, `verdict`, `beats`, `ecg`, `nav`, `detail`, `sessions`) | Read the sample through `withOutcomes` in `test/fixtures.mjs`, which adds `test_outcome` from `exit_code`, `counts_as_change: false` and `changed_files: null` | The sample predates the members; the viewer now reads `test_outcome` only. The sample file itself is a byte copy of a Go fixture and stays as it is |
+| Hand-built test run events in `rows`, `beats`, `story`, `nav` tests | Gain `test_outcome` next to `exit_code` | Same |
+| `ecg.test.mjs`: `tailSlotsFor`, `assemble` width tests, Property 7 | New minimum tail of 4, `layoutFor` rules, widths in the grown-slot case | Requirement 14 |
+| `beats.test.mjs`: shape count, Property 4 | The new shapes and the outcome-based test shapes | Requirements 11 and 12 |
+| `verdict.test.mjs`: facts example, `verifiedLine`, evidence model | `changes` fact, `same` flag, `stepNumber` and `label` | Requirements 12 and 13 |
+| `story.test.mjs`: Property 11 | Generator carries `test_outcome`; combined-step cases added | Requirement 12 |
+| `shell.test.mjs`: sample index test | Three entries with `description` | Requirement 17 |
+| `theme.test.mjs`: content width | 1320 px | Requirement 16.3 |
+| `safety.test.mjs`: checklist topics | `1320 px` replaces `1240 px` | Requirement 16.3 |
+| `detail.test.mjs`, `rows.test.mjs`: guard title | `Step N · Guard · Tell-Tale spoke` | Requirement 15.1 |
+
+### Correctness properties added
+
+- **Property 13: Outcome decides the test run.** For random test runs with random `exit_code` and `test_outcome`, the shape, chip, glyph, fact count and story use `test_outcome` only: changing `exit_code` while keeping `test_outcome` never changes them (except the number inside "failed (exit N)").
+- **Property 14: A change is a change.** For random step lists, `target('edit', …)` stops exactly on the Steps for which `isEditStop` is true, and the `changes` fact equals A plus B.
+- **Property 15: The strip fits or scrolls.** For random widths and step counts, `layoutFor` gives `width === viewportWidth` when `(n + 4) * 84 <= viewportWidth`, else `(n + 4) * 84`; the slot is between 84 and 132; `tailSlots >= 4`; `n * slot + tailWidth === width`.
+- **Property 16: Combined waveforms stay well formed.** Every new shape starts at `[0,0]`, ends at `[84,0]`, has non-decreasing x, y in `[-90, 54]`, and is different from every other shape.
+- **Property 17: Output unwrapping loses nothing.** For random output texts and exit codes, `parseOutput('Output:\n' + t + '\n\nExit Code: ' + n)` gives `t` (without trailing newlines) and `n`.
+- **Property 18: No seq on the page.** For random sessions, no string in the `verdictModel` findings, `factsModel`, `rowViewModel` or `titleFor` output contains the text `seq`.
+
+### Assumptions added
+
+- **A19 to A22**: see the requirements amendments.
+- **A23.** The middle story part keeps the text "The edit" for a Command_Change. The label of a part is not worth a second wording; the chip and the pencil glyph already say a command made the change.
+- **A24.** A cancelled edit still stops "Next edit" (as before) but is not a Change_Step.
+- **A25.** The initial selection is silent apart from the polite announcement that every selection already makes.
+- **A26.** Samples are probed with a full fetch of each listed file at load. They are small, and the browser cache answers the second fetch when the user picks one.
+- **A27.** Until `proven.export.json` exists, the first sample is the old `median-fix` export. It has no `test_outcome`, so by A19 its two test runs read "result unavailable" and the page shows VERIFIED with no story. This is a known gap that the replacement of one line of `index.json` closes.

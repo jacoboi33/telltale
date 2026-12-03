@@ -1,0 +1,414 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  verdictModel, findingTarget, findingMarks, pageTitle, VERDICT_PHRASES,
+  stampWord, factsModel, verifiedLine, flagsFor, isLocalHost, unsanitizedPlacement, noticesModel,
+} from '../js/verdict.js';
+import { mulberry32, int, pick } from './rng.mjs';
+import { sample as loadSample, sessionOf, fixture } from './fixtures.mjs';
+import { beatFor } from '../js/beats.js';
+import { titleFor, rowViewModel } from '../js/rows.js';
+import { announcement } from '../js/evidence.js';
+
+// The sample with the recorder members (test_outcome, counts_as_change, changed_files) added.
+const sample = loadSample();
+function withVerdict(patch, top = {}) {
+  return sessionOf({ ...sample, ...top, verdict: { ...sample.verdict, ...patch } });
+}
+const finding = (evidence, extra = {}) => ({
+  rule_id: 'edits_after_last_test', severity: 'error', explanation: 'Edited after the last test.', evidence, ...extra,
+});
+
+test('VERIFIED shows the label, the at-rest phrase and a summary', () => {
+  const m = verdictModel(sessionOf(sample), null);
+  assert.equal(m.label, 'VERIFIED');
+  assert.equal(m.known, true);
+  assert.equal(m.phrase, 'the heart is at rest');
+  assert.equal(m.summary, sample.verdict.summary);
+  assert.equal(m.unknownNote, null);
+});
+
+test('UNVERIFIED and NO_CHANGES phrases, distinct icon shapes for all three', () => {
+  const u = verdictModel(withVerdict({ verdict: 'UNVERIFIED' }), null);
+  const n = verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null);
+  const v = verdictModel(sessionOf(sample), null);
+  assert.equal(u.phrase, 'the heart is still beating');
+  assert.equal(n.phrase, 'nothing was changed');
+  assert.equal(new Set([u.icon, n.icon, v.icon]).size, 3);
+  assert.deepEqual(Object.keys(VERDICT_PHRASES).sort(), ['NO_CHANGES', 'UNVERIFIED', 'VERIFIED']);
+});
+
+test('an unknown label is shown as received with a note and no phrase', () => {
+  const m = verdictModel(withVerdict({ verdict: 'MAYBE' }), null);
+  assert.equal(m.label, 'MAYBE');
+  assert.equal(m.known, false);
+  assert.equal(m.unknownNote, 'unknown verdict label');
+  assert.equal(m.phrase, null);
+  assert.equal(m.icon, 'unknown');
+  assert.ok(m.findings.length === 0);
+});
+
+test('the page title includes the verdict label, also an unknown one', () => {
+  assert.match(pageTitle(sessionOf(sample)), /VERIFIED/);
+  assert.match(pageTitle(withVerdict({ verdict: 'MAYBE' })), /MAYBE/);
+  assert.match(pageTitle(null), /Tell-Tale/);
+});
+
+test('session details: id, project, first and last seen with a UTC offset', () => {
+  const m = verdictModel(sessionOf(sample), null);
+  assert.equal(m.sessionId, sample.session.session_id);
+  assert.equal(m.project, sample.session.cwd);
+  assert.match(m.firstSeen, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC[+-]\d{2}:\d{2}$/);
+  assert.match(m.lastSeen, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC[+-]\d{2}:\d{2}$/);
+});
+
+test('a null project or time shows as unavailable text, not a guess', () => {
+  const exp = { ...sample, session: { ...sample.session, cwd: null, first_seen: null } };
+  const m = verdictModel(sessionOf(exp), null);
+  assert.equal(m.project, null);
+  assert.equal(m.firstSeen, null);
+});
+
+test('not sanitized shows the note and no redaction count; sanitized shows the count', () => {
+  const a = verdictModel(sessionOf({ ...sample, sanitized: false, redactions: 0 }), null);
+  assert.equal(a.sanitizedNote, 'This export is not sanitized and may contain paths and secrets');
+  assert.equal(a.redactions, null);
+  const b = verdictModel(sessionOf({ ...sample, sanitized: true, redactions: 7 }), null);
+  assert.equal(b.sanitizedNote, null);
+  assert.equal(b.redactions, 7);
+});
+
+test('pairing warning appears only when pairings were ignored', () => {
+  assert.equal(verdictModel(sessionOf(sample), null).pairingsWarning, null);
+  const exp = { ...sample, pairings: [...sample.pairings, { pre_seq: 999, post_seq: 1000 }, { pre_seq: 998, post_seq: 3 }] };
+  assert.equal(verdictModel(sessionOf(exp), null).pairingsWarning, '2 pairing(s) ignored');
+});
+
+test('no findings shows "No findings"', () => {
+  const m = verdictModel(sessionOf(sample), null);
+  assert.equal(m.noFindings, 'No findings');
+  assert.deepEqual(m.findings, []);
+});
+
+test('findings are numbered from 1 in export order with rule, severity, explanation', () => {
+  const s = withVerdict({
+    verdict: 'UNVERIFIED',
+    findings: [finding([10]), finding([5], { rule_id: 'last_test_failed', severity: 'warning', explanation: 'second' })],
+  });
+  const m = verdictModel(s, null);
+  assert.equal(m.noFindings, null);
+  assert.deepEqual(m.findings.map((f) => f.number), [1, 2]);
+  assert.equal(m.findings[1].ruleId, 'last_test_failed');
+  assert.equal(m.findings[1].severity, 'warning');
+  assert.equal(m.findings[1].explanation, 'second');
+});
+
+test('each evidence seq links to its owning step; a seq in no step is plain text', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5, 4242])] });
+  const [f] = verdictModel(s, null).findings;
+  const owner = s.steps.findIndex((st) => st.seqs.includes(5));
+  assert.deepEqual(f.evidence[0], { seq: 5, stepIndex: owner, stepNumber: owner + 1, label: `step ${owner + 1}`, missing: null });
+  assert.deepEqual(f.evidence[1], { seq: 4242, stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' });
+});
+
+test('evidenceLinks name the step, once per step, and a seq in no step as plain text', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5, 4242])] });
+  const [f] = verdictModel(s, null).findings;
+  assert.deepEqual(f.evidenceLinks, [
+    { stepIndex: 2, stepNumber: 3, label: 'step 3', missing: null },
+    { stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' },
+  ]);
+  const masked = sessionOf(fixture('masked-failure'));
+  const [g] = verdictModel(masked, null).findings;
+  assert.deepEqual(g.evidence.map((e) => e.seq), [5, 6], 'two events of one step');
+  assert.deepEqual(g.evidenceLinks.map((e) => e.label), ['step 4'], 'one link, not "step 4, step 4"');
+  const many = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([9001, 5, 9002, 10, 13])] });
+  assert.deepEqual(verdictModel(many, null).findings[0].evidenceLinks.map((e) => e.label), ['event not in this export', 'step 3', 'step 5', 'step 6']);
+});
+
+// Feature: viewer-design, Property 18: No seq on the page
+test('Property 18: no text a person reads names a seq (seeded)', () => {
+  const SEQS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 4242];
+  for (let i = 0; i < 150; i++) {
+    const seed = 1800 + i;
+    const rng = mulberry32(seed);
+    const exp = pick(rng, [sample, fixture('masked-failure'), fixture('change-by-command'), fixture('tracking-limited')]);
+    const findings = Array.from({ length: int(rng, 0, 4) }, () => finding(Array.from({ length: int(rng, 0, 5) }, () => pick(rng, SEQS)), { severity: pick(rng, ['error', 'note']) }));
+    const s = sessionOf({ ...exp, verdict: { ...exp.verdict, verdict: pick(rng, ['VERIFIED', 'UNVERIFIED']), findings } });
+    const m = verdictModel(s, int(rng, 0, 3) === 0 ? null : 0);
+    const shown = [
+      ...m.findings.flatMap((f) => f.evidenceLinks.map((l) => l.label)),
+      ...m.facts.flatMap((f) => [f.label, f.value, f.title]),
+      m.noFindingsLine?.text,
+      ...s.steps.flatMap((st) => [beatFor(st).accessibleName, titleFor(st, '/work/toy-go'), announcement(st), ...rowViewModel(st, '/work/toy-go').chips.map((c) => c.text)]),
+    ].filter((t) => typeof t === 'string');
+    for (const t of shown) assert.ok(!/\bseq\b/i.test(t), `seed ${seed}: "${t}"`);
+    for (const f of m.findings) for (const l of f.evidenceLinks) assert.match(l.label, /^(step [1-9]\d*|event not in this export)$/, `seed ${seed}`);
+  }
+});
+
+test('a permission seq links to the step that owns it', () => {
+  const perm = sample.events.find((e) => e.kind === 'permission');
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([perm.seq])] });
+  const [f] = verdictModel(s, null).findings;
+  assert.equal(f.evidence[0].stepIndex, s.steps.findIndex((st) => st.seqs.includes(perm.seq)));
+  assert.notEqual(f.evidence[0].stepIndex, null);
+});
+
+test('active finding is flagged in the model', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5]), finding([10])] });
+  const m = verdictModel(s, 1);
+  assert.deepEqual(m.findings.map((f) => f.active), [false, true]);
+});
+
+test('findingTarget picks the earliest step holding any evidence seq', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([13, 4242, 5])] });
+  const want = Math.min(...[13, 5].map((q) => s.evidence.get(q)));
+  assert.equal(findingTarget(s, 0), want);
+});
+
+test('findingTarget is null when no evidence is in any step, or the finding is absent', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([4242]), finding([])] });
+  assert.equal(findingTarget(s, 0), null);
+  assert.equal(findingTarget(s, 1), null);
+  assert.equal(findingTarget(s, 5), null);
+  assert.equal(findingTarget(s, null), null);
+});
+
+test('findingMarks maps every evidence step to "finding N", and is empty with no active finding', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5, 10, 4242]), finding([13])] });
+  const marks = findingMarks(s, 0);
+  assert.deepEqual([...marks.keys()].sort((a, b) => a - b), [s.evidence.get(5), s.evidence.get(10)].sort((a, b) => a - b));
+  for (const label of marks.values()) assert.equal(label, 'finding 1');
+  assert.equal(findingMarks(s, null).size, 0);
+  assert.equal(findingMarks(s, 9).size, 0);
+  assert.equal(findingMarks(null, 0).size, 0);
+});
+
+test('markup in recorded strings stays plain model data', () => {
+  const evil = '<img src=x onerror=alert(1)>';
+  const s = withVerdict({ verdict: evil, summary: evil, findings: [finding([5], { explanation: evil, rule_id: evil })] });
+  const m = verdictModel(s, null);
+  assert.equal(m.label, evil);
+  assert.equal(m.findings[0].explanation, evil);
+  assert.equal(m.known, false);
+});
+
+test('stampWord: the three labels, and the received text for an unknown one', () => {
+  assert.equal(stampWord('VERIFIED'), 'VERIFIED');
+  assert.equal(stampWord('UNVERIFIED'), 'UNVERIFIED');
+  assert.equal(stampWord('NO_CHANGES'), 'NO CHANGES');
+  assert.equal(stampWord('MAYBE'), 'MAYBE');
+  assert.equal(stampWord('toString'), 'toString');
+});
+
+test('verdictModel adds stampWord, facts, noFindingsLine, unsanitized and severityClass', () => {
+  const m = verdictModel(sessionOf(sample), null);
+  assert.equal(m.stampWord, 'VERIFIED');
+  assert.equal(m.facts.length, 7);
+  assert.equal(m.unsanitized, sample.sanitized === false);
+  assert.equal(verdictModel(sessionOf({ ...sample, sanitized: true }), null).unsanitized, false);
+  assert.equal(m.noFindings, 'No findings');
+  assert.match(m.noFindingsLine.text, /^No findings\. The last change \(step 5\) was followed by a passing test run \(step 6\)\.$/);
+  assert.equal(verdictModel(sessionOf({ ...sample, sanitized: false }), null).unsanitized, true);
+  assert.equal(verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null).stampWord, 'NO CHANGES');
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5]), finding([5], { severity: 'warning' }), finding([5], { severity: 'note' }), finding([5], { severity: 'odd' })] });
+  const m2 = verdictModel(s, null);
+  assert.deepEqual(m2.findings.map((f) => f.severityClass), ['error', 'warning', 'note', 'unknown']);
+  assert.equal(m2.noFindingsLine, null);
+});
+
+test('noFindingsLine is plain "No findings." when the verified line cannot be built', () => {
+  const m = verdictModel(withVerdict({ verdict: 'NO_CHANGES' }), null);
+  assert.deepEqual(m.noFindingsLine, { text: 'No findings.', links: null });
+  const u = verdictModel(withVerdict({ verdict: 'UNVERIFIED' }), null);
+  assert.equal(u.noFindingsLine.text, 'No findings.');
+});
+
+test('factsModel on the sample', () => {
+  const f = Object.fromEntries(factsModel(sessionOf(sample)).map((x) => [x.key, x]));
+  assert.deepEqual(factsModel(sessionOf(sample)).map((x) => x.key), ['project', 'session', 'started', 'duration', 'steps', 'tests', 'changes']);
+  assert.equal(f.project.value, 'toy-go');
+  assert.equal(f.project.title, '/work/toy-go');
+  assert.equal(f.session.value, 'sess_bb0504ed');
+  assert.equal(f.session.title, sample.session.session_id);
+  assert.equal(f.session.copy, sample.session.session_id);
+  assert.match(f.started.value, /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2} UTC[+-]\d{2}:\d{2}$/);
+  assert.equal(f.duration.value, '10 seconds');
+  assert.equal(f.steps.value, '8');
+  assert.equal(f.tests.value, '2 (1 passed, 1 failed)');
+  assert.equal(f.changes.value, '1 (1 by edit tool, 0 by command)');
+  assert.equal(f.label, undefined);
+  assert.equal(factsModel(sessionOf(sample))[0].label, 'project');
+  assert.equal(factsModel(sessionOf(sample))[5].label, 'test runs');
+  assert.equal(factsModel(sessionOf(sample))[6].label, 'changes');
+});
+
+test('factsModel: null cwd, id or times give null values; project takes the last non-empty segment', () => {
+  const a = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: null, first_seen: null, session_id: null } }));
+  const by = Object.fromEntries(a.map((x) => [x.key, x]));
+  assert.equal(by.project.value, null);
+  assert.equal(by.session.value, null);
+  assert.equal(by.started.value, null);
+  assert.equal(by.duration.value, null);
+  assert.equal(by.session.copy, null);
+  const w = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: 'C:\\work\\app\\' } }));
+  assert.equal(w[0].value, 'app');
+  const bad = factsModel(sessionOf({ ...sample, session: { ...sample.session, last_seen: 'nope' } }));
+  assert.equal(bad[3].value, null);
+});
+
+test('factsModel: a test run without an outcome counts as unknown', () => {
+  const exp = { ...sample, events: sample.events.map((e) => (e.seq === 5 ? { ...e, test_outcome: null } : e)) };
+  const tests = factsModel(sessionOf(exp)).find((x) => x.key === 'tests');
+  assert.equal(tests.value, '2 (1 passed, 0 failed), 1 unknown');
+  const bare = factsModel(sessionOf({ ...sample, events: sample.events.map((e) => ({ ...e, test_outcome: undefined })) }));
+  assert.equal(bare.find((x) => x.key === 'tests').value, '2 (0 passed, 0 failed), 2 unknown', 'an export without test_outcome: the exit code is no fallback');
+});
+
+test('verifiedLine on the sample, and null when the last test failed or no applied edit exists', () => {
+  const v = verifiedLine(sessionOf(sample));
+  assert.equal(v.edit.number, 5);
+  assert.equal(v.test.number, 6);
+  assert.equal(v.edit.index, 4);
+  assert.equal(v.test.index, 5);
+  assert.equal(v.same, false);
+  const failed = { ...sample, events: sample.events.map((e) => (e.seq === 13 ? { ...e, exit_code: 1, test_outcome: 'failed' } : e)) };
+  assert.equal(verifiedLine(sessionOf(failed)), null);
+  const cancelled = { ...sample, events: sample.events.map((e) => (e.seq === 10 ? { ...e, applied: false } : e)) };
+  assert.equal(verifiedLine(sessionOf(cancelled)), null);
+});
+
+test('outcome and change counts on the hand-written fixtures', () => {
+  const by = (name) => Object.fromEntries(factsModel(sessionOf(fixture(name))).map((x) => [x.key, x.value]));
+  assert.equal(by('change-by-command').tests, '2 (1 passed, 1 failed)');
+  assert.equal(by('change-by-command').changes, '1 (0 by edit tool, 1 by command)');
+  assert.equal(by('masked-failure').tests, '2 (0 passed, 1 failed), 1 unknown', 'a masked failure counts as failed');
+  assert.equal(by('masked-failure').changes, '1 (0 by edit tool, 1 by command)');
+  assert.equal(by('tracking-limited').tests, '1 (0 passed, 0 failed), 1 unknown');
+  assert.equal(by('sanitized').tests, '0 (0 passed, 0 failed)');
+});
+
+test('a command change counts with an applied edit in the changes fact (Property 14)', () => {
+  const exp = fixture('change-by-command');
+  const edit = { seq: 90, hook_event_name: 'PostToolUse', kind: 'edit', applied: true, exit_code: null, path: '/work/toy-go/a.go' };
+  const both = { ...exp, events: [...exp.events, edit] };
+  const f = factsModel(sessionOf(both)).find((x) => x.key === 'changes');
+  assert.equal(f.value, '2 (1 by edit tool, 1 by command)');
+});
+
+test('verifiedLine: a command that changed the code and ran the passing tests is one step', () => {
+  const v = verifiedLine(sessionOf(fixture('change-by-command')));
+  assert.deepEqual(v, { edit: { index: 3, number: 4 }, test: { index: 3, number: 4 }, same: true });
+});
+
+test('verifiedLine: a command change followed by a separate passing test run', () => {
+  const exp = fixture('change-by-command');
+  const events = exp.events.map((e) => (e.seq === 5 || e.seq === 6 ? { ...e, kind: 'command', is_test_run: false, test_outcome: null } : e));
+  const pre = { ...exp.events[2], seq: 90 };
+  const post = { ...exp.events[3], seq: 91, test_outcome: 'passed', exit_code: 0 };
+  const s = sessionOf({ ...exp, events: [...events, pre, post], pairings: [...exp.pairings, { pre_seq: 90, post_seq: 91 }] });
+  assert.deepEqual(verifiedLine(s), { edit: { index: 3, number: 4 }, test: { index: 6, number: 7 }, same: false });
+  const m = verdictModel(s, null);
+  assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) was followed by a passing test run (step 7).');
+});
+
+test('verifiedLine is null when the last test run has no outcome or a masked failure', () => {
+  assert.equal(verifiedLine(sessionOf(fixture('masked-failure'))), null);
+  assert.equal(verifiedLine(sessionOf(fixture('tracking-limited'))), null);
+});
+
+test('noFindingsLine for a change that also ran the tests', () => {
+  const m = verdictModel(sessionOf(fixture('change-by-command')), null);
+  assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) also ran the tests, and they passed.');
+  assert.equal(m.noFindingsLine.links.same, true);
+});
+
+test('findings with TEST_ORDER_UNKNOWN and CHANGE_TRACKING_LIMITED render like any finding', () => {
+  const m = verdictModel(sessionOf(fixture('tracking-limited')), null);
+  assert.deepEqual(m.findings.map((f) => [f.ruleId, f.severityClass]), [['TEST_ORDER_UNKNOWN', 'error'], ['CHANGE_TRACKING_LIMITED', 'note']]);
+  assert.equal(m.noFindingsLine, null);
+});
+
+test('isLocalHost and unsanitizedPlacement', () => {
+  for (const h of ['localhost', '127.0.0.1', '[::1]']) assert.equal(isLocalHost(h), true, h);
+  assert.equal(isLocalHost('example.com'), false);
+  assert.equal(isLocalHost(''), false);
+  assert.equal(unsanitizedPlacement(true, 'example.com'), 'top');
+  assert.equal(unsanitizedPlacement(true, 'localhost'), 'footer');
+  assert.equal(unsanitizedPlacement(false, 'example.com'), 'none');
+  assert.equal(unsanitizedPlacement(false, 'localhost'), 'none');
+});
+
+test('flagsFor: error findings flag their steps, the active finding flags whatever its severity', () => {
+  const s = withVerdict({
+    verdict: 'UNVERIFIED',
+    findings: [finding([5]), finding([10], { severity: 'warning' }), finding([13], { severity: 'note' })],
+  });
+  const at = (seq) => s.evidence.get(seq);
+  const none = flagsFor(s, null);
+  assert.deepEqual([...none.keys()], [at(5)]);
+  assert.deepEqual(none.get(at(5)), [{ number: 1, active: false }]);
+  const act = flagsFor(s, 1);
+  assert.deepEqual(act.get(at(10)), [{ number: 2, active: true }]);
+  const both = flagsFor(s, 0);
+  assert.deepEqual(both.get(at(5)), [{ number: 1, active: true }]);
+  assert.equal(flagsFor(null, 0).size, 0);
+});
+
+test('Property 12: flags only for cited steps (seeded)', () => {
+  const SEQS = [1, 3, 5, 6, 8, 10, 11, 13, 14, 15, 4242];
+  const SEVERITIES = ['error', 'warning', 'note', 'odd'];
+  for (let i = 0; i < 150; i++) {
+    const seed = 1200 + i;
+    const rng = mulberry32(seed);
+    const findings = Array.from({ length: int(rng, 0, 5) }, () => finding(Array.from({ length: int(rng, 0, 4) }, () => pick(rng, SEQS)), { severity: pick(rng, SEVERITIES) }));
+    const s = withVerdict({ verdict: 'UNVERIFIED', findings });
+    const active = findings.length === 0 || int(rng, 0, 3) === 0 ? null : int(rng, 0, findings.length - 1);
+    const want = new Set();
+    findings.forEach((f, n) => {
+      if (f.severity !== 'error' && n !== active) return;
+      for (const q of f.evidence) if (s.evidence.has(q)) want.add(s.evidence.get(q));
+    });
+    const got = flagsFor(s, active);
+    assert.deepEqual([...got.keys()].sort((a, b) => a - b), [...want].sort((a, b) => a - b), `seed ${seed}`);
+    for (const [, list] of got) {
+      const numbers = list.map((x) => x.number);
+      assert.deepEqual(numbers, [...numbers].sort((a, b) => a - b), `seed ${seed} finding order`);
+      assert.equal(new Set(numbers).size, numbers.length, `seed ${seed} no duplicates`);
+      for (const x of list) assert.equal(x.active, x.number - 1 === active, `seed ${seed}`);
+    }
+  }
+});
+
+test('noticesModel: sanitized export puts the redactions count in the footer', () => {
+  const s = sessionOf({ ...sample, sanitized: true, redactions: 4 });
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['4 redactions'] });
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 1 }), 'example.com').footer, ['1 redaction']);
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 0 }), 'example.com').footer, ['0 redactions']);
+});
+
+test('noticesModel: unsanitized export goes to the footer on localhost and the top bar elsewhere', () => {
+  const s = sessionOf({ ...sample, sanitized: false });
+  const text = 'This export is not sanitized and may contain paths and secrets';
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: [text] });
+  assert.deepEqual(noticesModel(s, 'example.com'), { warning: text, footer: [] });
+});
+
+test('noticesModel: ignored pairings add a footer warning; no session gives nothing', () => {
+  const s = sessionOf({ ...sample, sanitized: true, redactions: 0 });
+  s.ignoredPairings = 2;
+  assert.deepEqual(noticesModel(s, 'example.com').footer, ['0 redactions', '2 pairing(s) ignored']);
+  assert.deepEqual(noticesModel(undefined, 'localhost'), { warning: null, footer: [] });
+});
+
+test('a sanitized project ($PROJECT) is "hidden in this export", a path with it is kept as it is', () => {
+  const hidden = factsModel(sessionOf(fixture('sanitized')))[0];
+  assert.deepEqual([hidden.key, hidden.value, hidden.hidden, hidden.title], ['project', 'hidden in this export', true, null]);
+  const inside = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: '$PROJECT/mathx' } }))[0];
+  assert.deepEqual([inside.value, inside.hidden, inside.title], ['mathx', false, '$PROJECT/mathx']);
+  const plain = factsModel(sessionOf(sample))[0];
+  assert.equal(plain.hidden, false);
+  const none = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: null } }))[0];
+  assert.deepEqual([none.value, none.hidden], [null, false], 'a missing project is "unavailable", not "hidden"');
+});

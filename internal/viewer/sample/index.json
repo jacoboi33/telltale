@@ -1,0 +1,5 @@
+[
+  {"label": "Fixed and proven", "description": "Kiro saw the test fail, fixed the bug and ran the tests again.", "file": "median-fix.export.json"},
+  {"label": "Said done, never tested", "description": "Kiro changed the code and stopped. Nothing shows the change works.", "file": "untested.export.json"},
+  {"label": "Caught at the door", "description": "Kiro tried to finish without testing. Tell-Tale spoke up.", "file": "caught.export.json"}
+]
