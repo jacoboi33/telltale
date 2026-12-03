@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T07:07:53.647629Z",
+  "exported_at": "2026-12-03T07:31:21.260385Z",
   "tool": {
     "name": "telltale",
     "version": "0.1.0"
@@ -38,6 +38,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -68,6 +69,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -103,6 +105,7 @@
       "reason": null,
       "path": null,
       "command": "go test ./... 2\u003e\u00261 | head -30; cat mathx/median.go",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -146,6 +149,7 @@
       "reason": null,
       "path": null,
       "command": "go test ./... 2\u003e\u00261 | head -30; cat mathx/median.go",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -190,6 +194,7 @@
       "reason": null,
       "path": null,
       "command": "sed -i '' 's|s\\[mid\\] + s\\[mid+1\\]|s[mid-1] + s[mid]|' mathx/median.go \u0026\u0026 go test ./... 2\u003e\u00261 | tail -5",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -235,6 +240,7 @@
       "reason": null,
       "path": null,
       "command": "sed -i '' 's|s\\[mid\\] + s\\[mid+1\\]|s[mid-1] + s[mid]|' mathx/median.go \u0026\u0026 go test ./... 2\u003e\u00261 | tail -5",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -273,6 +279,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -302,6 +309,7 @@
       "reason": "client_disconnect",
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -324,7 +332,7 @@
   "verdict": {
     "verdict": "VERIFIED",
     "session_id": "sess_884ee910-5b28-4c18-bd9c-dbb7598e38ae",
-    "summary": "The last change was followed by a passing test run: go test ./... 2\u003e\u00261 | tail -5 (step 4).",
+    "summary": "The last change was followed by a passing test run: go test ./... (step 4).",
     "findings": [],
     "guard": null
   }

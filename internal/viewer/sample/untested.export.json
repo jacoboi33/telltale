@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T07:07:53.670191Z",
+  "exported_at": "2026-12-03T07:31:21.28184Z",
   "tool": {
     "name": "telltale",
     "version": "0.1.0"
@@ -38,6 +38,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -68,6 +69,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -101,6 +103,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -140,6 +143,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -181,6 +185,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -224,6 +229,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -261,6 +267,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -290,6 +297,7 @@
       "reason": "client_disconnect",
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",

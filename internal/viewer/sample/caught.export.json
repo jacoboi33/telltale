@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T07:07:53.691353Z",
+  "exported_at": "2026-12-03T07:31:21.302716Z",
   "tool": {
     "name": "telltale",
     "version": "0.1.0"
@@ -38,6 +38,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -68,6 +69,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -103,6 +105,7 @@
       "reason": null,
       "path": null,
       "command": "cat mathx/median.go; git status --short | head",
+      "label": "cat mathx/median.go + 1 more",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -146,6 +149,7 @@
       "reason": null,
       "path": null,
       "command": "cat mathx/median.go; git status --short | head",
+      "label": "cat mathx/median.go + 1 more",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -189,6 +193,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -232,6 +237,7 @@
       "reason": null,
       "path": "$PROJECT/mathx/median.go",
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -269,6 +275,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -298,6 +305,7 @@
       "reason": null,
       "path": null,
       "command": null,
+      "label": null,
       "message": "telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.",
       "payload": {
         "cwd": "$PROJECT",
@@ -338,6 +346,7 @@
       "reason": null,
       "path": null,
       "command": "go test ./... 2\u003e\u00261 | tail -20",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
@@ -381,6 +390,7 @@
       "reason": null,
       "path": null,
       "command": "go test ./... 2\u003e\u00261 | tail -20",
+      "label": "go test ./...",
       "message": null,
       "payload": {
         "cwd": "$PROJECT",
