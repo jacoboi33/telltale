@@ -3,7 +3,7 @@
 
 ## Overview
 
-20 tasks (tasks 15–20 added in the second 2026-12-02 amendment), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+20 tasks (tasks 15–20 added in the second 2026-12-02 amendment, task 21 in the third), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
 
 ## Tasks
 
@@ -141,6 +141,12 @@
   - **Requirements:** REQ-1 (AC 6), REQ-4, REQ-5, REQ-11 (AC 66)
   - **Done when:** `scripts/smoke.sh` exits 0 and `go test ./...` passes.
 
+- [x] 21. `init` writes the hook file shape Kiro loads
+  - Tests first: the written file parses (unknown fields rejected) to exactly `{"version":"v1","hooks":[…]}` with one entry per trigger, PascalCase triggers, `"action":{"type":"command",…}`, `"timeout":10`, no matcher, for both the default and `--no-guard` (where `Stop` runs `telltale record`); with `telltale` off PATH the commands use the absolute path of the running executable (single-quoted if it has a space) and the output says so; on PATH the output says nothing about it.
+  - Add the "Hook file format" section to `.kiro/steering/kiro-hook-payloads.md`.
+  - **Requirements:** REQ-6 (AC 34, 59; amended in design.md)
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -185,6 +191,11 @@
       "id": 8,
       "tasks": ["20"],
       "description": "Real run and timing (needs 15-19)"
+    },
+    {
+      "id": 9,
+      "tasks": ["21"],
+      "description": "Third amendment: hook file shape"
     }
   ]
 }

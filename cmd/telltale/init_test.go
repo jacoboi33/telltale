@@ -3,8 +3,10 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -25,27 +27,7 @@ func TestInitWritesHookFileAndGitignore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var f struct {
-		Hooks map[string][]struct {
-			Command string `json:"command"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal(b, &f); err != nil {
-		t.Fatalf("hook file is not JSON: %v", err)
-	}
-	want := map[string]string{
-		"SessionStart": "telltale record", "UserPromptSubmit": "telltale record",
-		"PreToolUse": "telltale record", "PostToolUse": "telltale record",
-		"SessionEnd": "telltale record", "Stop": "telltale stop-guard",
-	}
-	if len(f.Hooks) != len(want) {
-		t.Fatalf("hooks=%v", f.Hooks)
-	}
-	for ev, cmd := range want {
-		if len(f.Hooks[ev]) != 1 || f.Hooks[ev][0].Command != cmd {
-			t.Errorf("%s: got %v, want %q", ev, f.Hooks[ev], cmd)
-		}
-	}
+	assertHookFile(t, b, "telltale record", "telltale stop-guard", "telltale-stop-guard")
 	g, err := os.ReadFile(filepath.Join(root, ".gitignore"))
 	if err != nil || string(g) != ".telltale/\n" {
 		t.Fatalf("gitignore=%q err=%v", g, err)
@@ -110,53 +92,98 @@ func TestInitForceOverwrites(t *testing.T) {
 	}
 }
 
-func readHooks(t *testing.T, root string) map[string][]struct {
-	Command string `json:"command"`
-} {
-	t.Helper()
-	b, err := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var f struct {
-		Hooks map[string][]struct {
-			Command string `json:"command"`
-		} `json:"hooks"`
-	}
-	if err := json.Unmarshal(b, &f); err != nil {
-		t.Fatalf("hook file is not JSON: %v\n%s", err, b)
-	}
-	return f.Hooks
-}
-
-func TestInitNoGuardWritesRecordOnlyHooks(t *testing.T) {
+func TestInitNoGuardRecordsTheStopEventInstead(t *testing.T) {
 	root := t.TempDir()
 	if code, _, errs := initCmd(root, "--no-guard"); code != 0 {
 		t.Fatalf("code=%d stderr=%q", code, errs)
 	}
-	hooks := readHooks(t, root)
-	if _, ok := hooks["Stop"]; ok {
-		t.Fatalf("--no-guard still has a Stop entry: %v", hooks["Stop"])
-	}
-	if len(hooks) != 5 {
-		t.Fatalf("hooks = %v, want the five recording events", hooks)
-	}
-	for ev, h := range hooks {
-		if len(h) != 1 || h[0].Command != "telltale record" {
-			t.Errorf("%s: %v", ev, h)
-		}
-	}
 	b, _ := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
+	assertHookFile(t, b, "telltale record", "telltale record", "telltale-record-stop")
 	if strings.Contains(string(b), "stop-guard") {
 		t.Errorf("--no-guard hook file mentions stop-guard:\n%s", b)
 	}
 }
 
-func TestInitDefaultStillHasTheStopGuard(t *testing.T) {
+// assertHookFile checks b parses to exactly the Kiro standalone hook-file
+// shape: version v1, one entry per trigger, no matcher, timeout 10.
+func assertHookFile(t *testing.T, b []byte, record, stop, stopName string) {
+	t.Helper()
+	type action struct {
+		Type    string `json:"type"`
+		Command string `json:"command"`
+	}
+	type entry struct {
+		Name    string `json:"name"`
+		Trigger string `json:"trigger"`
+		Action  action `json:"action"`
+		Timeout int    `json:"timeout"`
+	}
+	type file struct {
+		Version string  `json:"version"`
+		Hooks   []entry `json:"hooks"`
+	}
+	var got file
+	dec := json.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&got); err != nil {
+		t.Fatalf("hook file does not parse to the expected shape: %v\n%s", err, b)
+	}
+	want := file{Version: "v1", Hooks: []entry{
+		{"telltale-record-session-start", "SessionStart", action{"command", record}, 10},
+		{"telltale-record-user-prompt-submit", "UserPromptSubmit", action{"command", record}, 10},
+		{"telltale-record-pre-tool-use", "PreToolUse", action{"command", record}, 10},
+		{"telltale-record-post-tool-use", "PostToolUse", action{"command", record}, 10},
+		{"telltale-record-session-end", "SessionEnd", action{"command", record}, 10},
+		{stopName, "Stop", action{"command", stop}, 10},
+	}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("hook file =\n%+v\nwant\n%+v", got, want)
+	}
+}
+
+// fakeBinary replaces the PATH lookup and the running executable's path for one test.
+func fakeBinary(t *testing.T, onPath bool, exe string) {
+	t.Helper()
+	oldLook, oldExe := lookPath, executablePath
+	lookPath = func(string) (string, error) {
+		if onPath {
+			return "/usr/local/bin/telltale", nil
+		}
+		return "", errors.New("not found")
+	}
+	executablePath = func() (string, error) { return exe, nil }
+	t.Cleanup(func() { lookPath, executablePath = oldLook, oldExe })
+}
+
+func TestInitOffPathWritesTheAbsoluteExecutablePath(t *testing.T) {
+	for _, tc := range []struct{ name, exe, want string }{
+		{"plain", "/opt/tools/telltale", "/opt/tools/telltale"},
+		{"space in path", "/Users/a b/telltale", "'/Users/a b/telltale'"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fakeBinary(t, false, tc.exe)
+			root := t.TempDir()
+			code, out, errs := initCmd(root)
+			if code != 0 || errs != "" {
+				t.Fatalf("code=%d stderr=%q", code, errs)
+			}
+			b, _ := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
+			assertHookFile(t, b, tc.want+" record", tc.want+" stop-guard", "telltale-stop-guard")
+			if !strings.Contains(out, "not on PATH") || !strings.Contains(out, tc.exe) {
+				t.Errorf("stdout does not say the absolute path was used: %q", out)
+			}
+		})
+	}
+}
+
+func TestInitOnPathWritesTheBareNameAndSaysNothingAboutPath(t *testing.T) {
+	fakeBinary(t, true, "/opt/tools/telltale")
 	root := t.TempDir()
-	initCmd(root)
-	if h := readHooks(t, root)["Stop"]; len(h) != 1 || h[0].Command != "telltale stop-guard" {
-		t.Fatalf("Stop = %v", h)
+	_, out, _ := initCmd(root)
+	b, _ := os.ReadFile(filepath.Join(root, ".kiro", "hooks", "telltale.json"))
+	assertHookFile(t, b, "telltale record", "telltale stop-guard", "telltale-stop-guard")
+	if strings.Contains(out, "PATH") {
+		t.Errorf("stdout mentions PATH: %q", out)
 	}
 }
 

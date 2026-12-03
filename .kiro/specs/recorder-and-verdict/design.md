@@ -732,3 +732,20 @@ Method: the script forks and execs the binary built with `CGO_ENABLED=0`, with o
 ### Result of the real run (task 20)
 
 `scripts/smoke.sh` passed on its first run, so no fix was needed. With the script's verdict check changed to expect exit 0, it failed with exit 1 and named the check, which shows it does not pass by default. The recorded session ends with 11 events: the 8 fixture payloads, the Stop that `stop-guard` recorded, the `TelltaleGuard` event, and the second Stop.
+
+## Amendments (2026-12-02, third round)
+
+Two defects found by running the built binary.
+
+### 21. Hook file shape (task 21)
+
+The first `init` wrote `{"name": "telltale", "hooks": {"SessionStart": [{"command": …}]}}`, which Kiro CLI 3.8.1 (V3) is not documented to load. `init` now writes the shape measured to work here (it produced every capture in `testdata/kiro-3.8.1/`) and given in Kiro's docs for standalone files: `{"version": "v1", "hooks": [{"name", "trigger", "action": {"type": "command", "command"}, "timeout": 10}]}`. The shape is recorded in `.kiro/steering/kiro-hook-payloads.md`.
+
+- **Entries.** One per trigger, in the order `SessionStart`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `SessionEnd`, `Stop`. Names are `telltale-record-<trigger in kebab case>`, and `telltale-stop-guard` for the guard. No matcher.
+- **`--no-guard` supersedes AC 59 and task 16.** The `Stop` entry is no longer left out: it runs `telltale record` (named `telltale-record-stop`), so the Stop is still recorded and the agent is still never told. The old reading ("no `Stop` key at all") came from a shape where an entry meant a command; in the new shape a record-only Stop is the same feature minus the guard.
+- **Binary not on PATH.** `init` looks up `telltale` with `exec.LookPath`. If it is missing, the commands use the absolute path from `os.Executable`, single-quoted when it contains a space or quote, because a bare name would fail inside Kiro. The path is not resolved through symlinks. If `os.Executable` fails, `init` exits 1 without writing.
+- **Output supersedes AC 60 in one case.** The two lines stay as they were. When the absolute path is used, a third stdout line says `telltale is not on PATH, so the hook file runs <path>`. Nothing is added when the bare name is used.
+- **Test seam.** `lookPath` and `executablePath` are package variables in `cmd/telltale`. `TestMain` makes the lookup succeed so the output tests do not depend on the machine.
+- **Not verified here.** The tests check the file's structure. Whether this Kiro loads a file with an absolute-path command was not run.
+- **Stop exit codes.** Exit 1 from a Stop hook made Kiro continue; exit 2 did not. That is already why `stop-guard` returns 1 (task 9).
+

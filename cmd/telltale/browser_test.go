@@ -12,9 +12,12 @@ import (
 	"testing"
 )
 
-// TestMain replaces the browser launcher so no test opens a real browser.
+// TestMain replaces the browser launcher so no test opens a real browser, and the
+// PATH lookup so init's output does not depend on the machine running the tests.
 func TestMain(m *testing.M) {
 	openBrowser = func(string) error { return nil }
+	// init writes bare command names unless a test says telltale is off PATH.
+	lookPath = func(string) (string, error) { return "/usr/local/bin/telltale", nil }
 	os.Exit(m.Run())
 }
 
