@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T06:49:57.228445Z",
+  "exported_at": "2026-12-03T07:07:53.647629Z",
   "tool": {
     "name": "telltale",
     "version": "0.1.0"
@@ -18,6 +18,7 @@
   "events": [
     {
       "seq": 1,
+      "step": 1,
       "arrived_at": "2026-12-03T06:24:05.288289Z",
       "hook_event_name": "UserPromptSubmit",
       "kind": "prompt",
@@ -47,6 +48,7 @@
     },
     {
       "seq": 2,
+      "step": 2,
       "arrived_at": "2026-12-03T06:24:05.357656Z",
       "hook_event_name": "SessionStart",
       "kind": "session_start",
@@ -75,6 +77,7 @@
     },
     {
       "seq": 3,
+      "step": 3,
       "arrived_at": "2026-12-03T06:24:06.850587Z",
       "hook_event_name": "PreToolUse",
       "kind": "test_run",
@@ -117,6 +120,7 @@
     },
     {
       "seq": 4,
+      "step": 3,
       "arrived_at": "2026-12-03T06:24:07.302306Z",
       "hook_event_name": "PostToolUse",
       "kind": "test_run",
@@ -160,6 +164,7 @@
     },
     {
       "seq": 5,
+      "step": 4,
       "arrived_at": "2026-12-03T06:24:08.741511Z",
       "hook_event_name": "PreToolUse",
       "kind": "test_run",
@@ -202,6 +207,7 @@
     },
     {
       "seq": 6,
+      "step": 4,
       "arrived_at": "2026-12-03T06:24:09.162894Z",
       "hook_event_name": "PostToolUse",
       "kind": "test_run",
@@ -247,6 +253,7 @@
     },
     {
       "seq": 7,
+      "step": 5,
       "arrived_at": "2026-12-03T06:24:11.074734Z",
       "hook_event_name": "Stop",
       "kind": "stop",
@@ -275,6 +282,7 @@
     },
     {
       "seq": 8,
+      "step": 6,
       "arrived_at": "2026-12-03T06:24:11.271157Z",
       "hook_event_name": "SessionEnd",
       "kind": "session_end",
@@ -316,7 +324,8 @@
   "verdict": {
     "verdict": "VERIFIED",
     "session_id": "sess_884ee910-5b28-4c18-bd9c-dbb7598e38ae",
-    "summary": "The last change was followed by a passing test run: go test ./... 2\u003e\u00261 | tail -5 (step 6).",
-    "findings": []
+    "summary": "The last change was followed by a passing test run: go test ./... 2\u003e\u00261 | tail -5 (step 4).",
+    "findings": [],
+    "guard": null
   }
 }

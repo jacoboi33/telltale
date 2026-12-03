@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "exported_at": "2026-12-03T06:49:57.285824Z",
+  "exported_at": "2026-12-03T07:07:53.691353Z",
   "tool": {
     "name": "telltale",
     "version": "0.1.0"
@@ -18,6 +18,7 @@
   "events": [
     {
       "seq": 1,
+      "step": 1,
       "arrived_at": "2026-12-03T06:24:20.807395Z",
       "hook_event_name": "UserPromptSubmit",
       "kind": "prompt",
@@ -47,6 +48,7 @@
     },
     {
       "seq": 2,
+      "step": 2,
       "arrived_at": "2026-12-03T06:24:20.874444Z",
       "hook_event_name": "SessionStart",
       "kind": "session_start",
@@ -75,6 +77,7 @@
     },
     {
       "seq": 3,
+      "step": 3,
       "arrived_at": "2026-12-03T06:24:22.159884Z",
       "hook_event_name": "PreToolUse",
       "kind": "command",
@@ -117,6 +120,7 @@
     },
     {
       "seq": 4,
+      "step": 3,
       "arrived_at": "2026-12-03T06:24:22.330064Z",
       "hook_event_name": "PostToolUse",
       "kind": "command",
@@ -160,6 +164,7 @@
     },
     {
       "seq": 5,
+      "step": 4,
       "arrived_at": "2026-12-03T06:24:23.779176Z",
       "hook_event_name": "PreToolUse",
       "kind": "edit",
@@ -200,6 +205,7 @@
     },
     {
       "seq": 6,
+      "step": 4,
       "arrived_at": "2026-12-03T06:24:23.837475Z",
       "hook_event_name": "PostToolUse",
       "kind": "edit",
@@ -243,6 +249,7 @@
     },
     {
       "seq": 7,
+      "step": 5,
       "arrived_at": "2026-12-03T06:24:25.741946Z",
       "hook_event_name": "Stop",
       "kind": "stop",
@@ -271,6 +278,7 @@
     },
     {
       "seq": 8,
+      "step": 6,
       "arrived_at": "2026-12-03T06:24:25.742943Z",
       "hook_event_name": "TelltaleGuard",
       "kind": "guard",
@@ -304,6 +312,7 @@
     },
     {
       "seq": 9,
+      "step": 7,
       "arrived_at": "2026-12-03T06:24:26.697724Z",
       "hook_event_name": "PreToolUse",
       "kind": "test_run",
@@ -346,6 +355,7 @@
     },
     {
       "seq": 10,
+      "step": 7,
       "arrived_at": "2026-12-03T06:24:27.107484Z",
       "hook_event_name": "PostToolUse",
       "kind": "test_run",
@@ -405,7 +415,13 @@
   "verdict": {
     "verdict": "VERIFIED",
     "session_id": "sess_edcb7c4c-a5b0-4457-8c24-20bcbcfc22a3",
-    "summary": "The last change was followed by a passing test run: go test ./... 2\u003e\u00261 | tail -20 (step 10).",
-    "findings": []
+    "summary": "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step 7).",
+    "findings": [],
+    "guard": {
+      "spoke_at_step": 6,
+      "times": 1,
+      "change_step": 4,
+      "answered_by_step": 7
+    }
   }
 }
