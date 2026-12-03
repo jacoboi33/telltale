@@ -2,12 +2,15 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
 
 	"github.com/jacoboi33/telltale/internal/hook"
+	"github.com/jacoboi33/telltale/internal/rules"
 	"github.com/jacoboi33/telltale/internal/store"
 )
 
@@ -297,4 +300,59 @@ func TestStopGuardConcurrentStopsSpeakOnce(t *testing.T) {
 	if n := s.warnCount(); n != 1 {
 		t.Errorf("WarnCount = %d, want 1", n)
 	}
+}
+
+func TestGuardMessageFallsBackToTheSummary(t *testing.T) {
+	v := rules.Verdict{Label: rules.Unverified, Summary: "Changes were never tested."}
+	msg, ids := guardMessage(v)
+	if msg != "telltale: Changes were never tested. Run the tests before you finish." || len(ids) != 0 {
+		t.Errorf("message = %q, ids = %v", msg, ids)
+	}
+	v.Findings = []rules.Finding{
+		{RuleID: "NOTE", Severity: rules.SeverityNote, Explanation: "A note."},
+		{RuleID: "E1", Severity: rules.SeverityError, Explanation: "First error."},
+		{RuleID: "E2", Severity: rules.SeverityError, Explanation: "Second error."},
+	}
+	msg, ids = guardMessage(v)
+	if msg != "telltale: First error. Run the tests before you finish." || strings.Join(ids, ",") != "E1,E2" {
+		t.Errorf("message = %q, ids = %v", msg, ids)
+	}
+	if strings.Contains(msg, "  ") {
+		t.Errorf("message has a double space: %q", msg)
+	}
+}
+
+// A database failure must end the loop: exit 0 with a note, every time, so the
+// agent is never sent round again by a guard that cannot remember it spoke.
+func TestStopGuardFailsOpenOnDatabaseError(t *testing.T) {
+	t.Run("the database cannot be opened", func(t *testing.T) {
+		s := newSession(t)
+		if err := os.MkdirAll(dbPath(s.root), 0o755); err != nil { // a directory where the file belongs
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			code, out, errs := s.stop()
+			if code != 0 || out != "" || !strings.HasPrefix(errs, "telltale: ") {
+				t.Fatalf("run %d: code=%d stdout=%q stderr=%q", i, code, out, errs)
+			}
+		}
+	})
+	t.Run("the guard's own table cannot be written", func(t *testing.T) {
+		s := newSession(t)
+		s.edit()
+		db, err := sql.Open("sqlite", dbPath(s.root))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer db.Close()
+		if _, err := db.Exec(`CREATE TRIGGER no_guard BEFORE INSERT ON stop_guards BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 2; i++ {
+			code, out, errs := s.stop()
+			if code != 0 || out != "" || !strings.Contains(errs, "disk full") {
+				t.Fatalf("run %d: code=%d stdout=%q stderr=%q", i, code, out, errs)
+			}
+		}
+	})
 }

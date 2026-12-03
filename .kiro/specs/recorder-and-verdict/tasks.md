@@ -279,6 +279,11 @@
   - Then replace `UpsertStopGuard` and the separate `GetStopGuard` check with `ClaimStopGuard`, one `BEGIN IMMEDIATE` transaction that reads, decides and writes.
   - **Done when:** `go test ./...` passes.
 
+- [x] 48. Guard message fallback and the fail-open tests (G3)
+  - Tests first: `guardMessage` of an UNVERIFIED verdict with no error finding is the summary plus "Run the tests before you finish.", with no double space; with error findings it is the first one's sentence and lists their ids; a database that cannot be opened, and a `stop_guards` table that cannot be written, each make `stop-guard` exit 0 with a note on stderr, twice in a row.
+  - Then extract `guardMessage` with the fallback.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

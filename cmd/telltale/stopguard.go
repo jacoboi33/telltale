@@ -119,8 +119,15 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 	if !won {
 		return nil, nil
 	}
-	// The message is the first error finding's sentence, not the summary: once the guard has
-	// spoken, the summary also says "Tell-Tale said so ...", which is not news to the agent.
+	message, ids := guardMessage(v)
+	return &guardWarning{Message: message, Findings: ids}, nil
+}
+
+// guardMessage is the text the guard writes to stderr and the rule IDs of the verdict's error
+// findings. It is the first error finding's sentence, not the summary: once the guard has
+// spoken, the summary also says "Tell-Tale said so ...", which is not news to the agent. An
+// UNVERIFIED verdict with no error finding falls back to the summary.
+func guardMessage(v rules.Verdict) (string, []string) {
 	var ids []string
 	first := ""
 	for _, f := range v.Findings {
@@ -131,5 +138,8 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 			ids = append(ids, f.RuleID)
 		}
 	}
-	return &guardWarning{Message: "telltale: " + first + " Run the tests before you finish.", Findings: ids}, nil
+	if first == "" {
+		first = v.Summary
+	}
+	return "telltale: " + first + " Run the tests before you finish.", ids
 }

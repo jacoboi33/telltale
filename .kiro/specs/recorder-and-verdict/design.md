@@ -988,3 +988,7 @@ The amendment headings of the seventh and eighth rounds here, and of the third a
 ### 47. One transaction for the guard's right to speak (task 47)
 
 `GetStopGuard` followed by `UpsertStopGuard` were two statements, so two Stop hooks at the same moment could both read "not warned" and both speak. `Store.ClaimStopGuard(session, editSeq, max)` does the check and the write inside one `BEGIN IMMEDIATE` transaction and returns whether this call won. `UpsertStopGuard` is gone; `GetStopGuard` stays for reading.
+
+### 48. Guard message fallback and fail-open tests (task 48)
+
+An UNVERIFIED verdict without an error finding gave "telltale:  Run the tests before you finish.". `guardMessage` now falls back to the verdict summary. The fail-open rule (a database error exits 0, never sends the agent round again) had no test; it has two: a directory where the database file belongs, and a trigger that aborts inserts into `stop_guards`.
