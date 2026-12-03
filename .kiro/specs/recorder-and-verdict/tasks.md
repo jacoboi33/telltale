@@ -130,7 +130,7 @@
   - **Requirements:** REQ-11 (AC 63–64), REQ-8 (AC 44, 46)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 19. Makefile
+- [x] 19. Makefile
   - Test first: `TestMakefile` reads `Makefile` and asserts the targets are exactly `build`, `test`, `install` and that each recipe contains the command AC 65 names.
   - **Requirements:** REQ-11 (AC 65)
   - **Done when:** `go test ./...` passes and `make test` exits 0.
