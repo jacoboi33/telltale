@@ -309,6 +309,11 @@
   - Then move `loadSession` and `loadedSession` to `cmd/telltale/session.go` with `buildSession` (events to verdict) and `selectSession`, and make `computeVerdict`, export, open, sessions and the stop guard all use them.
   - **Done when:** `go test ./...` passes.
 
+- [x] 54. `init` recognises every form of the ignore line (G9)
+  - Tests first: a .gitignore with `.telltale`, `.telltale/`, `/.telltale`, `/.telltale/`, `.telltale/*`, `/.telltale/*`, `.telltale/**` or the line padded with spaces is left unchanged and `init` does not report a change; look-alikes (`.telltale-old/`, a comment, a negation, `src/.telltale`, `.telltale/keep`) still get the line added.
+  - Then add `ignoresRecordings`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

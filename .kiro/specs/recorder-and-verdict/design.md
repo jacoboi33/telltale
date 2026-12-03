@@ -1012,3 +1012,7 @@ A relative `cwd` in a payload became the database root relative to wherever the 
 ### 53. One listing, one pass, one verdict helper (task 53)
 
 `/sessions.json` listed the sessions, then called `loadSession` for each one to list them again, which opened the database and classified every session twice. `listSessions` now opens the database once and calls `buildSession` once per session. `sessionListing` is the single listing type: `sessions --json` gains `first_seen`, `last_seen` and `project_name`, and `/sessions.json` gains `start_time`, so both carry all seven members and a viewer reading either ignores what it does not use. `buildSession` is the only place events become a verdict; the stop guard calls `selectSession` as `telltale verdict` does, so the two cannot drift. `loadSession`, `loadedSession` and `errNoSuchSession` moved from `verdict.go` to `session.go`.
+
+### 54. The ignore line (task 54)
+
+`ensureIgnored` compared each line with `.telltale/` only, so a project that already ignored the directory as `.telltale` or `.telltale/*` got a second line. `ignoresRecordings` accepts the eight forms of a line that ignores the whole directory. A negation, a comment, and a line that names only part of the directory do not count.

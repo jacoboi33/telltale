@@ -220,3 +220,36 @@ func TestInitPrintsTwoLines(t *testing.T) {
 		})
 	}
 }
+
+// Any line that already ignores the recordings directory is enough.
+func TestInitRecognisesEveryFormOfTheIgnoreLine(t *testing.T) {
+	for _, line := range []string{".telltale", ".telltale/", "/.telltale", "/.telltale/", ".telltale/*", "/.telltale/*", ".telltale/**", "  .telltale  "} {
+		t.Run(line, func(t *testing.T) {
+			root := t.TempDir()
+			gi := filepath.Join(root, ".gitignore")
+			want := "node_modules\n" + line + "\n"
+			os.WriteFile(gi, []byte(want), 0o644)
+			_, out, _ := initCmd(root)
+			if g, _ := os.ReadFile(gi); string(g) != want {
+				t.Errorf("gitignore changed to %q", g)
+			}
+			if strings.Contains(out, ".gitignore") {
+				t.Errorf("reported a change: %q", out)
+			}
+		})
+	}
+}
+
+func TestInitStillAddsTheLineWhenOnlyALookAlikeIsThere(t *testing.T) {
+	for _, line := range []string{".telltale-old/", "# .telltale/", "!.telltale/", "src/.telltale", ".telltale/keep"} {
+		t.Run(line, func(t *testing.T) {
+			root := t.TempDir()
+			gi := filepath.Join(root, ".gitignore")
+			os.WriteFile(gi, []byte(line+"\n"), 0o644)
+			initCmd(root)
+			if g, _ := os.ReadFile(gi); string(g) != line+"\n.telltale/\n" {
+				t.Errorf("gitignore = %q", g)
+			}
+		})
+	}
+}

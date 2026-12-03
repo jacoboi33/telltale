@@ -133,15 +133,26 @@ func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 	return 0
 }
 
+// ignoresRecordings reports whether a .gitignore line already ignores the whole .telltale/
+// directory: ".telltale", ".telltale/", "/.telltale/", ".telltale/*" and the forms with "**".
+func ignoresRecordings(line string) bool {
+	switch strings.TrimSpace(line) {
+	case ".telltale", "/.telltale", ".telltale/", "/.telltale/",
+		".telltale/*", "/.telltale/*", ".telltale/**", "/.telltale/**":
+		return true
+	}
+	return false
+}
+
 // ensureIgnored appends ".telltale/" to the file at path unless a line
-// already says so, creating the file if needed. It reports whether it wrote.
+// already ignores that directory, creating the file if needed. It reports whether it wrote.
 func ensureIgnored(path string) (bool, error) {
 	b, err := os.ReadFile(path)
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
 	}
 	for _, line := range strings.Split(string(b), "\n") {
-		if strings.TrimSpace(line) == ignoreLine {
+		if ignoresRecordings(line) {
 			return false, nil
 		}
 	}
