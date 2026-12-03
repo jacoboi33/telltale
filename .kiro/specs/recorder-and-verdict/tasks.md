@@ -325,6 +325,11 @@
   - Then add one line each for `internal/norm/` and `internal/tree/`.
   - **Done when:** `go test ./...` passes.
 
+- [x] 57. structure.md names only packages that exist
+  - Tests first: `TestStructureSteeringListsEveryInternalPackage` also fails for a directory under `cmd/` that `structure.md` does not name, and for any directory in its layout block that does not exist (it failed on `internal/guard/`).
+  - Then remove `internal/guard/` and say that the stop guard is `cmd/telltale/stopguard.go`, with the warned state in `internal/store`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -406,7 +411,7 @@
       "description": "Eighth round (a long real session): labels (40), then the check rule (41, needs 40), one finding per rule (42), short summary and output (43, needs 41 and 42), scale (44, needs 41)"
     },
     { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" },
-    { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" }
+    { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" }
   ]
 }
 ```

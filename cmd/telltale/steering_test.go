@@ -42,7 +42,8 @@ func TestReadmePrivacyListsWhatIsRedacted(t *testing.T) {
 	}
 }
 
-// structure.md names every package under internal/.
+// structure.md names every directory under internal/ and cmd/, and every
+// directory its layout block names exists.
 func TestStructureSteeringListsEveryInternalPackage(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", ".kiro", "steering", "structure.md"))
 	if err != nil {
@@ -55,6 +56,30 @@ func TestStructureSteeringListsEveryInternalPackage(t *testing.T) {
 	for _, e := range entries {
 		if e.IsDir() && !strings.Contains(string(b), "internal/"+e.Name()+"/") {
 			t.Errorf("structure.md does not list internal/%s/", e.Name())
+		}
+	}
+	cmds, err := os.ReadDir(filepath.Join("..", "..", "cmd"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range cmds {
+		if e.IsDir() && !strings.Contains(string(b), "cmd/"+e.Name()+"/") {
+			t.Errorf("structure.md does not list cmd/%s/", e.Name())
+		}
+	}
+	// Every path the layout block names must exist.
+	inBlock := false
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.HasPrefix(line, "```") {
+			inBlock = !inBlock
+			continue
+		}
+		if !inBlock || line == "" || line[0] == ' ' {
+			continue
+		}
+		path := strings.Fields(line)[0]
+		if fi, err := os.Stat(filepath.Join("..", "..", path)); err != nil || !fi.IsDir() {
+			t.Errorf("structure.md names %s, which is not a directory in the repository", path)
 		}
 	}
 }

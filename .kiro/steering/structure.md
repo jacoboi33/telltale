@@ -8,14 +8,15 @@ inclusion: always
 
 ```
 cmd/telltale/        main package; CLI entry point (record, verdict, export,
-                     init, mcp subcommands)
+                     init, mcp subcommands); the stop guard is
+                     cmd/telltale/stopguard.go, and whether a session was
+                     warned is kept in internal/store
 
 internal/hook/       types for every hook event payload; JSON unmarshalling
 internal/store/      SQLite-backed event store; session and event CRUD
 internal/norm/       turns stored events into steps: kind, label, test outcome, pairing
 internal/tree/       working-tree snapshot taken with git, and the changes between two
 internal/rules/      verdict rules; pure functions over stored events
-internal/guard/      stop-guard logic; tracks whether a session was warned
 internal/export/     sanitized-JSON export for the viewer
 internal/viewer/     embedded static files (HTML, CSS, JS); no build step
 
