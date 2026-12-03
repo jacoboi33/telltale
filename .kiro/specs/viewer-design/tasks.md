@@ -278,6 +278,15 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Run `node --test --experimental-test-coverage internal/viewer/` and write the summary into this design.md. No code change.
   - **Done when:** the numbers are in the amendment and `node --test internal/viewer/` passes.
 
+## Amendment tasks, 2026-12-03, guided tour
+
+Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12-03, guided tour)". The same scope rule holds: work stays inside `internal/viewer/`, `docs/` and `README.md`; the content security policy does not change; no inline `style`, no style attribute, text with `textContent`. Each task writes its tests first and is done when `node --test internal/viewer/` and `go test ./...` pass after its last edit. Each task is one commit with a message that starts "kiro: viewer-design task N:".
+
+- [x] 45. The step list and the state machine (pure)
+  - Tests first (`test/tour.test.mjs`): the builder on the three bundled samples (all nine steps for `caught` and `untested`; fewer for `untested` and `proven` in the caught place); no step number written in the builder (a recording with other step numbers gives other numbers); each step left out when the event it needs is missing (no guard message, a failing answer, an UNVERIFIED verdict, a test run before the stop, no diff changes the text); the texts are short ASCII, at most two sentences, free of marketing words; `tourSamples` and `canTour`; `shouldInvite`; the answer read and written with a fake storage, with a storage that throws, with a getter that throws and with none; the state machine (start, next, back, restart, end, skip in both directions, the counter after a skip, the last step, no change to the value passed in).
+  - Then write `js/tour.js`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

@@ -1019,3 +1019,42 @@ The test files are in that total. Source files with the lowest line coverage:
 | `js/trace.js` | 81.17% | 71.43% | 75.00% |
 
 Every other source file is at 91% or more, and `diff`, `dom`, `ecg`, `format`, `latest`, `nav`, `outcome`, `scroll`, `sessions` and `state` are at 100% of lines. The low lines are the `mount` and DOM-building functions, which need a browser; the tests cover the pure models they draw from (`detailModel`, `rowViewModel`, `verdict` models, `announcement`). The failure-line view (task 43) was also checked once by eye in headless Chrome against a recorded session. No test drives the DOM, and none was added for the number.
+
+## Amendments (2026-12-03, guided tour)
+
+The tour is three small modules and some markup. `js/tour.js` is pure (the step list and the state machine). `js/tourflow.js` is the sequencing, with the page's actions handed in, so the races are tested without a DOM. `js/tourview.js` is the thin DOM part. Requirement 19 lists what it must do.
+
+### 45. The step list and the state machine (task 45)
+
+`buildTour({ caught, untested })` takes the two loaded sessions, each `{ export, steps }` with the steps folded by `foldSteps`, or `null` when a sample could not be loaded. It returns the steps in order. Each step is `{ id, title, text, file, fresh, stepNumber, outline, commands? }`: `file` is the sample the step needs on screen (`null` for the last step), `fresh` says the sample is loaded again even when it is already shown (the first step and "The same bug"), `stepNumber` is the step to select (`null` for none), and `outline` is a list of the parts of the page to outline: `band`, `trace`, `detail`, `finding`.
+
+The events are found in the loaded recording, never by number:
+
+- the change is the first step that is an applied edit (`isEditChange`);
+- the guard is the first step of kind `guard`, and the stop is the nearest step of kind `stop` before it;
+- the answering test run is the step `verdict.guard.answered_by_step` names, when that is a test run after the guard, otherwise the first test run after the guard;
+- the finding is `verdict.findings[0]`.
+
+A step is left out when its recording lacks what it says: "The change" needs an applied edit (and says "the diff" only when the edit has one); "Kiro tries to finish" needs a stop after the edit with no test run between them; "Tell-Tale speaks" needs a guard with a message; "The tests run" needs a test run ruled `passed` and a VERIFIED verdict; "The same bug" needs an UNVERIFIED verdict with a finding. The first three steps need only the caught sample. The last step is always there.
+
+Texts, as they ship:
+
+| Step | Title | Text |
+| --- | --- | --- |
+| intro | What you are looking at | Kiro, an AI coding agent, was asked to fix a bug and then tried to finish. Tell-Tale recorded this through Kiro's hooks, and the page replays the recording; nothing is run again. |
+| verdict | The verdict | VERIFIED means a test run that passed came after the last change to the code; UNVERIFIED means a change is there and nothing shows it works. Fixed rules decide this, not a model. |
+| heartbeat | The heartbeat | Each beat is one thing the agent did, in the order it happened: the prompt, commands, edits and test runs. |
+| change | The change | Kiro edited the file. This is the diff it made. |
+| stop | Kiro tries to finish | Kiro tries to finish here. No test has run since the edit. |
+| guard | Tell-Tale speaks | Tell-Tale's stop hook answers with this message, and Kiro hands it to the agent. It only tells the agent; it locks nothing. |
+| tests | The tests run | Kiro ran the tests and they passed. That is why this session is VERIFIED. |
+| unguarded | The same bug, never tested | Kiro fixed the same bug and stopped without running a test, and the guard did not speak. Nothing shows the change works, so the verdict is UNVERIFIED and the finding says why. |
+| try | Try it on your own project | In a repository, run the first command. Work in Kiro as usual, then run the second. (`telltale init`, `telltale verdict`) |
+
+Where the texts differ from the brief, the sample decided. The brief called the eighth step "The same bug, guard off". `untested.export.json` shows no guard event and `verdict.guard` is null, but nothing in the file says the guard was switched off (the README says it was, from the recording session). The title and text therefore say what the file shows: the session was never tested and the guard did not speak. The brief's first step said Kiro "said it was done"; a `Stop` event carries no final message (steering: "Stop does not carry the agent's final message"), so it says Kiro "tried to finish". The brief's "No test has run since the edit" is kept because the builder checks it.
+
+`tourSamples(samples)` finds the two samples by file name in the list the loader gives, and `canTour(samples)` is true when at least one is listed. This is the only rule for showing the button and the invitation. `telltale open` with a recording lists no sample (`loadInitial` returns `samples: []` in Local_Mode, so the sample switch is also absent there), and the button is hidden. The server does serve `sample/*` in that mode, but the viewer does not list it, and a tour would replace the recording the person came to see.
+
+The state machine is a plain value `{ active, steps, index, skipped, outcome }`. `startTour`, `nextStep`, `backStep`, `restartTour`, `endTour` and `skipStep(t, direction)` each return a new value. `outcome` is `null` while the tour runs, then `finished` or `ended`. `counter(t)` is `{ n, total }` over the steps not skipped, so "3 of 9" becomes "3 of 8" when one is left out. `skipStep` leaves out the current step and moves on in the direction of travel; with nothing left that way it moves the other way, and with nothing left at all the tour ends.
+
+The remembered answer is `readAnswer(getStorage)` and `writeAnswer(getStorage, value)` under the key `telltale-tour`, with the value `finished` or `dismissed`. `getStorage` is a function because reading `window.localStorage` can itself throw; both functions catch everything and return `null` and `false`, so a visitor with storage blocked gets the tour and no memory. `shouldInvite` is true on the static demo when a tour can be started, no answer is stored and the address has no `?tour=1`.

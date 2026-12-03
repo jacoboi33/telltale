@@ -410,3 +410,39 @@ This section adds Requirements 11 to 17. Where one of them contradicts an earlie
 5. WHEN the page address has `?motion=off`, THE Viewer SHALL show no animation and no transition, exactly as `prefers-reduced-motion: reduce` does.
 6. THE Viewer SHALL use NAME only to choose among the files `sample/index.json` lists. It SHALL NOT request a file named by the address.
 
+
+## Amendments (2026-12-03, guided tour)
+
+A judge opens the public demo with no context and has about a minute. The viewer needs a guided tour that explains, on the real page with a real recorded session, what Tell-Tale is and why the verdict is what it is. This section adds Requirement 19. The same hard limits hold: work stays inside `internal/viewer/`, `docs/` and `README.md`, the content security policy does not change, no inline style, no style attribute, recorded text is shown as text, and nothing is sent anywhere.
+
+### Requirement 19: Guided tour
+
+**User Story:** As a person who has just opened the demo, I want a short walk through one recorded session, so that I understand what the page shows and why the verdict says what it says without reading anything else.
+
+#### Acceptance Criteria
+
+1. THE Viewer SHALL show a "Take the tour" button in the header next to "Open export" WHEN at least one of the samples `caught.export.json` and `untested.export.json` is listed for the page (the static demo, and `telltale open` when the project has no recording and the bundled samples are shown). THE Viewer SHALL hide the button everywhere else, including `telltale open` with a recording, which lists no sample.
+2. WHEN "Take the tour" is pressed, THE Viewer SHALL start the tour at its first step, also while a tour is running.
+3. WHEN the page is the static demo, a tour can be started, and no answer is stored, THE Viewer SHALL show a small invitation card that does not cover the verdict: "New here? Take the one-minute tour." with the buttons "Start the tour" and "Not now". THE Viewer SHALL NOT start a tour by itself.
+4. THE Viewer SHALL remember the answer (a finished tour, or a dismissed invitation or tour) under one `localStorage` key and show no invitation after it. IF `localStorage` is unavailable or throws, THEN THE Viewer SHALL carry on without remembering.
+5. WHEN the address has `?tour=1`, with or without `?sample=`, and a tour can be started, THE Viewer SHALL start the tour after the page has loaded and SHALL NOT show the invitation. WHEN the tour ends, THE Viewer SHALL remove `tour` from the address with `history.replaceState` and keep every other parameter and the fragment.
+6. THE tour card SHALL be fixed at the bottom of the window, full width on a narrow window, and not placed next to its target. It SHALL have a step counter ("3 of 9"), a title, one or two plain sentences, and the buttons "Back", "Next" ("Finish" on the last step), "Restart" and "End tour". Its text SHALL be set as text, and it SHALL use classes only.
+7. THE Viewer SHALL give the part of the page a step is about a visible outline class and scroll it into view. WHEN `prefers-reduced-motion: reduce` matches or the address has `?motion=off`, THE Viewer SHALL scroll without animation and the outline SHALL not pulse.
+8. THE tour SHALL NOT be modal: the rest of the page stays usable and the card does not block a click, a key or a scroll outside itself.
+9. THE tour card SHALL be a dialog with `aria-modal="false"`, labelled by its title. WHEN a step opens, focus SHALL move to the title. WHEN Escape is pressed during a tour, THE Viewer SHALL end the tour and return focus to the "Take the tour" button. THE Viewer SHALL announce the step text once through the polite live region `#announce`.
+10. THE keys of the keyboard map (arrows, `j`, `k`, `t`, `e`, Home, End) SHALL keep working while focus is outside the card and SHALL do nothing while focus is inside it. Every button SHALL be a `button` element and at least 44 px tall on a touch screen.
+11. THE tour SHALL have these steps, in this order, with the titles and meaning below; the texts are in `design.md`.
+    a. "What you are looking at": loads "Caught at the door". What Kiro did and what the page is.
+    b. "The verdict": outlines the verdict band. What VERIFIED and UNVERIFIED mean.
+    c. "The heartbeat": outlines the heart monitor. What a beat is.
+    d. "The change": selects the first applied edit and outlines the detail panel.
+    e. "Kiro tries to finish": selects the stop before the guard.
+    f. "Tell-Tale speaks": selects the guard event.
+    g. "The tests run": selects the test run that answered the guard.
+    h. "The same bug, never tested": loads "Said done, never tested" and outlines the verdict band and its first finding.
+    i. "Try it on your own project": shows `telltale init` and `telltale verdict` as text.
+12. THE tour SHALL select steps through the functions a click uses, SHALL find each event in the loaded export (the first applied edit, the stop before the guard, the guard event, the test run the verdict names as the answer or else the first test run after the guard, the first finding) and SHALL NOT hard-code a step number.
+13. IF a sample cannot be loaded, or an event a step needs is missing from the export, THEN THE Viewer SHALL leave that step out, and the counter SHALL count only the steps that exist. A step SHALL NOT say what its sample does not show.
+14. WHEN "Finish" is pressed, THE Viewer SHALL load "Caught at the door" again, show it as a visitor finds it (the step the page selects on load, no outline, the top of the page) and return focus to "Take the tour".
+15. WHEN the visitor chooses another sample, another session, or opens an export during a tour, THE Viewer SHALL end the tour without moving focus. WHEN the tour is started while a sample is still loading, or "Take the tour" is pressed twice quickly, THE Viewer SHALL show one card or none, never two, and only the latest request SHALL take effect.
+16. THE README SHALL carry the line "New here? Take the one-minute tour: https://jacoboi33.github.io/telltale/?tour=1" under "Try it without installing", and `docs/viewer-checklist.md` SHALL list the tour.
