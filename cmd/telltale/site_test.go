@@ -57,6 +57,10 @@ func TestSiteWritesExactlyTheEmbeddedFiles(t *testing.T) {
 			want[p] = true
 			got, rerr := os.ReadFile(filepath.Join(out, filepath.FromSlash(p)))
 			orig, _ := fs.ReadFile(viewer.Files, p)
+			if p == "index.html" {
+				// The one file that differs, by the static marker (TestSiteMarksItsCopyAsStatic).
+				got = []byte(strings.Replace(string(got), staticMetaLine, "", 1))
+			}
 			if rerr != nil || !bytes.Equal(got, orig) {
 				t.Errorf("%s differs from the embedded copy (%v)", p, rerr)
 			}
@@ -129,5 +133,49 @@ func TestSiteIsDispatched(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(out, "index.html")); err != nil {
 		t.Error(err)
+	}
+}
+
+const staticMetaLine = "  <meta name=\"telltale-mode\" content=\"static\">\n"
+
+// The static copy tells the viewer there is no server behind it, so it does not ask for
+// /export.json and /sessions.json and the host's log shows no 404 for each visit.
+func TestSiteMarksItsCopyAsStatic(t *testing.T) {
+	out := t.TempDir()
+	if code, _, errs := runSite(t, "--out", out); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs)
+	}
+	b, err := os.ReadFile(filepath.Join(out, "index.html"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(b), `<meta name="telltale-mode" content="static">`); n != 1 {
+		t.Fatalf("index.html has %d static markers, want 1:\n%s", n, b)
+	}
+	head := string(b)[:strings.Index(string(b), "</head>")]
+	if !strings.Contains(head, `<meta name="telltale-mode" content="static">`) {
+		t.Error("the marker is not inside <head>")
+	}
+	embedded, _ := fs.ReadFile(viewer.Files, "index.html")
+	if strings.Contains(string(embedded), "telltale-mode") {
+		t.Error("the embedded index.html must not carry the marker: `telltale open` has a server")
+	}
+	if got := strings.Replace(string(b), staticMetaLine, "", 1); got != string(embedded) {
+		t.Errorf("index.html differs from the embedded one by more than the marker")
+	}
+}
+
+func TestOpenServesThePageWithoutTheStaticMarker(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	_, body := serve(t, newOpenHandler(s.root, ""), "/")
+	if strings.Contains(body, "telltale-mode") {
+		t.Error("`telltale open` served the static marker")
+	}
+}
+
+func TestStaticIndexNeedsAHead(t *testing.T) {
+	if _, err := staticIndex([]byte("<html><body></body></html>")); err == nil {
+		t.Error("an index.html without </head> must be refused, not written without the marker")
 	}
 }

@@ -910,3 +910,7 @@ Summary. A VERIFIED session whose guard was answered says "Kiro tried to finish 
 
 The stop-guard message is "telltale: " plus the first error finding's sentence, not the summary, so a second warning does not tell the agent "the agent finished anyway". The golden file has `"guard": null`.
 
+### 38. `telltale site` marks its copy (task 38)
+
+A static host has no `/export.json` and no `/sessions.json`, and the browser logged a 404 for each on every visit. `telltale site` now writes `index.html` with `<meta name="telltale-mode" content="static">` as the last element of `<head>` (`staticIndex` inserts it before `</head>` and fails when the file has none, so the marker is never silently missing). Every other file is the embedded one, byte for byte. The embedded `index.html` has no marker: `telltale open` serves it and has a server behind it. The viewer reads the marker (viewer-design task 23) and skips both requests.
+

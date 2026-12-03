@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -59,6 +61,26 @@ func writeSite(dir string, force bool) error {
 		if err != nil {
 			return err
 		}
+		if p == "index.html" {
+			if b, err = staticIndex(b); err != nil {
+				return err
+			}
+		}
 		return os.WriteFile(target, b, 0o644)
 	})
+}
+
+// staticMeta tells the viewer that no server answers /export.json or /sessions.json, so it
+// does not ask for them. `telltale open` serves the embedded index.html, which has no marker.
+const staticMeta = "  <meta name=\"telltale-mode\" content=\"static\">\n"
+
+// staticIndex returns index.html with the static marker as the last element of <head>.
+func staticIndex(html []byte) ([]byte, error) {
+	i := bytes.Index(html, []byte("</head>"))
+	if i < 0 {
+		return nil, errors.New("the embedded index.html has no </head>")
+	}
+	out := append([]byte(nil), html[:i]...)
+	out = append(out, staticMeta...)
+	return append(out, html[i:]...), nil
 }

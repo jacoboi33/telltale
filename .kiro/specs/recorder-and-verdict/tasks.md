@@ -234,7 +234,7 @@
   - Tests first: `guard` is null without a guard event; otherwise `{spoke_at_step, times, change_step, answered_by_step}`; `answered_by_step` is the first passing test run after the guard that covers the last change, else null; the summary for an answered session reads "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step T)."; an unanswered one keeps the finding's sentence and adds "Tell-Tale said so at step N; the agent finished anyway."; the schema test and the golden file know the member.
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
-- [ ] 38. `telltale site` marks its copy as static
+- [x] 38. `telltale site` marks its copy as static
   - Tests first: the `index.html` that `site` writes has `<meta name="telltale-mode" content="static">` and is otherwise the embedded file; the embedded `index.html` does not have the meta; `open` still serves the embedded one.
   - **Done when:** `go test ./...` passes.
 
