@@ -1,6 +1,6 @@
 // One keydown listener. `actionFor` is pure over the event's fields and is unit-tested.
 
-const KEYS = {
+export const KEY_MAP = {
   ArrowRight: 'next', ArrowDown: 'next', j: 'next',
   ArrowLeft: 'prev', ArrowUp: 'prev', k: 'prev',
   Home: 'first', End: 'last', t: 'testRun', e: 'edit',
@@ -24,7 +24,7 @@ export function actionFor(event) {
     if (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable) return null;
     if (t.tagName !== 'SUMMARY' && t.closest?.('[data-raw-disclosure] *')) return null;
   }
-  return Object.hasOwn(KEYS, event.key) ? KEYS[event.key] : null;
+  return Object.hasOwn(KEY_MAP, event.key) ? KEY_MAP[event.key] : null;
 }
 
 export function mount(onAction) {

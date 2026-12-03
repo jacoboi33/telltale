@@ -47,6 +47,16 @@ export function viewLink(search, { sample, step }) {
   return `${query ? `?${query}` : ''}${step ? `#step=${step}` : ''}`;
 }
 
+/**
+ * The address to show for a view, or null when the address already shows it (so nothing is written
+ * and the history is not touched). `search` and `hash` are the current ones; the result is the new
+ * search and hash together.
+ */
+export function linkUpdate(search, hash, view) {
+  const next = viewLink(search, view);
+  return next === `${search}${hash}` ? null : next;
+}
+
 /** True when `?motion=off` marked <html> with data-motion="off", or the visitor prefers reduced motion. */
 export function prefersLessMotion(root, matchMediaFn) {
   if (root?.getAttribute?.('data-motion') === 'off') return true;

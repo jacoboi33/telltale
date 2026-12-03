@@ -14,7 +14,7 @@ import { target } from './nav.js';
 import { initialSelection } from './story.js';
 import { foldSteps, evidenceIndex } from './steps.js';
 import { renderErrors, renderSourceNote, clearStartNote, guarded, renderFailure } from './errors.js';
-import { parseLink, stepIndex, sampleName, viewLink } from './link.js';
+import { parseLink, stepIndex, sampleName, linkUpdate } from './link.js';
 
 const state = createState();
 let localMode = false;
@@ -176,11 +176,11 @@ function renderAll() {
 function syncLink() {
   const session = state.sessions[state.activeSessionIndex];
   const step = session && state.selection !== null ? session.steps[state.selection] : null;
-  const next = viewLink(location.search, {
+  const next = linkUpdate(location.search, location.hash, {
     sample: session && session.isSample ? sampleName(session.fileName) : null,
     step: step ? step.stepNumber : null,
   });
-  if (next !== location.search + location.hash) history.replaceState(null, '', location.pathname + next);
+  if (next !== null) history.replaceState(null, '', location.pathname + next);
 }
 
 let announced = null;

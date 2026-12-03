@@ -989,3 +989,7 @@ Choosing a sample, or a project session, twice quickly could show the older choi
 ### 41. Shared element helper (task 41)
 
 `h()` was copied into three modules and the chip row built in two. `js/dom.js` has `h` and `chipsNode`; the modules import them. Only these mechanical changes were made: the severity chip in `verdict.js` uses a different class template and stays where it is, and the other tidy-ups in the review (V6 "leave the rest") were left alone. In `selectFinding` the local `target` is now `evidenceStep`, so it no longer hides the `target` import used by `navigate`.
+
+### 42. Tests that were missing (task 42)
+
+Four things had no direct test, or a loose one. The key map was tested key by key, but the legend only had to contain some of the keys; it now has to agree with the map line by line. `announcement(null)` was tested once; `undefined` is added. The decision whether to write the address was inside `syncLink` with the `location` object; it is now `linkUpdate`, a pure function that returns null when nothing changed. `loadServerSession` was tested for a 404 and a bad export only; it now has the network error, a 500, an unreadable body and four kinds of damaged export, and the app's failure branch is checked to leave the session on screen.

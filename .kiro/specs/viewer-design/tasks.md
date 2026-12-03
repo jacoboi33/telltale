@@ -264,6 +264,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then move `h` out of `detail.js`, `evidence.js` and `verdict.js`, use `chipsNode` in `detail.js` and `evidence.js`, and rename the local in `selectFinding` to `evidenceStep`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 42. Tests for the key map and legend, the empty announcement, the unchanged address and a failed session load (V7)
+  - Tests first (`test/gaps.test.mjs`): every key of the map gives its action and no other key does (including `constructor`); each legend line names keys that give the action it names, and every key is listed once; nothing selected is announced as an empty string for `null` and `undefined`; `linkUpdate` gives null when the address already shows the view (other parameters kept) and the new address otherwise; a project session whose request fails, answers 404 or 500, or whose body cannot be read gives the `session_failed` error with the lines the box shows; a damaged export (empty, a web page, truncated, a null verdict) is refused with its kind; the failure branch of the project session switch touches only the error box.
+  - Then export the key map as `KEY_MAP` and add `linkUpdate` to `link.js`, used by `syncLink`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
