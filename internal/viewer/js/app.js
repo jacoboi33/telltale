@@ -198,6 +198,7 @@ async function start() {
   state.loading = true;
   const staticMode = isStaticMode(document);
   const link = parseLink(location.search, location.hash);
+  if (link.motionOff) document.documentElement.setAttribute('data-motion', 'off');
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;
   }, undefined, { staticMode, sample: link.sample });

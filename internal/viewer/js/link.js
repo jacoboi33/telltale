@@ -46,3 +46,9 @@ export function viewLink(search, { sample, step }) {
   const query = params.toString();
   return `${query ? `?${query}` : ''}${step ? `#step=${step}` : ''}`;
 }
+
+/** True when `?motion=off` marked <html> with data-motion="off", or the visitor prefers reduced motion. */
+export function prefersLessMotion(root, matchMediaFn) {
+  if (root?.getAttribute?.('data-motion') === 'off') return true;
+  return typeof matchMediaFn === 'function' && matchMediaFn('(prefers-reduced-motion: reduce)').matches;
+}

@@ -413,3 +413,6 @@ details.raw pre { margin: 0 0 var(--s1); max-height: 320px; overflow: auto; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* ?motion=off: the same as prefers-reduced-motion, for screenshots. */
+:root[data-motion="off"] *, :root[data-motion="off"] *::before, :root[data-motion="off"] *::after { animation: none !important; transition: none !important; }

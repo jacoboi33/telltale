@@ -4,6 +4,7 @@ import { flagsFor } from './verdict.js';
 import { beatFor, tailFor, traceLabel } from './beats.js';
 import { assemble, layoutFor, scrollLeftFor, PLOT_HEIGHT, SLOT_WIDTH } from './ecg.js';
 import { formatClock } from './format.js';
+import { prefersLessMotion } from './link.js';
 import { overviewModel, needsOverview, bracketFor, scrollForFraction, firstStepAt, scrollForStep, sliderMove, sliderValue, OVERVIEW_HEIGHT } from './overview.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -253,7 +254,7 @@ function update(state) {
 }
 
 function reducedMotion() {
-  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return prefersLessMotion(document.documentElement, typeof matchMedia === 'function' ? matchMedia : undefined);
 }
 
 // When the panel is resized the CSS lays the slots out again; only the drawing is rebuilt, and

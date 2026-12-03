@@ -220,7 +220,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: `app.js` calls `history.replaceState` and neither `pushState` nor assigns `location.hash` (static scan in `link.test.mjs`); the `stepIndex` cases of task 31 cover the selection.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
-- [ ] 33. Motion off
+- [x] 33. Motion off
   - Tests first: `prefersLessMotion` is true for the attribute alone, for the media query alone and false for neither; `styles.css` has the `:root[data-motion="off"]` rule with `animation: none !important` and `transition: none !important`; `trace.js` calls `prefersLessMotion`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
