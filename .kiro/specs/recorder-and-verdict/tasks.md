@@ -260,7 +260,7 @@
   - Tests first: the summary of every error rule is one sentence of at most 200 characters, with a 72-character label and with a guard; a session built from long commands prints under 2,000 characters from `telltale verdict`, one line per finding of at most 160 characters; `--json` keeps its shape.
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
-- [ ] 44. Scale: 5,000 events (R5)
+- [x] 44. Scale: 5,000 events (R5)
   - Tests first: a synthetic session of 5,000 events in a temp database; `telltale verdict` and `telltale export` each finish in under 2 seconds (skipped under `-short`).
   - **Done when:** `go test ./...` passes.
 
