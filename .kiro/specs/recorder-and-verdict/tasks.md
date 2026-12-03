@@ -179,6 +179,12 @@
   - **Requirements:** REQ-15 (AC 85-86)
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
+- [x] 28. Export event member `counts_as_change`
+  - Tests first: every event of the live-sed-fix export has `counts_as_change`, true only on the second command (seq 6, `changed_files` `["mathx/median.go"]`); applied edits stay `applied` and are false here; `Sanitize` keeps the value; every event of the golden `testdata/export/median-fix.export.json` has the member.
+  - Update the schema struct, the builder and the golden file. `schema_version` stays 1.
+  - **Requirements:** REQ-12 (AC 67-74), extended
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json

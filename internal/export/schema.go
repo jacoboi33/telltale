@@ -81,7 +81,10 @@ type ExportEvent struct {
 	// of this event shows as changed since the previous snapshot. null: cannot
 	// be known (no snapshot, or nothing earlier to compare with). []: nothing changed.
 	ChangedFiles []string `json:"changed_files"`
-	Diff         *string  `json:"diff"`
+	// CountsAsChange is true for a command or test run that the recorder counted
+	// as a change to the project. Edit-tool edits are false here; see Applied.
+	CountsAsChange bool    `json:"counts_as_change"`
+	Diff           *string `json:"diff"`
 	// Viewer convenience fields — null when not applicable.
 	Prompt  *string          `json:"prompt"`  // from UserPromptSubmit
 	Reason  *string          `json:"reason"`  // from SessionEnd

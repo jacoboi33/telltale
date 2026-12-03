@@ -832,3 +832,11 @@ The old known limit, that shell edits are not seen, now applies only outside a g
 Median wall time of `telltale record` for a `PostToolUse` payload, which takes a snapshot, is **22.7 ms** in a git work tree with one modified file, under the 50 ms target. Five runs of `scripts/smoke.sh` gave 22.0, 23.3, 23.2, 22.7 and 22.7 ms. In a directory that is not a git work tree, where both git calls fail at once, the median is **20.3 to 21.6 ms** (before task 23 it was 10.2 ms: starting git is most of the added cost, a hit even when it finds nothing). Events that take no snapshot (`PreToolUse`, `PermissionRequest`, `SessionEnd`) are unchanged at about 10 ms.
 
 Method: as for the earlier measurement (one untimed call, then the median of 20 sequential calls from fork to exit, `CGO_ENABLED=0` binary), once in a plain temp directory and once in a temp git repository holding two committed files and one modified. The script checks that the git run really stored snapshots. The machine is the same as before (macOS, darwin/arm64, Go 1.27.1, local SSD, git of the Homebrew install). A repository with thousands of changed files takes longer, up to the 1500 ms timeout, after which the snapshot is unavailable.
+
+## Amendments (2026-12-02, fifth round: viewer data)
+
+Tasks 28-30. The viewer needs three things without redoing the rules or showing where the project lives.
+
+### 28. `counts_as_change` (task 28)
+
+`ExportEvent` gains `counts_as_change` (`bool`, never null). It is `norm.NormEvent.CountsAsChange`: true for a command or test run that `norm` counted as a change (task 23), false for everything else. An edit-tool edit keeps `applied` true and `counts_as_change` false, so the viewer tests `applied || counts_as_change`, the same expression as `norm.IsChange`. `schema_version` stays 1: the member is added, none is removed or renamed. `Sanitize` copies it unchanged. The golden gained `"counts_as_change":false` on every event, since `median-fix` has no snapshots and so no shell changes.

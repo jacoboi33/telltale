@@ -405,5 +405,8 @@ func TestGoldenExportEventsHaveTheNewMembers(t *testing.T) {
 		if _, ok := ev["test_outcome"]; !ok {
 			t.Errorf("event %d lacks test_outcome", i+1)
 		}
+		if v, ok := ev["counts_as_change"]; !ok || string(v) != "false" {
+			t.Errorf("event %d: counts_as_change = %s (present %v), want false", i+1, v, ok)
+		}
 	}
 }

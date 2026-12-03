@@ -354,3 +354,32 @@ func TestSanitizeKeepsTestOutcome(t *testing.T) {
 		t.Errorf("test_outcome = %v / %v", got.Events[0].TestOutcome, got.Events[1].TestOutcome)
 	}
 }
+
+func TestBuildExportCountsAsChange(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+	for _, e := range got.Events {
+		if want := e.Seq == 6; e.CountsAsChange != want {
+			t.Errorf("seq %d: counts_as_change = %v, want %v", e.Seq, e.CountsAsChange, want)
+		}
+	}
+	b, _ := json.Marshal(got.Events[5])
+	if !strings.Contains(string(b), `"counts_as_change":true`) || !strings.Contains(string(b), `"changed_files":["mathx/median.go"]`) {
+		t.Errorf("event 6 JSON: %s", b)
+	}
+	// Edit-tool edits keep "applied" and are not counted as command changes.
+	row, events = loadFixture(t, "../../testdata/kiro-3.8.1/median-fix.hooks.jsonl")
+	for _, e := range buildFrom(row, events).Events {
+		if e.Applied && e.CountsAsChange {
+			t.Errorf("seq %d: an applied edit must not set counts_as_change", e.Seq)
+		}
+	}
+}
+
+func TestSanitizeKeepsCountsAsChange(t *testing.T) {
+	e := export.Export{Events: []export.ExportEvent{{Seq: 1, CountsAsChange: true}, {Seq: 2}}}
+	got, _ := export.Sanitize(e, "/home/u", "/home/u/p")
+	if !got.Events[0].CountsAsChange || got.Events[1].CountsAsChange {
+		t.Errorf("counts_as_change changed by Sanitize: %+v", got.Events)
+	}
+}

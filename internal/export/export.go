@@ -89,6 +89,7 @@ func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
 		IsCached:       n.IsCached,
 		TestOutcome:    outcomePtr(n.TestOutcome),
 		ChangedFiles:   copyStrings(n.ChangedFiles),
+		CountsAsChange: n.CountsAsChange,
 		Path:           n.Path,
 		Command:        n.Command,
 	}
