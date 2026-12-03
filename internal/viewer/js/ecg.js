@@ -7,7 +7,8 @@
 export const SLOT_WIDTH = 84;
 export const PLOT_HEIGHT = 160;
 export const BASELINE_Y = 100;
-export const TAIL_MIN_SLOTS = 3;
+export const TAIL_MIN_SLOTS = 4;
+export const MAX_SLOT_WIDTH = 132;
 
 // `tones` (optional) lists [x, tone] pairs: the line changes colour, with a hard edge, at each x.
 // Without it the whole slot has `tone`.
@@ -52,8 +53,31 @@ export function waveFor(shape) {
   return Object.hasOwn(WAVES, shape) ? WAVES[shape] : WAVES.other;
 }
 
+/**
+ * The widths the strip gets in a scroll area `viewportWidth` px wide with `stepCount` slots.
+ * When the slots at 84 px and a tail of four beats fit, the strip is exactly as wide as the
+ * area: the slots share the spare width evenly up to 132 px and the tail takes the rest. When
+ * they do not fit, the slots are 84 px, the tail is four beats and the strip scrolls. The CSS
+ * flex rules of `.slot` and `.tail` produce the same widths; this is the same rule in numbers,
+ * for drawing the line.
+ * @returns {{ fits: boolean, width: number, slotWidth: number, tailWidth: number,
+ *             tailSlots: number, beatWidth: number }}
+ */
+export function layoutFor(viewportWidth, stepCount) {
+  const need = (stepCount + TAIL_MIN_SLOTS) * SLOT_WIDTH;
+  if (!(viewportWidth >= need)) {
+    const tailWidth = TAIL_MIN_SLOTS * SLOT_WIDTH;
+    return { fits: false, width: need, slotWidth: SLOT_WIDTH, tailWidth, tailSlots: TAIL_MIN_SLOTS, beatWidth: SLOT_WIDTH };
+  }
+  const slotWidth = Math.min(MAX_SLOT_WIDTH, viewportWidth / (stepCount + TAIL_MIN_SLOTS));
+  const tailWidth = viewportWidth - stepCount * slotWidth;
+  // The epsilon keeps four exact slots from reading as 3.9999999.
+  const tailSlots = Math.max(TAIL_MIN_SLOTS, Math.floor(tailWidth / slotWidth + 1e-6));
+  return { fits: true, width: viewportWidth, slotWidth, tailWidth, tailSlots, beatWidth: tailWidth / tailSlots };
+}
+
 export function tailSlotsFor(viewportWidth, stepCount) {
-  return Math.max(TAIL_MIN_SLOTS, Math.ceil(viewportWidth / SLOT_WIDTH) - stepCount);
+  return layoutFor(viewportWidth, stepCount).tailSlots;
 }
 
 // At most one decimal, no trailing zero.
@@ -67,30 +91,36 @@ function pathOf(points) {
  * @param {string[]} shapes Step shape ids in order
  * @param {'beat'|'rest'} tailKind
  * @param {number} tailSlots
+ * @param {number} slotWidth width of a Step slot; waveforms are stretched sideways from 84 px
+ * @param {number} beatWidth width of a tail beat
  */
-export function assemble(shapes, tailKind, tailSlots) {
+export function assemble(shapes, tailKind, tailSlots, slotWidth = SLOT_WIDTH, beatWidth = slotWidth) {
   const tailShape = tailKind === 'beat' ? 'tail-beat' : 'tail-rest';
   const ids = [...shapes, ...Array.from({ length: tailSlots }, () => tailShape)];
+  const widthOf = (i) => (i < shapes.length ? slotWidth : beatWidth);
+  const width = shapes.length * slotWidth + tailSlots * beatWidth;
   const points = [];
   const slots = [];
   const toneStops = [];
-  const width = ids.length * SLOT_WIDTH;
+  let x0 = 0;
   ids.forEach((id, i) => {
     const w = waveFor(id);
-    const x0 = i * SLOT_WIDTH;
-    const x1 = x0 + SLOT_WIDTH;
+    const sw = widthOf(i);
+    const k = sw / SLOT_WIDTH;
+    const x1 = x0 + sw;
     slots.push({ shape: id, x0, x1, tone: w.tone });
     const segments = w.tones ?? [[0, w.tone]];
-    segments.forEach(([from, tone], k) => {
-      const to = k + 1 < segments.length ? segments[k + 1][0] : SLOT_WIDTH;
-      toneStops.push({ offset: (x0 + from) / width, tone }, { offset: (x0 + to) / width, tone });
+    segments.forEach(([from, tone], n) => {
+      const to = n + 1 < segments.length ? segments[n + 1][0] : SLOT_WIDTH;
+      toneStops.push({ offset: (x0 + from * k) / width, tone }, { offset: (x0 + to * k) / width, tone });
     });
     w.points.forEach((p, j) => {
       if (i > 0 && j === 0) return;
-      points.push({ x: x0 + p[0], y: BASELINE_Y + p[1], gap: p[2] === 1 ? 1 : 0 });
+      points.push({ x: x0 + p[0] * k, y: BASELINE_Y + p[1], gap: p[2] === 1 ? 1 : 0 });
     });
+    x0 = x1;
   });
-  const tailX0 = shapes.length * SLOT_WIDTH;
+  const tailX0 = shapes.length * slotWidth;
   const tailPoints = tailKind === 'beat' ? points.filter((p) => p.x >= tailX0) : [];
   return {
     d: pathOf(points),
@@ -106,8 +136,8 @@ export function assemble(shapes, tailKind, tailSlots) {
 }
 
 // New scrollLeft that shows the slot: unchanged when it is fully visible, else centred.
-export function scrollLeftFor(slotIndex, viewportWidth, scrollLeft) {
-  const x0 = slotIndex * SLOT_WIDTH;
-  if (x0 >= scrollLeft && x0 + SLOT_WIDTH <= scrollLeft + viewportWidth) return scrollLeft;
-  return Math.max(0, x0 + SLOT_WIDTH / 2 - viewportWidth / 2);
+export function scrollLeftFor(slotIndex, viewportWidth, scrollLeft, slotWidth = SLOT_WIDTH) {
+  const x0 = slotIndex * slotWidth;
+  if (x0 >= scrollLeft && x0 + slotWidth <= scrollLeft + viewportWidth) return scrollLeft;
+  return Math.max(0, x0 + slotWidth / 2 - viewportWidth / 2);
 }

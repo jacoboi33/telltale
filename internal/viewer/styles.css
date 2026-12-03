@@ -30,6 +30,16 @@
 
 *, *::before, *::after { box-sizing: border-box; }
 
+/* Every scrolling box is dark and thin, and none is white: the page, the monitor strip, the
+   terminal output, the diff and the detail panel. */
+:root { color-scheme: dark; }
+* { scrollbar-width: thin; scrollbar-color: var(--control) var(--glass); }
+::-webkit-scrollbar { width: 10px; height: 10px; background: var(--glass); }
+::-webkit-scrollbar-track { background: var(--glass); }
+::-webkit-scrollbar-thumb { background: var(--control); border: 2px solid var(--glass); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+::-webkit-scrollbar-corner { background: var(--glass); }
+
 html { background: var(--bg); }
 
 body {
@@ -246,13 +256,15 @@ details.raw pre { margin: 0 0 var(--s1); }
 .footer-note { font-size: 13px; }
 .footer-note:empty { display: none; }
 
-/* Heart monitor: glass, bezel, one scrolling strip. Panel = 8 + 24 head + 200 scroll + 8 = 240; the note sits below it. */
+/* Heart monitor: glass, bezel, one scrolling strip. The strip is a flex row: slots share the width
+   from 84 to 132 px each and the tail takes the rest. The plot is 160 px tall and under it is a 52 px
+   row for the labels. The scroll area has no fixed height, so its scrollbar sits below the labels. */
 .monitor { padding: 0; border: 0; background: none; }
-.monitor-panel { box-sizing: content-box; height: 224px; padding: var(--s1); margin: 3px; background: var(--panel); border-radius: 8px; box-shadow: 0 0 0 3px var(--border), inset 0 0 0 1px #000; }
+.monitor-panel { padding: var(--s1); margin: 3px; background: var(--panel); border-radius: 8px; box-shadow: 0 0 0 3px var(--border), inset 0 0 0 1px #000; }
 .monitor-head { height: 24px; display: flex; justify-content: space-between; align-items: center; font-family: var(--font-mono); font-size: 13px; color: var(--muted); padding: 0 var(--s1); }
 .rec { color: var(--red); letter-spacing: 0.06em; }
 .monitor-scroll {
-  height: 200px; overflow-x: auto; overflow-y: hidden;
+  overflow-x: auto; overflow-y: hidden;
   background-color: var(--glass);
   background-image:
     linear-gradient(90deg, rgba(236, 227, 208, 0.05) 1px, transparent 1px),
@@ -261,10 +273,12 @@ details.raw pre { margin: 0 0 var(--s1); }
   background-size: 84px 100%, 100% 20px, 100% 100%;
   border: 1px solid var(--border); border-radius: 4px;
 }
-.strip { position: relative; width: max-content; height: 200px; }
+.strip { position: relative; display: flex; min-width: 100%; width: max-content; height: 212px; }
 .ecg { position: absolute; left: 0; top: 0; display: block; }
-.slots { position: relative; display: flex; height: 200px; }
-.slot, .tail-cell { width: 84px; height: 200px; flex: none; }
+.slots { position: relative; display: flex; flex: 1 1 auto; height: 212px; }
+.slot, .tail { height: 212px; }
+.slot { flex: 1 1 0; min-width: 84px; max-width: 132px; }
+.tail { flex: 4 1 0; min-width: 336px; position: relative; }
 .slot {
   position: relative; display: flex; flex-direction: column; justify-content: space-between; align-items: center;
   padding: 0; border: 0; border-radius: 0; background-color: transparent; cursor: pointer;
@@ -285,11 +299,13 @@ details.raw pre { margin: 0 0 var(--s1); }
 .slot-flags { display: flex; gap: 2px; min-height: 18px; padding-top: 2px; }
 .flag { font-family: var(--font-mono); font-size: 11px; line-height: 16px; padding: 0 4px; color: var(--red); background: var(--diff-remove-bg); border: 1px solid transparent; border-radius: 3px; }
 .flag--active { background: var(--red); color: var(--bg); border-color: var(--text); }
-.tick { display: grid; justify-items: center; height: 40px; font-family: var(--font-mono); font-size: 11px; line-height: 1.15; color: var(--muted); padding-bottom: 2px; }
+.tick { display: grid; align-content: start; justify-items: center; height: 52px; padding-top: 6px; font-family: var(--font-mono); line-height: 1.2; color: var(--muted); }
 .tick-num { color: var(--text); font-size: 13px; }
-.tick-glyph { min-height: 1em; }
-.tail-cell { position: relative; }
-.tail-label { position: absolute; left: 6px; bottom: 6px; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; }
+.tick-label { display: flex; align-items: baseline; justify-content: center; }
+.tick-kind { color: var(--muted); font-size: 11px; letter-spacing: 0.08em; white-space: nowrap; }
+.tick-pencil { color: var(--amber); margin-right: 3px; letter-spacing: 0; }
+.tick-glyph { min-height: 1em; font-size: 12px; }
+.tail-label { position: absolute; left: 10px; bottom: 12px; white-space: nowrap; font-family: var(--font-mono); font-size: 12px; letter-spacing: 0.04em; }
 .tail-label--rest { color: var(--muted); }
 .tail-label--beat { color: var(--red); }
 .trace-note { margin: var(--s1) 0 0; padding: 0 var(--s1); color: var(--muted); font-size: 14px; }

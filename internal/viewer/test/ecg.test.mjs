@@ -9,6 +9,8 @@ import {
   TAIL_SHAPES,
   waveFor,
   tailSlotsFor,
+  layoutFor,
+  MAX_SLOT_WIDTH,
   assemble,
   scrollLeftFor,
 } from '../js/ecg.js';
@@ -51,7 +53,8 @@ test('constants match the design', () => {
   assert.equal(SLOT_WIDTH, 84);
   assert.equal(PLOT_HEIGHT, 160);
   assert.equal(BASELINE_Y, 100);
-  assert.equal(TAIL_MIN_SLOTS, 3);
+  assert.equal(TAIL_MIN_SLOTS, 4, 'a tail of at least four beats (Requirement 14)');
+  assert.equal(MAX_SLOT_WIDTH, 132);
   assert.deepEqual(TAIL_SHAPES, ['tail-beat', 'tail-rest']);
 });
 
@@ -242,9 +245,89 @@ test('assemble with a beat tail gives tail points, tone bad and a tailD overlay'
   assert.ok(a.d.endsWith('L336,100'));
 });
 
-test('tailSlotsFor', () => {
-  assert.equal(tailSlotsFor(1240, 8), 7);
-  assert.equal(tailSlotsFor(300, 8), 3);
+// layoutFor: slots grow evenly up to 132 px when the slots and a tail of four beats fit; the tail
+// takes the rest. When they do not fit, slots are 84 px, the tail is four beats and the strip scrolls.
+test('layoutFor: fits, slots grow to share the spare width', () => {
+  const l = layoutFor(1240, 8);
+  assert.equal(l.fits, true);
+  assert.equal(l.width, 1240);
+  assert.ok(Math.abs(l.slotWidth - 1240 / 12) < 1e-9);
+  assert.equal(l.tailSlots, 4);
+  assert.ok(Math.abs(8 * l.slotWidth + l.tailWidth - 1240) < 1e-9);
+  assert.ok(Math.abs(l.beatWidth - l.tailWidth / 4) < 1e-9);
+});
+
+test('layoutFor: slots stop growing at 132 px and the tail takes the rest', () => {
+  const l = layoutFor(2000, 2);
+  assert.equal(l.slotWidth, 132);
+  assert.equal(l.width, 2000);
+  assert.equal(l.tailWidth, 2000 - 264);
+  assert.equal(l.tailSlots, 13);
+  assert.ok(l.beatWidth >= 132 && l.beatWidth < 264);
+});
+
+test('layoutFor: not enough room means 84 px slots, four tail beats and a scrolling strip', () => {
+  for (const [w, n] of [[300, 8], [1000, 8], [0, 3], [500, 40]]) {
+    const l = layoutFor(w, n);
+    assert.equal(l.fits, false, `${w}/${n}`);
+    assert.equal(l.slotWidth, 84);
+    assert.equal(l.tailSlots, 4);
+    assert.equal(l.beatWidth, 84);
+    assert.equal(l.width, (n + 4) * 84);
+    assert.ok(l.width > w);
+  }
+  const edge = layoutFor(1008, 8);
+  assert.equal(edge.fits, true, 'exactly enough room fits');
+  assert.equal(edge.slotWidth, 84);
+  assert.equal(edge.width, 1008);
+});
+
+test('tailSlotsFor is the tail of layoutFor', () => {
+  assert.equal(tailSlotsFor(1240, 8), 4);
+  assert.equal(tailSlotsFor(300, 8), 4);
+  assert.equal(tailSlotsFor(2000, 2), 13);
+});
+
+// Feature: viewer-design, Property 15: The strip fits or scrolls
+test('Property 15: the strip is as wide as the panel when it fits, and scrolls only when it does not (seeded)', () => {
+  for (let seed = 1; seed <= 300; seed++) {
+    const rng = mulberry32(seed);
+    const w = int(rng, 0, 4000);
+    const n = int(rng, 0, 80);
+    const l = layoutFor(w, n);
+    const msg = `seed ${seed} width ${w} steps ${n}`;
+    const fits = (n + 4) * 84 <= w;
+    assert.equal(l.fits, fits, msg);
+    assert.equal(l.width, fits ? w : (n + 4) * 84, msg);
+    assert.ok(l.slotWidth >= 84 && l.slotWidth <= 132, msg);
+    assert.ok(l.tailSlots >= 4, msg);
+    assert.ok(Math.abs(n * l.slotWidth + l.tailWidth - l.width) < 1e-6, `${msg} slots and tail make the strip`);
+    assert.ok(Math.abs(l.tailSlots * l.beatWidth - l.tailWidth) < 1e-6, `${msg} beats make the tail`);
+    assert.ok(l.beatWidth >= l.slotWidth - 1e-9, `${msg} a beat is at least a slot wide`);
+    assert.ok(l.tailWidth >= 4 * l.slotWidth - 1e-6, `${msg} the tail is at least four slots`);
+    if (fits && l.slotWidth < 132) assert.ok(Math.abs(l.slotWidth - w / (n + 4)) < 1e-9, `${msg} slots share the spare width evenly`);
+    if (fits && l.slotWidth === 132) assert.ok(w / (n + 4) >= 132, msg);
+  }
+});
+
+test('assemble stretches the waveforms to a wider slot and a wider tail beat', () => {
+  const a = assemble(['read', 'command'], 'rest', 4, 126, 130);
+  assert.equal(a.width, 2 * 126 + 4 * 130);
+  assert.deepEqual(a.slots[0], { shape: 'read', x0: 0, x1: 126, tone: 'base' });
+  assert.deepEqual(a.slots[2], { shape: 'tail-rest', x0: 252, x1: 382, tone: 'base' });
+  assert.deepEqual(a.tail, { kind: 'rest', x0: 252, x1: 772 });
+  assert.deepEqual(a.points[0], { x: 0, y: 100, gap: 0 });
+  assert.deepEqual(a.points.at(-1), { x: 772, y: 100, gap: 0 });
+  // the read blip peaks at slot x 42 of 84, which is 63 of 126
+  assert.ok(a.points.some((p) => p.x === 63 && p.y === 91));
+  const xs = a.points.map((p) => p.x);
+  assert.ok(xs.every((x, i) => i === 0 || x >= xs[i - 1]));
+  assert.equal(a.toneStops.at(-1).offset, 1);
+});
+
+test('assemble with the default widths is unchanged', () => {
+  assert.equal(assemble(['read'], 'rest', 3).d, assemble(['read'], 'rest', 3, 84, 84).d);
+  assert.equal(assemble(['read'], 'rest', 3).width, 336);
 });
 
 test('scrollLeftFor keeps a visible slot and centres a hidden one', () => {
@@ -292,11 +375,20 @@ test('Property 7: the tail always reaches the edge', () => {
     const rng = mulberry32(seed);
     const w = int(rng, 0, 4000);
     const n = int(rng, 0, 80);
-    const t = tailSlotsFor(w, n);
+    const l = layoutFor(w, n);
     const msg = `seed ${seed} width ${w} steps ${n}`;
-    assert.ok(t >= 3, msg);
-    assert.ok((n + t) * 84 >= w, msg);
+    assert.ok(tailSlotsFor(w, n) >= 4, msg);
+    assert.ok(l.width >= w, msg);
+    const a = assemble(Array(n).fill('read'), 'rest', l.tailSlots, l.slotWidth, l.beatWidth);
+    assert.ok(Math.abs(a.width - l.width) < 1e-6, msg);
+    assert.ok(Math.abs(a.points.at(-1).x - l.width) < 0.1, `${msg} the line reaches the right edge`);
   }
+});
+
+test('scrollLeftFor with a wider slot', () => {
+  assert.equal(scrollLeftFor(2, 400, 0, 132), 0);
+  assert.equal(scrollLeftFor(10, 400, 0, 132), 10 * 132 + 66 - 200);
+  assert.equal(scrollLeftFor(3, 400, 300, 100), 300, 'slot 3 spans 300 to 400 and is fully visible');
 });
 
 test('scrollLeftFor never returns below 0 and always shows the slot', () => {

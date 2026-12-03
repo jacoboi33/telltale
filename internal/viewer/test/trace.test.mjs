@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { foldSteps, evidenceIndex } from '../js/steps.js';
-import { assemble } from '../js/ecg.js';
+import { assemble, layoutFor } from '../js/ecg.js';
 import { beatFor } from '../js/beats.js';
+import { sample as loadSample, sessionOf, fixture } from './fixtures.mjs';
 
 // A small fake DOM: enough for trace.js, which builds with createElement(NS),
 // setAttribute, append and textContent only.
@@ -25,6 +25,10 @@ class Node {
       contains: (c) => this.classes.has(c),
     };
   }
+  // The strip's laid-out width: set globally by a test, 0 (not laid out) otherwise.
+  getBoundingClientRect() {
+    return { width: globalThis.__stripWidth ?? 0 };
+  }
   set className(v) {
     this.classes = new Set(String(v).split(/\s+/).filter(Boolean));
   }
@@ -39,10 +43,21 @@ class Node {
     return this.attrs.has(k) ? this.attrs.get(k) : null;
   }
   append(...n) {
+    n.forEach((c) => { c.parent = this; });
     this.children.push(...n);
   }
+  prepend(...n) {
+    n.forEach((c) => { c.parent = this; });
+    this.children.unshift(...n);
+  }
   replaceChildren(...n) {
+    n.forEach((c) => { c.parent = this; });
     this.children = n;
+  }
+  replaceWith(n) {
+    const at = this.parent.children.indexOf(this);
+    n.parent = this.parent;
+    this.parent.children[at] = n;
   }
   addEventListener(t, f) {
     this.listeners.set(t, f);
@@ -59,6 +74,21 @@ class Node {
     return out;
   }
 }
+// A ResizeObserver that tests fire by hand.
+const observers = [];
+globalThis.ResizeObserver = class {
+  constructor(cb) {
+    this.cb = cb;
+    this.target = null;
+    observers.push(this);
+  }
+  observe(t) {
+    this.target = t;
+  }
+  disconnect() {
+    this.target = null;
+  }
+};
 globalThis.document = {
   createElement: (t) => new Node(t),
   createElementNS: (_ns, t) => new Node(t),
@@ -66,12 +96,9 @@ globalThis.document = {
 };
 const { mount, render } = await import('../js/trace.js');
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
-const makeSession = () => {
-  const exp = structuredClone(sample);
-  const { steps } = foldSteps(exp.events, exp.pairings);
-  return { export: exp, steps, evidence: evidenceIndex(steps) };
-};
+const makeSession = () => sessionOf(structuredClone(loadSample()));
+const layoutOf = (session, width = 0) => layoutFor(width > 0 ? width : (session.steps.length + 4) * 84, session.steps.length);
+const pathFor = (session, layout) => assemble(session.steps.map((s) => beatFor(s).shape), session.export.verdict.verdict === 'UNVERIFIED' ? 'beat' : 'rest', layout.tailSlots, layout.slotWidth, layout.beatWidth).d;
 
 function setup() {
   const root = new Node('section');
@@ -81,7 +108,7 @@ function setup() {
 }
 const state = (session, selection = null, activeFindingIndex = null) => ({ sessions: [session], activeSessionIndex: 0, selection, activeFindingIndex });
 
-test('trace.js builds one ecg path, one slot button per step and the tail cells', () => {
+test('trace.js builds one ecg path, one slot button per step and one tail', () => {
   const session = makeSession();
   const { root } = setup();
   render(state(session));
@@ -90,12 +117,67 @@ test('trace.js builds one ecg path, one slot button per step and the tail cells'
   const paths = root.find((n) => n.classes.has('ecg-line'));
   assert.equal(paths.length, 1);
   assert.equal(paths[0].getAttribute('id'), 'ecg-path');
-  const shapes = session.steps.map((s) => beatFor(s).shape);
-  const verdict = session.export.verdict.verdict;
-  const tailCells = root.find((n) => n.classes.has('tail-cell'));
-  assert.ok(tailCells.length >= 3);
-  assert.equal(paths[0].getAttribute('d'), assemble(shapes, verdict === 'UNVERIFIED' ? 'beat' : 'rest', tailCells.length).d);
+  assert.equal(root.find((n) => n.classes.has('tail')).length, 1);
+  assert.equal(root.find((n) => n.classes.has('tail-cell')).length, 0);
+  assert.equal(paths[0].getAttribute('d'), pathFor(session, layoutOf(session)));
   assert.equal(root.find((n) => n.classes.has('ecg')).length, 1);
+});
+
+test('the drawing follows the width the strip was laid out at', () => {
+  globalThis.__stripWidth = 1500;
+  try {
+    const session = makeSession();
+    const { root } = setup();
+    render(state(session));
+    const layout = layoutOf(session, 1500);
+    assert.ok(layout.slotWidth > 84 && layout.slotWidth <= 132);
+    assert.equal(root.find((n) => n.classes.has('ecg-line'))[0].getAttribute('d'), pathFor(session, layout));
+    const svg = root.find((n) => n.classes.has('ecg'))[0];
+    assert.equal(Number(svg.getAttribute('width')), 1500, 'the drawing is exactly as wide as the strip');
+  } finally {
+    delete globalThis.__stripWidth;
+  }
+});
+
+test('a resize redraws only the line, in place and without the draw animation', () => {
+  const session = makeSession();
+  const { root } = setup();
+  render(state(session));
+  const slots = root.find((n) => n.classes.has('slot'));
+  const first = root.find((n) => n.classes.has('ecg'))[0];
+  const scroller = root.find((n) => n.classes.has('monitor-scroll'))[0];
+  const watcher = observers.filter((o) => o.target === scroller).at(-1);
+  assert.ok(watcher, 'the scroll area is observed');
+  globalThis.__stripWidth = 1400;
+  try {
+    scroller.clientWidth = 1300;
+    watcher.cb();
+    const second = root.find((n) => n.classes.has('ecg'))[0];
+    assert.notEqual(second, first, 'the drawing is replaced');
+    assert.equal(root.find((n) => n.classes.has('ecg')).length, 1);
+    assert.ok(!second.classes.has('ecg--draw'));
+    assert.deepEqual(root.find((n) => n.classes.has('slot')), slots, 'the slot buttons stay');
+    assert.equal(Number(second.getAttribute('width')), 1400);
+    assert.equal(root.find((n) => n.classes.has('ecg-line'))[0].getAttribute('d'), pathFor(session, layoutOf(session, 1400)));
+  } finally {
+    delete globalThis.__stripWidth;
+  }
+});
+
+test('a command that changed the code shows a pencil before its tag, an ordinary step does not', () => {
+  const session = sessionOf(fixture('change-by-command'));
+  const { root } = setup();
+  render(state(session));
+  const labels = root.find((n) => n.classes.has('tick-label'));
+  assert.equal(labels.length, session.steps.length);
+  const pencils = root.find((n) => n.classes.has('tick-pencil'));
+  assert.equal(pencils.length, 1);
+  assert.equal(pencils[0].textContent, '✎');
+  assert.equal(pencils[0].getAttribute('aria-hidden'), 'true');
+  const withPencil = labels.filter((l) => l.children.some((c) => c.classes.has('tick-pencil')));
+  assert.equal(withPencil.length, 1);
+  assert.deepEqual(withPencil[0].children.map((c) => c.textContent), ['✎', 'TEST']);
+  assert.equal(root.find((n) => n.classes.has('slot'))[3].getAttribute('aria-label'), 'Step 4, test run, passed, exit code 0, changed 1 file');
 });
 
 test('selection updates aria-pressed in place and keeps the same slot elements', () => {

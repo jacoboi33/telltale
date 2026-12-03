@@ -111,13 +111,17 @@ test('narrow band: one column, facts in two columns', () => {
   assert.match(narrow, /\.facts\s*\{[^}]*repeat\(2/);
 });
 
-test('the heart monitor is styled: glass, strip, 84 px slots, tones, flags, guard and tail', () => {
-  for (const sel of ['.monitor-panel', '.monitor-head', '.monitor-scroll', '.strip', '.slot', '.tail-cell', '.tick', '.slot-flags', '.flag', '.flag--active', '.ecg-line', '.ecg-beat', '.guard-heart', '.guard-ring', '.other-dot', '.tail-label', '.trace-note']) {
+// Updated for Requirement 14: slots grow from 84 to 132 px (they are no longer a fixed 84 px), the tail is one
+// element, and neither the panel nor the scroll area has a fixed height, so the scrollbar sits under the labels.
+test('the heart monitor is styled: glass, strip, slots from 84 to 132 px, tones, flags, guard and tail', () => {
+  for (const sel of ['.monitor-panel', '.monitor-head', '.monitor-scroll', '.strip', '.slot', '.tail', '.tick', '.tick-pencil', '.slot-flags', '.flag', '.flag--active', '.ecg-line', '.ecg-beat', '.guard-heart', '.guard-ring', '.other-dot', '.tail-label', '.trace-note']) {
     assert.ok(css.includes(sel), `${sel} missing`);
   }
-  assert.match(css, /\.slot,\s*\.tail-cell\s*\{[^}]*width:\s*84px/);
-  assert.match(css, /\.monitor-panel\s*\{[^}]*height:\s*224px[^}]*padding:\s*var\(--s1\)/);
-  assert.match(css, /\.monitor-scroll\s*\{[^}]*height:\s*200px/);
+  assert.match(css, /\.slot\s*\{[^}]*flex:\s*1 1 0[^}]*min-width:\s*84px[^}]*max-width:\s*132px/);
+  assert.match(css, /\.tail\s*\{[^}]*flex:\s*4 1 0[^}]*min-width:\s*336px/);
+  assert.match(css, /\.strip\s*\{[^}]*min-width:\s*100%[^}]*width:\s*max-content/);
+  assert.doesNotMatch(css.match(/\.monitor-panel\s*\{[^}]*\}/)[0], /\bheight:/);
+  assert.doesNotMatch(css.match(/\.monitor-scroll\s*\{[^}]*\}/)[0], /\bheight:/, 'the scrollbar must sit below the strip, not over it');
   assert.match(css, /\.slot\[aria-pressed="true"\]/);
   assert.match(css, /\.slot:focus-visible\s*\{[^}]*outline:\s*3px/);
   assert.match(css, /\.monitor-scroll\s*\{[^}]*overflow-x:\s*auto/);
@@ -143,4 +147,30 @@ test('content width is up to 1320 px', () => {
 
 test('a hidden project value is muted italics', () => {
   assert.match(css, /\.hidden-value\s*\{[^}]*color:\s*var\(--muted\)[^}]*font-style:\s*italic/);
+});
+
+test('tick labels are readable: kind tag 11 px letter-spaced and muted, step number 13 px', () => {
+  const kind = css.match(/\.tick-kind\s*\{([^}]*)\}/)?.[1] ?? '';
+  assert.match(kind, /font-size:\s*11px/);
+  assert.match(kind, /letter-spacing:\s*0\.\d+em/);
+  assert.match(kind, /color:\s*var\(--muted\)/);
+  assert.match(css, /\.tick-num\s*\{[^}]*font-size:\s*13px/);
+  const tick = css.match(/\.tick\s*\{([^}]*)\}/)[1];
+  assert.match(tick, /height:\s*52px/, 'the label row has its own 52 px');
+  assert.doesNotMatch(css, /\.tick-kind\s*\{[^}]*font-size:\s*(?:[0-9]|10)px/);
+});
+
+test('every scrolling box is dark and thin: no white scrollbar anywhere', () => {
+  assert.match(css, /:root\s*\{[^}]*color-scheme:\s*dark/);
+  assert.match(css, /\*\s*\{[^}]*scrollbar-width:\s*thin[^}]*scrollbar-color:\s*var\(--control\)\s+var\(--glass\)/);
+  assert.match(css, /::-webkit-scrollbar\s*\{[^}]*height:\s*10px[^}]*width:\s*10px|::-webkit-scrollbar\s*\{[^}]*width:\s*10px[^}]*height:\s*10px/);
+  assert.match(css, /::-webkit-scrollbar-track\s*\{[^}]*background:\s*var\(--glass\)/);
+  assert.match(css, /::-webkit-scrollbar-thumb\s*\{[^}]*background:\s*var\(--control\)/);
+  assert.match(css, /::-webkit-scrollbar-corner\s*\{[^}]*background:\s*var\(--glass\)/);
+  // Every box that scrolls uses `overflow` auto or scroll; none of them turns the bar off or sets a light colour.
+  assert.doesNotMatch(css, /scrollbar-color:\s*(?:auto|white|#fff|#ffffff)/i);
+  assert.doesNotMatch(css, /scrollbar-width:\s*(?:auto|none)/);
+  for (const sel of ['.monitor-scroll', '.terminal-body', '.diff', '.detail']) {
+    assert.match(css, new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*overflow(?:-x)?:\\s*auto`), `${sel} scrolls`);
+  }
 });

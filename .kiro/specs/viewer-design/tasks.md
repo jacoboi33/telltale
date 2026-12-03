@@ -135,7 +135,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Edit `loader.js`, `errors.js`, `app.js`, `picker.js`, `sessions.js`, `verdict.js`, `styles.css` (`.wrap`, `.hidden-value`) and `sample/index.json`. Do not create the other sample files.
   - _Requirements: 16.1, 16.2, 16.3, 17.1, 17.2, 17.3, 17.4, 17.5_
 
-- [ ] 14. Heart monitor strip: layout, scrollbars and labels
+- [x] 14. Heart monitor strip: layout, scrollbars and labels
   - Extend `ecg.test.mjs` first: `layoutFor` examples and **Property 15**; `assemble` with a slot width of 132 and a beat width; `tailSlotsFor` and `scrollLeftFor` updated (design.md).
   - Extend `theme.test.mjs` first: `.tick-kind` is 11 px with letter-spacing, `.tick-num` is 13 px, `scrollbar-width: thin`, `scrollbar-color` from tokens, `::-webkit-scrollbar` rules, `color-scheme: dark`, `.slot` has `max-width: 132px`, no fixed height on `.monitor-scroll`.
   - Edit `ecg.js` (`layoutFor`, stretch, `TAIL_MIN_SLOTS` 4), `trace.js` (single `.tail`, pencil span, measured width, SVG-only rebuild on resize) and `styles.css` (strip flex rules, label row, scrollbars on every scrolling box).

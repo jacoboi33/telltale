@@ -2,7 +2,7 @@
 // every string goes in as an attribute value or textContent.
 import { flagsFor } from './verdict.js';
 import { beatFor, tailFor, traceLabel } from './beats.js';
-import { assemble, tailSlotsFor, scrollLeftFor, PLOT_HEIGHT } from './ecg.js';
+import { assemble, layoutFor, scrollLeftFor, PLOT_HEIGHT, SLOT_WIDTH } from './ecg.js';
 import { formatClock } from './format.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -10,7 +10,7 @@ const LONG_STRIP = 150;
 
 let root = null;
 let onSelect = () => {};
-let current = null; // { session, tailSlots, verdictLabel, slots, ... } for the strip on screen
+let current = null; // { session, verdictLabel, slots, strip, layout, ... } for the strip on screen
 let lastState = null;
 let lastScrolled = null;
 let drawnSession = null;
@@ -42,7 +42,11 @@ function gradient(id, x1, x2, stops) {
   return g;
 }
 
-function buildSvg(a, rest, drawClass) {
+// The ECG drawing for the strip's measured width. The slots and the tail are laid out by CSS
+// (flex), so the drawing follows the layout `layoutFor` computes for the same width.
+function buildSvg(session, verdictLabel, layout, drawClass) {
+  const rest = tailFor(verdictLabel).kind !== 'pulse';
+  const a = assemble(current.beats.map((b) => b.shape), rest ? 'rest' : 'beat', layout.tailSlots, layout.slotWidth, layout.beatWidth);
   const svg = svgEl('svg', { class: `ecg${drawClass ? ' ecg--draw' : ''}`, viewBox: `0 0 ${a.width} ${PLOT_HEIGHT}`, width: a.width, height: PLOT_HEIGHT, 'aria-hidden': 'true', focusable: 'false' });
   const defs = svgEl('defs');
   defs.append(gradient('ecg-tone', 0, a.width, a.toneStops.map((s) => ({ offset: s.offset, class: `tone-${s.tone}` }))));
@@ -65,11 +69,12 @@ function buildSvg(a, rest, drawClass) {
   const marks = svgEl('g', { class: 'ecg-marks' });
   a.slots.forEach((slot, i) => {
     if (i >= current.steps.length) return;
+    const centre = (slot.x1 - slot.x0) / SLOT_WIDTH;
     for (const m of current.beats[i].wave.marks) {
       if (m.type === 'circle') {
-        marks.append(svgEl('circle', { class: m.class, cx: slot.x0 + m.cx, cy: 100 + m.cy, r: m.r, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
+        marks.append(svgEl('circle', { class: m.class, cx: slot.x0 + m.cx * centre, cy: 100 + m.cy, r: m.r, fill: 'none', stroke: 'currentColor', 'stroke-width': 1.5 }));
       } else {
-        marks.append(svgEl('path', { class: m.class, d: m.d, transform: `translate(${slot.x0 + m.tx},${100 + m.ty})`, fill: 'currentColor' }));
+        marks.append(svgEl('path', { class: m.class, d: m.d, transform: `translate(${slot.x0 + m.tx * centre},${100 + m.ty})`, fill: 'currentColor' }));
       }
     }
   });
@@ -91,43 +96,65 @@ function buildSlot(step, index, beat) {
   b.dataset.index = String(index);
   b.append(htmlEl('span', 'slot-flags'));
   const tick = htmlEl('span', 'tick');
-  tick.append(htmlEl('span', 'tick-num', String(step.stepNumber)), htmlEl('span', 'tick-kind', beat.tag), htmlEl('span', 'tick-glyph', beat.glyph));
+  const label = htmlEl('span', 'tick-label');
+  if (beat.changed) {
+    const pencil = htmlEl('span', 'tick-pencil', '✎');
+    pencil.setAttribute('aria-hidden', 'true');
+    label.append(pencil);
+  }
+  label.append(htmlEl('span', 'tick-kind', beat.tag));
+  tick.append(htmlEl('span', 'tick-num', String(step.stepNumber)), label, htmlEl('span', 'tick-glyph', beat.glyph));
   b.append(tick);
   b.addEventListener('click', () => onSelect(index));
   return b;
 }
 
-function build(session, tailSlots, verdictLabel, draw) {
+// The strip's width as laid out, or the estimate before the page has laid it out.
+function measuredWidth(strip, stepCount) {
+  const w = strip.getBoundingClientRect().width;
+  return w > 0 ? w : Math.max(estimatedWidth(), (stepCount + 4) * SLOT_WIDTH);
+}
+
+// Draws the ECG for the strip as it is laid out now. `draw` adds the one-time reveal animation.
+function drawEcg(draw) {
+  const { strip, steps, session, verdictLabel } = current;
+  const layout = layoutFor(measuredWidth(strip, steps.length), steps.length);
+  current.layout = layout;
+  const svg = buildSvg(session, verdictLabel, layout, draw);
+  if (current.svg) current.svg.replaceWith(svg);
+  else strip.prepend(svg);
+  current.svg = svg;
+}
+
+function build(session, verdictLabel, draw) {
   const steps = session.steps;
   const tail = tailFor(verdictLabel);
   const rest = tail.kind !== 'pulse';
   const beats = steps.map(beatFor);
-  const a = assemble(beats.map((b) => b.shape), rest ? 'rest' : 'beat', tailSlots);
 
   const head = htmlEl('div', 'monitor-head');
   const clock = formatClock(session.export.session?.first_seen);
   head.append(htmlEl('span', 'rec', `● REC ${clock ?? 'unavailable'}`), htmlEl('span', 'monitor-count', `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`));
 
-  const strip = htmlEl('div', steps.length + tailSlots > LONG_STRIP ? 'strip strip--long' : 'strip');
+  const strip = htmlEl('div', steps.length + 4 > LONG_STRIP ? 'strip strip--long' : 'strip');
   const group = htmlEl('div', 'slots');
   group.setAttribute('role', 'group');
   group.setAttribute('aria-label', traceLabel(steps.length, verdictLabel));
   const slots = steps.map((s, i) => buildSlot(s, i, beats[i]));
   group.append(...slots);
-  for (let i = 0; i < tailSlots; i++) {
-    const cell = htmlEl('span', 'tail-cell');
-    if (i === 0 && tail.text !== '') cell.append(htmlEl('span', `tail-label ${rest ? 'tail-label--rest' : 'tail-label--beat'}`, rest ? 'at rest' : 'still beating'));
-    group.append(cell);
-  }
+  const tailCell = htmlEl('span', 'tail');
+  if (tail.text !== '') tailCell.append(htmlEl('span', `tail-label ${rest ? 'tail-label--rest' : 'tail-label--beat'}`, rest ? 'at rest' : 'still beating'));
+  group.append(tailCell);
 
   const scroller = htmlEl('div', 'monitor-scroll');
-  current = { session, tailSlots, verdictLabel, steps, beats, slots, scroller };
-  strip.append(buildSvg(a, rest, draw), group);
+  current = { session, verdictLabel, steps, beats, slots, scroller, strip, svg: null, layout: null };
+  strip.append(group);
   scroller.append(strip);
 
   const panel = htmlEl('div', 'monitor-panel');
   panel.append(head, scroller);
   root.replaceChildren(panel, htmlEl('p', 'trace-note', tail.text));
+  drawEcg(draw);
   return scroller;
 }
 
@@ -148,6 +175,8 @@ function reducedMotion() {
   return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
+// When the panel is resized the CSS lays the slots out again; only the drawing is rebuilt, and
+// without the reveal animation.
 function watchSize(scroller) {
   if (typeof ResizeObserver !== 'function') return;
   if (observer) observer.disconnect();
@@ -156,13 +185,7 @@ function watchSize(scroller) {
     const w = scroller.clientWidth;
     if (!current || !lastState || w === observedWidth) return;
     observedWidth = w;
-    const want = tailSlotsFor(w, current.steps.length);
-    if (want === current.tailSlots) return;
-    const scrollLeft = scroller.scrollLeft;
-    const next = build(current.session, want, current.verdictLabel, false);
-    update(lastState);
-    next.scrollLeft = scrollLeft;
-    watchSize(next);
+    drawEcg(false);
   });
   observer.observe(scroller);
 }
@@ -185,10 +208,7 @@ export function render(state) {
   if (!current || current.session !== session || current.verdictLabel !== verdictLabel) {
     const draw = !reducedMotion() && drawnSession !== session;
     drawnSession = session;
-    let scroller = build(session, tailSlotsFor(estimatedWidth(), session.steps.length), verdictLabel, draw);
-    // The scroll area now has its real width; the estimate may be a slot short.
-    const real = tailSlotsFor(scroller.clientWidth, session.steps.length);
-    if (scroller.clientWidth > 0 && real > current.tailSlots) scroller = build(session, real, verdictLabel, draw);
+    const scroller = build(session, verdictLabel, draw);
     watchSize(scroller);
     lastScrolled = null;
   }
@@ -198,7 +218,7 @@ export function render(state) {
     lastScrolled = state.selection;
     if (state.selection !== null) {
       const sc = current.scroller;
-      sc.scrollLeft = scrollLeftFor(state.selection, sc.clientWidth || estimatedWidth(), sc.scrollLeft);
+      sc.scrollLeft = scrollLeftFor(state.selection, sc.clientWidth || estimatedWidth(), sc.scrollLeft, current.layout.slotWidth);
     }
   }
 }
