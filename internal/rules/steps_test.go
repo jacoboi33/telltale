@@ -43,7 +43,7 @@ func TestEvidenceStepsAreSortedAndUnique(t *testing.T) {
 	events := []norm.NormEvent{pre(1), failTest(2), failTest(3)}
 	pairings := []norm.Pairing{{PreSeq: 1, PostSeq: 2}}
 	v := RunVerdictIn("s", "", events, pairings)
-	f := find(v, "FAILED_COMMAND_NOT_RERUN")
+	f := find(v, "FAILED_CHECK_NOT_RERUN")
 	if f == nil {
 		t.Fatalf("finding missing: %v", ruleIDs(v))
 	}
@@ -51,7 +51,7 @@ func TestEvidenceStepsAreSortedAndUnique(t *testing.T) {
 		t.Errorf("evidence %v, steps %v", f.Evidence, f.EvidenceSteps)
 	}
 	one := []norm.NormEvent{pre(1), failTest(3)}
-	f = find(RunVerdictIn("s", "", append(one, failTest(2)), []norm.Pairing{{PreSeq: 1, PostSeq: 3}}), "FAILED_COMMAND_NOT_RERUN")
+	f = find(RunVerdictIn("s", "", append(one, failTest(2)), []norm.Pairing{{PreSeq: 1, PostSeq: 3}}), "FAILED_CHECK_NOT_RERUN")
 	if f == nil || !reflect.DeepEqual(f.EvidenceSteps, []int{1, 2}) {
 		t.Errorf("finding = %+v", f)
 	}

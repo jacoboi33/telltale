@@ -27,7 +27,7 @@ func TestCommandThatChangedFilesIsAChange(t *testing.T) {
 		{"change then passing test", []norm.NormEvent{sedChange(1), passTest(2)}, Verified, ""},
 		{"change, test, change", []norm.NormEvent{sedChange(1), passTest(2), sedChange(3)}, Unverified, "EDIT_AFTER_LAST_TEST"},
 		{"edit tool, test, command change", []norm.NormEvent{edit(1), passTest(2), sedChange(3)}, Unverified, "EDIT_AFTER_LAST_TEST"},
-		{"change then failing test", []norm.NormEvent{sedChange(1), failTest(2)}, Unverified, "LAST_TEST_FAILED,FAILED_COMMAND_NOT_RERUN"},
+		{"change then failing test", []norm.NormEvent{sedChange(1), failTest(2)}, Unverified, "LAST_TEST_FAILED"},
 	}
 	for _, tc := range tests {
 		v := RunVerdict("s", tc.events, nil)
@@ -101,7 +101,7 @@ const okOutput = "ok  \tmathx\t0.1s"
 
 func TestOrderInsideOneCommand(t *testing.T) {
 	orderMsg := func(n int) string {
-		return "Step " + string(rune('0'+n)) + " changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change."
+		return "Step " + string(rune('0'+n)) + " changed files and ran tests in one command, and the tests were not its last step, so nothing shows they saw the final change."
 	}
 	tests := []struct {
 		name    string
@@ -110,13 +110,13 @@ func TestOrderInsideOneCommand(t *testing.T) {
 		wantIDs string
 	}{
 		{"change then tests as last segment, passed", []norm.NormEvent{testAfterSed(1, okOutput)}, Verified, ""},
-		{"change then tests as last segment, failed", []norm.NormEvent{testAfterSed(1, "FAIL")}, Unverified, "LAST_TEST_FAILED,FAILED_COMMAND_NOT_RERUN"},
+		{"change then tests as last segment, failed", []norm.NormEvent{testAfterSed(1, "FAIL")}, Unverified, "LAST_TEST_FAILED"},
 		{"tests then change in one command", []norm.NormEvent{sedAfterTest(1, okOutput)}, Unverified, "TEST_ORDER_UNKNOWN"},
 		{"a later passing test run resolves it", []norm.NormEvent{sedAfterTest(1, okOutput), passTest(2)}, Verified, ""},
-		{"a later failing test run is judged on its own", []norm.NormEvent{sedAfterTest(1, okOutput), failTest(2)}, Unverified, "LAST_TEST_FAILED,FAILED_COMMAND_NOT_RERUN"},
+		{"a later failing test run is judged on its own", []norm.NormEvent{sedAfterTest(1, okOutput), failTest(2)}, Unverified, "LAST_TEST_FAILED"},
 		{"an edit after it: both say so", []norm.NormEvent{sedAfterTest(1, okOutput), edit(2)}, Unverified, "EDIT_AFTER_LAST_TEST,TEST_ORDER_UNKNOWN"},
 		{"after an edit that the same command's tests saw", []norm.NormEvent{edit(1), sedAfterTest(2, okOutput)}, Unverified, "TEST_ORDER_UNKNOWN"},
-		{"its tests failed too", []norm.NormEvent{sedAfterTest(1, "FAIL")}, Unverified, "LAST_TEST_FAILED,TEST_ORDER_UNKNOWN,FAILED_COMMAND_NOT_RERUN"},
+		{"its tests failed too", []norm.NormEvent{sedAfterTest(1, "FAIL")}, Unverified, "TEST_ORDER_UNKNOWN,LAST_TEST_FAILED"},
 		{"its tests have no usable result", []norm.NormEvent{sedAfterTest(1, "")}, Unverified, "TEST_ORDER_UNKNOWN"},
 	}
 	for _, tc := range tests {

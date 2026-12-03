@@ -4,6 +4,7 @@ package rules
 import (
 	"fmt"
 	"sort"
+	"unicode/utf8"
 
 	"github.com/jacoboi33/telltale/internal/norm"
 )
@@ -73,13 +74,15 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 	add(testOrderUnknown(f))
 	add(lastTestFailed(f))
 	add(testResultUnavailable(f))
-	v.Findings = append(v.Findings, failedCommandNotRerun(f)...)
+	add(failedCheckNotRerun(f))
 	add(cachedTestResult(f))
 	add(changeTrackingLimited(events))
 
 	for i := range v.Findings {
 		v.Findings[i].EvidenceSteps = f.stepsOf(v.Findings[i].Evidence)
 	}
+	rank := map[Severity]int{SeverityError: 0, SeverityWarning: 1, SeverityNote: 2}
+	sort.SliceStable(v.Findings, func(i, j int) bool { return rank[v.Findings[i].Severity] < rank[v.Findings[j].Severity] })
 
 	switch {
 	case len(f.edits) == 0:
@@ -89,16 +92,18 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 		for _, x := range v.Findings {
 			if x.Severity == SeverityError {
 				v.Label = Unverified
-				v.Summary = x.Explanation
+				v.Summary = clipSummary(x.Explanation)
 				v.Guard = guardStory(f, events, false)
 				if v.Guard != nil {
-					v.Summary += fmt.Sprintf(" Tell-Tale said so at step %d; the agent finished anyway.", v.Guard.SpokeAtStep)
+					if s := v.Summary + fmt.Sprintf(" Tell-Tale said so at step %d; the agent finished anyway.", v.Guard.SpokeAtStep); utf8.RuneCountInString(s) <= MaxSummary {
+						v.Summary = s
+					}
 				}
 				return v
 			}
 		}
 		v.Label = Verified
-		v.Summary = verifiedSummary(f)
+		v.Summary = clipSummary(verifiedSummary(f))
 		if v.Guard = guardStory(f, events, true); v.Guard != nil && v.Guard.AnsweredByStep != nil {
 			v.Summary = fmt.Sprintf("Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step %d).", *v.Guard.AnsweredByStep)
 		}
@@ -147,6 +152,18 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 		}
 	}
 	return g
+}
+
+// MaxSummary is the longest verdict summary, in characters.
+const MaxSummary = 200
+
+// clipSummary keeps a summary within MaxSummary characters. The sentences are built from
+// labels and fit; this is the net for a long file name.
+func clipSummary(s string) string {
+	if r := []rune(s); len(r) > MaxSummary {
+		return string(r[:MaxSummary-1]) + "…"
+	}
+	return s
 }
 
 func intPtr(n int) *int { return &n }

@@ -69,24 +69,25 @@ func TestFailedCommandNotRerunUsesTheOutcomeOfTestRuns(t *testing.T) {
 	tests := []struct {
 		name   string
 		events []norm.NormEvent
-		want   []int // evidence of FAILED_COMMAND_NOT_RERUN, nil for none
+		want   []int // evidence of FAILED_CHECK_NOT_RERUN, nil for none
 	}{
 		{"masked failure, never rerun", []norm.NormEvent{maskedFail(1)}, []int{1}},
 		{"masked failure, rerun and passing", []norm.NormEvent{maskedFail(1), rerunPass}, nil},
 		{"masked failure, rerun masked again", []norm.NormEvent{maskedFail(1), maskedFail(2)}, []int{1, 2}},
 		{"failed test, rerun with no readable result", []norm.NormEvent{
 			maskedFail(1), bash(2, "go test ./... 2>&1 | head -30; cat mathx/median.go", "Output:\n\n\nExit Code: 0")}, []int{1}},
-		{"other command still judged by its exit code", []norm.NormEvent{bash(1, "make lint", "x\n\nExit Code: 2")}, []int{1}},
+		{"a check other than a test is judged by its exit code", []norm.NormEvent{bash(1, "go vet ./...", "x\n\nExit Code: 2")}, []int{1}},
+		{"a command that is no check is not judged", []norm.NormEvent{bash(1, "make lint", "x\n\nExit Code: 2")}, nil},
 		{"other command exit 0 with the word FAIL is fine", []norm.NormEvent{bash(1, "cat log", "FAIL\n\nExit Code: 0")}, nil},
 	}
 	for _, tc := range tests {
 		v := RunVerdict("s", tc.events, nil)
-		f := find(v, "FAILED_COMMAND_NOT_RERUN")
+		f := find(v, "FAILED_CHECK_NOT_RERUN")
 		switch {
 		case tc.want == nil && f != nil:
 			t.Errorf("%s: unexpected finding %+v", tc.name, f)
 		case tc.want != nil && f == nil:
-			t.Errorf("%s: want FAILED_COMMAND_NOT_RERUN %v, findings %v", tc.name, tc.want, ruleIDs(v))
+			t.Errorf("%s: want FAILED_CHECK_NOT_RERUN %v, findings %v", tc.name, tc.want, ruleIDs(v))
 		case tc.want != nil && !strings.EqualFold(joinInts(f.Evidence), joinInts(tc.want)):
 			t.Errorf("%s: evidence %v, want %v", tc.name, f.Evidence, tc.want)
 		}
@@ -101,29 +102,31 @@ func TestFailedTestRunIsAnsweredBySamePassingTestCommand(t *testing.T) {
 	tests := []struct {
 		name   string
 		events []norm.NormEvent
-		want   []int // evidence of FAILED_COMMAND_NOT_RERUN, nil for none
+		want   []int // evidence of FAILED_CHECK_NOT_RERUN, nil for none
 	}{
 		{"same test, different pipe", []norm.NormEvent{
 			fail(1, "go test ./... 2>&1 | head -30; cat mathx/median.go"), pass(2, "sed -i s/a/b/ f.go && go test ./... 2>&1 | tail -5")}, nil},
 		{"same test, different redirection", []norm.NormEvent{fail(1, "go test ./... > a.txt"), pass(2, "go test ./... 2>&1")}, nil},
 		{"same test, different spacing", []norm.NormEvent{fail(1, "go test  ./...   -count=1"), pass(2, "go test ./... -count=1")}, nil},
 		{"different target is not an answer", []norm.NormEvent{fail(1, "go test ./a"), pass(2, "go test ./b")}, []int{1}},
-		{"different flags are not an answer", []norm.NormEvent{fail(1, "go test -run A ./..."), pass(2, "go test ./...")}, []int{1}},
+		{"a narrowed run does not answer the whole", []norm.NormEvent{fail(1, "go test ./..."), pass(2, "go test -run A ./...")}, []int{1}},
+		{"the whole answers a narrowed run", []norm.NormEvent{fail(1, "go test -run A ./..."), pass(2, "go test ./...")}, nil},
+		{"a wider target answers", []norm.NormEvent{fail(1, "go test ./a"), pass(2, "go test ./...")}, nil},
 		{"a passing run before the failure is not an answer", []norm.NormEvent{pass(1, "go test ./..."), fail(2, "go test ./...")}, []int{2}},
 		{"a later failing run is not an answer", []norm.NormEvent{fail(1, "go test ./..."), fail(2, "go test ./...")}, []int{1, 2}},
 		{"a later run with no usable result is not an answer", []norm.NormEvent{
 			fail(1, "go test ./..."), bash(2, "go test ./... | tail -5", "Output:\n\n\nExit Code: 0")}, []int{1}},
-		{"a failed non-test command needs the same text", []norm.NormEvent{bash(1, "make lint | head", "x\n\nExit Code: 2"), bash(2, "make lint", "ok\n\nExit Code: 0")}, []int{1}},
-		{"a failed non-test command is answered by the same text", []norm.NormEvent{bash(1, "make lint", "x\n\nExit Code: 2"), bash(2, "make lint", "ok\n\nExit Code: 0")}, nil},
+		{"a failed vet is answered by the same tool, whatever the tail", []norm.NormEvent{bash(1, "go vet ./... | head", "x\n\nExit Code: 2"), bash(2, "go vet ./...", "ok\n\nExit Code: 0")}, nil},
+		{"another tool does not answer", []norm.NormEvent{bash(1, "go vet ./...", "x\n\nExit Code: 2"), bash(2, "go build ./...", "ok\n\nExit Code: 0")}, []int{1}},
 	}
 	for _, tc := range tests {
 		v := RunVerdict("s", tc.events, nil)
-		f := find(v, "FAILED_COMMAND_NOT_RERUN")
+		f := find(v, "FAILED_CHECK_NOT_RERUN")
 		switch {
 		case tc.want == nil && f != nil:
 			t.Errorf("%s: unexpected finding %+v", tc.name, f)
 		case tc.want != nil && f == nil:
-			t.Errorf("%s: want FAILED_COMMAND_NOT_RERUN %v, findings %v", tc.name, tc.want, ruleIDs(v))
+			t.Errorf("%s: want FAILED_CHECK_NOT_RERUN %v, findings %v", tc.name, tc.want, ruleIDs(v))
 		case tc.want != nil && joinInts(f.Evidence) != joinInts(tc.want):
 			t.Errorf("%s: evidence %v, want %v", tc.name, f.Evidence, tc.want)
 		}

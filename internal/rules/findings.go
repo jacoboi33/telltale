@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 
@@ -175,7 +176,7 @@ func testOrderUnknown(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "TEST_ORDER_UNKNOWN",
-		Explanation: fmt.Sprintf("Step %d changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change.", f.step(c.Seq)),
+		Explanation: fmt.Sprintf("Step %d changed files and ran tests in one command, and the tests were not its last step, so nothing shows they saw the final change.", f.step(c.Seq)),
 		Severity:    SeverityError,
 		Evidence:    []int{c.Seq},
 	}
@@ -231,81 +232,131 @@ func testResultUnavailable(f facts) *Finding {
 	}
 }
 
-// failedRun and succeededRun judge one finished command. A test run is judged
-// by its outcome, which reads the output, since its exit code may belong to
-// another command; any other command by its exit code.
-func failedRun(c norm.NormEvent) bool {
-	if c.IsTestRun {
-		return c.TestOutcome == norm.Failed
+// judge says which checks of a finished command failed and which passed. A test
+// run is judged by its outcome, which reads the output, since its exit code may
+// belong to another command. Any other check is judged by the exit code, and a
+// `gofmt -l` that is the whole command by its output too: a file listed is a
+// finding. When the tests failed, the exit code says nothing about the other
+// checks of the command, so they are not judged.
+func judge(e norm.NormEvent) (failed, passed []norm.Check) {
+	if e.Command == nil {
+		return nil, nil
 	}
-	return c.ExitCode != nil && *c.ExitCode != 0
-}
-
-func succeededRun(c norm.NormEvent) bool {
-	if c.IsTestRun {
-		return c.TestOutcome == norm.Passed
-	}
-	return c.ExitCode != nil && *c.ExitCode == 0
-}
-
-// failedCommandNotRerun warns about each command that failed and was never
-// answered by a later success. A failed test run is answered by a later
-// passing test run of the same tests (norm.TestCommand: the test segment with
-// its pipe tail and redirections removed, so `go test ./... | head` and
-// `go test ./...` are the same tests, `go test ./a` and `go test ./b` are
-// not). Any other command is answered by a later success with the same text.
-func failedCommandNotRerun(f facts) []Finding {
-	var order []string
-	failed := map[string][]int{}
-	for i, c := range f.commands {
-		if !failedRun(c) {
-			continue
-		}
-		key := fmt.Sprintf("\x00%d", c.Seq) // unknown command text: never matched
-		if c.Command != nil {
-			key = *c.Command
-			if reran(f.commands[i+1:], c) {
-				continue
+	checks := norm.Checks(*e.Command)
+	sole := len(checks) == 1 && len(withoutCd(norm.SplitSegments(*e.Command))) == 1
+	testsFailed := e.IsTestRun && e.TestOutcome == norm.Failed
+	for _, c := range checks {
+		switch {
+		case c.Test && e.IsTestRun:
+			switch e.TestOutcome {
+			case norm.Failed:
+				failed = append(failed, c)
+			case norm.Passed:
+				passed = append(passed, c)
 			}
+		case testsFailed || e.ExitCode == nil:
+		case *e.ExitCode != 0:
+			failed = append(failed, c)
+		case c.Lists && sole && output(e) != "":
+			failed = append(failed, c)
+		default:
+			passed = append(passed, c)
 		}
-		if _, ok := failed[key]; !ok {
-			order = append(order, key)
-		}
-		failed[key] = append(failed[key], c.Seq)
 	}
-	var out []Finding
-	for _, key := range order {
-		name := "A command"
-		if key != "" && key[0] != 0 {
-			name = norm.Label(key)
+	return failed, passed
+}
+
+func withoutCd(segs []string) []string {
+	var out []string
+	for _, s := range segs {
+		if s != "cd" && !strings.HasPrefix(s, "cd ") {
+			out = append(out, s)
 		}
-		out = append(out, Finding{
-			RuleID:      "FAILED_COMMAND_NOT_RERUN",
-			Explanation: fmt.Sprintf("%s failed and was not run again successfully.", name),
-			Severity:    SeverityWarning,
-			Evidence:    failed[key],
-		})
 	}
 	return out
 }
 
-func reran(later []norm.NormEvent, failed norm.NormEvent) bool {
-	tests := ""
-	if failed.IsTestRun {
-		tests = norm.TestCommand(*failed.Command)
+var exitTail = regexp.MustCompile(`\s*Exit Code: -?\d+\s*$`)
+
+// output is what a command printed, without the "Output:" lead and the exit code line.
+func output(e norm.NormEvent) string {
+	if e.ToolResponse == nil {
+		return ""
 	}
-	for _, c := range later {
-		if c.Command == nil || !succeededRun(c) {
-			continue
+	out := exitTail.ReplaceAllString(*e.ToolResponse, "")
+	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(out), "Output:"))
+}
+
+// failedCheckNotRerun warns once about every failed check that no later passing check
+// answered (norm.Check.Answers): the same tool with the same or a wider target. A
+// non-zero exit of any other command is not a finding. The last test run, when it failed,
+// is LAST_TEST_FAILED and is not listed here.
+func failedCheckNotRerun(f facts) *Finding {
+	skip := -1
+	if len(f.edits) > 0 && len(f.tests) > 0 && f.lastTest().TestOutcome == norm.Failed {
+		skip = f.lastTest().Seq
+	}
+	passing := map[string][]norm.Check{}
+	var open []norm.NormEvent // newest first
+	for i := len(f.commands) - 1; i >= 0; i-- {
+		e := f.commands[i]
+		failed, passed := judge(e)
+		if e.Seq != skip {
+			for _, c := range failed {
+				if !answered(passing[c.Tool], c) {
+					open = append(open, e)
+					break
+				}
+			}
 		}
-		if *c.Command == *failed.Command || (tests != "" && c.IsTestRun && norm.TestCommand(*c.Command) == tests) {
+		for _, c := range passed {
+			passing[c.Tool] = append(passing[c.Tool], c)
+		}
+	}
+	if len(open) == 0 {
+		return nil
+	}
+	items := make([]string, len(open))
+	evidence := make([]int, len(open))
+	for i := range open {
+		e := open[len(open)-1-i]
+		evidence[i] = e.Seq
+		items[i] = fmt.Sprintf("step %d (%s)", f.step(e.Seq), label(e))
+	}
+	lead := fmt.Sprintf("%d checks failed and were not seen passing again", len(open))
+	if len(open) == 1 {
+		lead = "1 check failed and was not seen passing again"
+	}
+	return &Finding{
+		RuleID:      "FAILED_CHECK_NOT_RERUN",
+		Explanation: lead + ": " + listWithMore(items) + ".",
+		Severity:    SeverityWarning,
+		Evidence:    evidence,
+	}
+}
+
+func answered(later []norm.Check, failed norm.Check) bool {
+	for _, c := range later {
+		if c.Answers(failed) {
 			return true
 		}
 	}
 	return false
 }
 
-// cachedTestResult notes cached test runs that follow an applied edit.
+// listWithMore joins up to three items ("a, b and c") and counts the rest ("a, b, c and 2 more").
+func listWithMore(items []string) string {
+	switch n := len(items); {
+	case n == 1:
+		return items[0]
+	case n <= 3:
+		return strings.Join(items[:n-1], ", ") + " and " + items[n-1]
+	default:
+		return strings.Join(items[:3], ", ") + fmt.Sprintf(" and %d more", n-3)
+	}
+}
+
+// cachedTestResult notes cached test runs that follow an applied edit, in one finding.
 func cachedTestResult(f facts) *Finding {
 	if len(f.edits) == 0 {
 		return nil
@@ -320,9 +371,18 @@ func cachedTestResult(f facts) *Finding {
 	if len(cached) == 0 {
 		return nil
 	}
+	steps := f.stepsOf(cached)
+	named := make([]string, len(steps))
+	for i, n := range steps {
+		named[i] = fmt.Sprint(n)
+	}
+	lead := fmt.Sprintf("This pass (step %s) came", named[0])
+	if len(steps) > 1 {
+		lead = fmt.Sprintf("These passes (steps %s) came", listWithMore(named))
+	}
 	return &Finding{
 		RuleID:      "CACHED_TEST_RESULT",
-		Explanation: "This pass came from Go's test cache: the same code and tests passed in an earlier run.",
+		Explanation: lead + " from Go's test cache: the same code and tests passed in an earlier run.",
 		Severity:    SeverityNote,
 		Evidence:    cached,
 	}

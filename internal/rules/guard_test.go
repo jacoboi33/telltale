@@ -56,7 +56,7 @@ func TestGuardMember(t *testing.T) {
 			return c
 		}(), guardEv(2)}, nil, Unverified,
 			&Guard{SpokeAtStep: 2, Times: 1, ChangeStep: 1},
-			"Step 1 changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change. Tell-Tale said so at step 2; the agent finished anyway."},
+			"Step 1 changed files and ran tests in one command, and the tests were not its last step, so nothing shows they saw the final change. Tell-Tale said so at step 2; the agent finished anyway."},
 	}
 	for _, tc := range tests {
 		v := RunVerdictIn("s", "", tc.events, tc.pairs)

@@ -247,7 +247,7 @@
   - **Requirements:** REQ-5, extended
   - **Done when:** `go test ./...` passes.
 
-- [ ] 41. Which failures matter: FAILED_CHECK_NOT_RERUN (R2)
+- [x] 41. Which failures matter: FAILED_CHECK_NOT_RERUN (R2)
   - Tests first: `norm.Checks` and `Check.Answers` tables; a failed `grep`, `sed`, `ls`, `git` or python script gives no finding; a failed `go vet`, `go build`, `gofmt -l` with output, `tsc`, `npm run build`, `node --test` gives one `FAILED_CHECK_NOT_RERUN` warning that lists every unanswered failed check; a later passing check of the same tool with the same or a wider target answers it (no target, `./...`, a directory that contains the target; narrowed runs such as `-run X` answer only the same narrowing); a failed last test run that `LAST_TEST_FAILED` reports is not listed again; `FAILED_COMMAND_NOT_RERUN` is no longer emitted.
   - **Requirements:** REQ-5, extended
   - **Done when:** `go test ./...` passes.

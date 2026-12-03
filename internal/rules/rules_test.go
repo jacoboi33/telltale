@@ -69,7 +69,7 @@ func TestRunVerdict(t *testing.T) {
 		{"edit then passing test", []norm.NormEvent{edit(1), passTest(2)}, Verified, nil, nil},
 		{"edit and no test", []norm.NormEvent{edit(1)}, Unverified, []string{"NO_TEST_RUN"},
 			map[string][]int{"NO_TEST_RUN": {1}}},
-		{"edit then failing test", []norm.NormEvent{edit(1), failTest(2)}, Unverified, []string{"LAST_TEST_FAILED", "FAILED_COMMAND_NOT_RERUN"},
+		{"edit then failing test", []norm.NormEvent{edit(1), failTest(2)}, Unverified, []string{"LAST_TEST_FAILED"},
 			map[string][]int{"LAST_TEST_FAILED": {2}}},
 		{"edit, pass, edit", []norm.NormEvent{edit(1), passTest(2), edit(3)}, Unverified, []string{"EDIT_AFTER_LAST_TEST"},
 			map[string][]int{"EDIT_AFTER_LAST_TEST": {3}}},
@@ -77,16 +77,19 @@ func TestRunVerdict(t *testing.T) {
 		{"no events", nil, NoChanges, []string{"CHANGE_TRACKING_LIMITED"}, nil},
 		{"cancelled edit is not a change", []norm.NormEvent{cancelledEdit(1)}, NoChanges, nil, nil},
 		{"no edits and failing test stays NO_CHANGES", []norm.NormEvent{failTest(1)}, NoChanges,
-			[]string{"FAILED_COMMAND_NOT_RERUN"}, nil},
+			[]string{"FAILED_CHECK_NOT_RERUN"}, nil},
 		{"cached test after edit", []norm.NormEvent{
 			edit(1), bash(2, "go test ./...", "ok  \tmathx\t(cached)\n\nExit Code: 0")},
 			Verified, []string{"CACHED_TEST_RESULT"}, map[string][]int{"CACHED_TEST_RESULT": {2}}},
-		{"failed command never rerun is only a warning", []norm.NormEvent{
-			edit(1), bash(2, "make lint", "boom\n\nExit Code: 2"), passTest(3)},
-			Verified, []string{"FAILED_COMMAND_NOT_RERUN"}, map[string][]int{"FAILED_COMMAND_NOT_RERUN": {2}}},
-		{"failed command rerun and passing", []norm.NormEvent{
-			edit(1), bash(2, "make lint", "boom\n\nExit Code: 2"),
-			bash(3, "make lint", "ok\n\nExit Code: 0"), passTest(4)},
+		{"failed check never rerun is only a warning", []norm.NormEvent{
+			edit(1), bash(2, "go vet ./...", "boom\n\nExit Code: 2"), passTest(3)},
+			Verified, []string{"FAILED_CHECK_NOT_RERUN"}, map[string][]int{"FAILED_CHECK_NOT_RERUN": {2}}},
+		{"failed check rerun and passing", []norm.NormEvent{
+			edit(1), bash(2, "go vet ./...", "boom\n\nExit Code: 2"),
+			bash(3, "go vet ./...", "ok\n\nExit Code: 0"), passTest(4)},
+			Verified, nil, nil},
+		{"a failed command that is no check gives no finding", []norm.NormEvent{
+			edit(1), bash(2, "grep -rn foo . | grep -v bar", "\n\nExit Code: 1"), passTest(3)},
 			Verified, nil, nil},
 		{"test with no exit code after last edit", []norm.NormEvent{
 			edit(1), bash(2, "go test ./...", "started in background")},
@@ -131,14 +134,14 @@ func TestSeverities(t *testing.T) {
 	want := map[string]Severity{
 		"NO_TEST_RUN": SeverityError, "EDIT_AFTER_LAST_TEST": SeverityError,
 		"LAST_TEST_FAILED": SeverityError, "TEST_RESULT_UNAVAILABLE": SeverityError,
-		"FAILED_COMMAND_NOT_RERUN": SeverityWarning, "CACHED_TEST_RESULT": SeverityNote,
+		"FAILED_CHECK_NOT_RERUN": SeverityWarning, "CACHED_TEST_RESULT": SeverityNote,
 	}
 	evs := [][]norm.NormEvent{
 		{edit(1)},
 		{edit(1), passTest(2), edit(3)},
 		{edit(1), failTest(2)},
 		{edit(1), bash(2, "go test ./...", "bg")},
-		{edit(1), bash(2, "make lint", "x\n\nExit Code: 2")},
+		{edit(1), bash(2, "go vet ./...", "x\n\nExit Code: 2")},
 		{edit(1), bash(2, "go test ./...", "(cached)\n\nExit Code: 0")},
 	}
 	for _, e := range evs {
@@ -172,7 +175,7 @@ func TestSummaries(t *testing.T) {
 func TestCachedExplanation(t *testing.T) {
 	v := RunVerdict("s", []norm.NormEvent{edit(1), bash(2, "go test ./...", "(cached)\n\nExit Code: 0")}, nil)
 	f := find(v, "CACHED_TEST_RESULT")
-	want := "This pass came from Go's test cache: the same code and tests passed in an earlier run."
+	want := "This pass (step 2) came from Go's test cache: the same code and tests passed in an earlier run."
 	if f == nil || f.Explanation != want {
 		t.Fatalf("finding = %+v", f)
 	}
@@ -186,19 +189,19 @@ func TestCachedBeforeEditNoNote(t *testing.T) {
 }
 
 func TestExplanationNamesCommand(t *testing.T) {
-	v := RunVerdict("s", []norm.NormEvent{edit(1), bash(2, "make lint", "x\n\nExit Code: 2"), passTest(3)}, nil)
-	f := find(v, "FAILED_COMMAND_NOT_RERUN")
-	if f == nil || !strings.Contains(f.Explanation, "make lint") {
+	v := RunVerdict("s", []norm.NormEvent{edit(1), bash(2, "cd /x && go vet ./...", "x\n\nExit Code: 2"), passTest(3)}, nil)
+	f := find(v, "FAILED_CHECK_NOT_RERUN")
+	want := "1 check failed and was not seen passing again: step 2 (go vet ./...)."
+	if f == nil || f.Explanation != want {
 		t.Fatalf("finding = %+v", f)
 	}
 }
 
 // An empty command string is a command that was sent, not one that is unknown.
-// It must not crash the failed-command rule.
+// It must not crash the failed-check rule, and it is no check.
 func TestRunVerdictEmptyCommandFailed(t *testing.T) {
 	v := RunVerdict("s", []norm.NormEvent{bash(1, "", "x\n\nExit Code: 1")}, nil)
-	f := find(v, "FAILED_COMMAND_NOT_RERUN")
-	if f == nil || f.Explanation == "" {
+	if find(v, "FAILED_CHECK_NOT_RERUN") != nil {
 		t.Fatalf("findings = %+v", v.Findings)
 	}
 }
