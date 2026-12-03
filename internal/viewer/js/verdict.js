@@ -17,6 +17,7 @@ const SEVERITY_CLASSES = ['error', 'warning', 'note'];
 const NOT_IN_EXPORT = 'event not in this export';
 const HIDDEN_PROJECT = '$PROJECT';
 const NOT_SANITIZED = 'This export is not sanitized and may contain paths and secrets';
+const UNSANITIZED_HERE = 'Unsanitized export from this machine.';
 
 const owns = (hasOwn, key) => Object.prototype.hasOwnProperty.call(hasOwn, key);
 
@@ -170,8 +171,8 @@ export function noticesModel(session, hostname) {
   const m = verdictModel(session, null);
   const placement = unsanitizedPlacement(m.unsanitized, hostname);
   const footer = [];
-  if (m.redactions !== null) footer.push(`${m.redactions} ${m.redactions === 1 ? 'redaction' : 'redactions'}`);
-  if (placement === 'footer') footer.push(NOT_SANITIZED);
+  if (m.redactions !== null) footer.push(`Sanitized export: ${m.redactions} ${m.redactions === 1 ? 'redaction' : 'redactions'}.`);
+  if (placement === 'footer') footer.push(UNSANITIZED_HERE);
   if (m.pairingsWarning) footer.push(m.pairingsWarning);
   return { warning: placement === 'top' ? NOT_SANITIZED : null, footer };
 }

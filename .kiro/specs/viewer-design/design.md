@@ -878,3 +878,7 @@ Chrome showed a header over a blank page when a module failed to load, because e
 
 `telltale site` writes `<meta name="telltale-mode" content="static">` into its `index.html` (recorder-and-verdict task 38). `isStaticMode(document)` in `loader.js` is true only for that meta with the content `static`; a missing meta, another content, or no `document` (Node) is false. `app.js` calls it once and hands the result to `loadInitial(..., { staticMode })` and `loadProjectSessions(..., { staticMode })`. In static mode `loadInitial` does not request `/export.json` (it starts with `sample/index.json`, and ignores any answer a host might give to `/export.json`), and `loadProjectSessions` returns `[]` without a request. The visitor's browser then logs no 404 for either file. Without the marker nothing changes: `/export.json` is asked first, and the page `telltale open` serves has no marker.
 
+### 24. Footer wording (task 24)
+
+`noticesModel` words the footer note for a person: a sanitized export says "Sanitized export: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized export from this machine." The top bar for an unsanitized export that is not on localhost keeps "This export is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
+

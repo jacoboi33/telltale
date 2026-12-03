@@ -82,7 +82,7 @@ Each message appears in the alert region. The page is never blank.
 - [ ] Wrong version: `schema_version` 2 shows "Unsupported export version 2", the supported version 1 and "Export again with a matching telltale version".
 - [ ] Empty events: shows "This session has no events", the session id and the record-then-export instruction. No monitor is drawn.
 - [ ] Out of order: events with seq 2 then 1, or a repeated seq, show "This export has events out of order or repeated". No session is shown.
-- [ ] Unsanitized export on localhost: with `sanitized` false, the footer note shows "This export is not sanitized and may contain paths and secrets". Served from another host name, the same notice shows in the bar at the top of the page instead. With `sanitized` true, the footer note shows the redactions count.
+- [ ] Unsanitized export on localhost: with `sanitized` false, the footer note shows "Unsanitized export from this machine." Served from another host name, "This export is not sanitized and may contain paths and secrets" shows in the bar at the top of the page instead. With `sanitized` true, the footer note shows "Sanitized export: N redactions."
 - [ ] Ignored pairing: a pairing that names a missing seq shows "1 pairing(s) ignored" in the footer note.
 - [ ] Unknown verdict label: shows the received value as the stamp word with "unknown verdict label", and the monitor and list still show.
 - [ ] Hostile text: a prompt containing `<img src=x onerror=alert(1)>` shows as literal text and runs nothing.

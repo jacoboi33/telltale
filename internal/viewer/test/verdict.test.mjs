@@ -383,22 +383,23 @@ test('Property 12: flags only for cited steps (seeded)', () => {
 
 test('noticesModel: sanitized export puts the redactions count in the footer', () => {
   const s = sessionOf({ ...sample, sanitized: true, redactions: 4 });
-  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['4 redactions'] });
-  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 1 }), 'example.com').footer, ['1 redaction']);
-  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 0 }), 'example.com').footer, ['0 redactions']);
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Sanitized export: 4 redactions.'] });
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 1 }), 'example.com').footer, ['Sanitized export: 1 redaction.']);
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 0 }), 'example.com').footer, ['Sanitized export: 0 redactions.']);
 });
 
 test('noticesModel: unsanitized export goes to the footer on localhost and the top bar elsewhere', () => {
   const s = sessionOf({ ...sample, sanitized: false });
   const text = 'This export is not sanitized and may contain paths and secrets';
-  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: [text] });
-  assert.deepEqual(noticesModel(s, 'example.com'), { warning: text, footer: [] });
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Unsanitized export from this machine.'] });
+  assert.deepEqual(noticesModel(s, '127.0.0.1').footer, ['Unsanitized export from this machine.']);
+  assert.deepEqual(noticesModel(s, 'example.com'), { warning: text, footer: [] }, 'the top warning keeps its text');
 });
 
 test('noticesModel: ignored pairings add a footer warning; no session gives nothing', () => {
   const s = sessionOf({ ...sample, sanitized: true, redactions: 0 });
   s.ignoredPairings = 2;
-  assert.deepEqual(noticesModel(s, 'example.com').footer, ['0 redactions', '2 pairing(s) ignored']);
+  assert.deepEqual(noticesModel(s, 'example.com').footer, ['Sanitized export: 0 redactions.', '2 pairing(s) ignored']);
   assert.deepEqual(noticesModel(undefined, 'localhost'), { warning: null, footer: [] });
 });
 

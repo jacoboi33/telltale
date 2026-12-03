@@ -184,7 +184,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: with `<meta name="telltale-mode" content="static">` present the loader makes neither request and goes to the samples; without it nothing changes.
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 24. Footer wording for the redaction count
+- [x] 24. Footer wording for the redaction count
   - Tests first: sanitized gives "Sanitized export: N redactions." (singular for 1); unsanitized on localhost gives "Unsanitized export from this machine."; the warning for unsanitized and not localhost is unchanged.
   - **Done when:** `node --test internal/viewer/` passes.
 
