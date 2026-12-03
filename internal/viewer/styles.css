@@ -221,6 +221,14 @@ code, pre { font-family: var(--font-mono); font-size: 13.5px; }
 .terminal-command { margin: 0 0 var(--s1); color: var(--amber); }
 .terminal-prompt { color: var(--green); }
 .terminal-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 420px; overflow: auto; }
+.terminal--command .terminal-command { margin: 0; }
+.terminal-empty { margin: 0; }
+.masked-failure { padding: var(--s1) var(--s2); border: 1px solid var(--red); border-left-width: 4px; border-radius: 4px; background: var(--diff-remove-bg); color: var(--diff-remove); }
+.changed-files { border-left: 4px solid var(--amber); padding: 4px var(--s2); background: var(--panel-raised); border-radius: 0 4px 4px 0; }
+.changed-files-title { margin: 0 0 4px; font-size: 14px; color: var(--amber); font-weight: normal; letter-spacing: 0.04em; }
+.changed-files-list { margin: 0; padding-left: var(--s3); }
+.changed-files p { margin: 0; }
+.guard-note { margin: var(--s1) 0 0; color: var(--muted); font-size: 14px; }
 .truncation-note { margin: var(--s1) 0; color: var(--muted); font-size: 14px; }
 .quote { margin: 0; padding: var(--s1) var(--s2); border-left: 4px solid var(--control); background: var(--panel-raised); white-space: pre-wrap; overflow-wrap: anywhere; }
 .quote--heart { border-left-color: var(--red); font-style: italic; box-shadow: inset 0 0 24px rgba(255, 92, 77, 0.12); }

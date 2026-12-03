@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { detailModel, UNAVAILABLE } from '../js/detail.js';
+import { detailModel, parseOutput, UNAVAILABLE, MASKED_FAILURE, GUARD_NOTE } from '../js/detail.js';
+import { titleFor } from '../js/rows.js';
+import { fixture, sessionOf } from './fixtures.mjs';
+import { mulberry32, int, pick } from './rng.mjs';
 import { foldSteps } from '../js/steps.js';
 
 const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
@@ -159,4 +162,74 @@ test('diff rows carry meta: hunk headers and file headers before the first hunk 
     ['context', false],
   ]);
   assert.ok(m.diff.rows.every((r) => typeof r.meta === 'boolean'));
+});
+
+test('parseOutput unwraps Kiro\'s "Output: ... Exit Code: N" wrapper', () => {
+  assert.deepEqual(parseOutput('Output:\nok  \tpkg\t0.1s\n\n\nExit Code: 0'), { output: 'ok  \tpkg\t0.1s', exitCode: 0, wrapped: true });
+  assert.deepEqual(parseOutput('Output:\n--- FAIL\nFAIL\n\nExit Code: 1'), { output: '--- FAIL\nFAIL', exitCode: 1, wrapped: true });
+  assert.deepEqual(parseOutput('Output:\n\n\nExit Code: 0'), { output: '', exitCode: 0, wrapped: true });
+  assert.deepEqual(parseOutput('Output:\nx\n\nExit Code: -1\n'), { output: 'x', exitCode: -1, wrapped: true });
+});
+
+test('parseOutput leaves text without the wrapper as it is', () => {
+  for (const t of ['ls output with no wrapper', 'Output: inline\n\nExit Code: 0', 'Output:\nx\nExit Code: 0', 'Output:\nx\n\nExit Code: zero', '']) {
+    assert.deepEqual(parseOutput(t), { output: t, exitCode: null, wrapped: false }, JSON.stringify(t));
+  }
+  assert.deepEqual(parseOutput(null), { output: null, exitCode: null, wrapped: false });
+});
+
+// Feature: viewer-design, Property 17: Output unwrapping loses nothing
+test('Property 17: output unwrapping gives back the output and the exit code (seeded)', () => {
+  const parts = ['ok', 'FAIL', '\t', ' ', 'Exit Code: 3', 'Output:', '<b>x</b>', '\n', 'é'];
+  for (let seed = 1; seed <= 200; seed++) {
+    const rng = mulberry32(seed);
+    const t = Array.from({ length: int(rng, 0, 12) }, () => pick(rng, parts)).join('');
+    const n = int(rng, -2, 255);
+    const r = parseOutput(`Output:\n${t}\n\nExit Code: ${n}`);
+    assert.equal(r.wrapped, true, `seed ${seed}`);
+    assert.equal(r.exitCode, n, `seed ${seed}`);
+    assert.equal(r.output, t.replace(/\n+$/, ''), `seed ${seed}`);
+  }
+});
+
+const fx = (name) => sessionOf(fixture(name));
+
+test('detailModel: command output without the wrapper, and the raw string kept for Record details', () => {
+  const s = fx('change-by-command');
+  const m = detailModel(s.steps[2], s.export.events);
+  assert.equal(m.output.text, '--- FAIL: TestMedian (0.00s)\nFAIL\nFAIL\texample.com/toy/mathx\t0.004s\nFAIL');
+  assert.equal(m.output.wrapped, true);
+  assert.ok(m.raw.some((r) => r.toolResponse === s.steps[2].post.tool_response), 'the whole tool_response is under Record details');
+  assert.ok(!m.output.text.includes('Exit Code'));
+});
+
+test('detailModel: a read keeps its response as it is; a command without the wrapper too', () => {
+  const read = detailModel(bySeq(7), sample.events);
+  assert.equal(read.output, null, 'read output is shown from tool_response as recorded');
+  const s = fx('sanitized');
+  const m = detailModel(s.steps[2], s.export.events);
+  assert.deepEqual(m.output, { text: 'ls output with no wrapper', wrapped: false });
+});
+
+test('detailModel: masked failure, changed files and the change chip', () => {
+  const m = fx('masked-failure');
+  const masked = detailModel(m.steps[3], m.export.events);
+  assert.equal(masked.maskedFailure, MASKED_FAILURE);
+  assert.equal(MASKED_FAILURE, "The command's exit code was 0, but its output shows the tests failed.");
+  assert.equal(masked.changedFiles, null);
+  const change = detailModel(m.steps[2], m.export.events);
+  assert.equal(change.maskedFailure, null);
+  assert.deepEqual(change.changedFiles, { files: ['mathx/median.go', 'mathx/sum.go'] });
+  const limited = fx('tracking-limited');
+  assert.deepEqual(detailModel(limited.steps[2], limited.export.events).changedFiles, { files: null });
+  assert.equal(detailModel(bySeq(5), sample.events).changedFiles, null, 'not a change: no list at all');
+});
+
+test('guard: the title says Tell-Tale spoke, and the note explains the hook', () => {
+  const s = fx('sanitized');
+  const guard = s.steps.find((st) => st.kind === 'guard');
+  assert.equal(titleFor(guard, s.export.session.cwd), 'Step 4 · Guard · Tell-Tale spoke');
+  assert.equal(detailModel(guard, s.export.events).guardNote, GUARD_NOTE);
+  assert.equal(GUARD_NOTE, 'Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent.');
+  assert.equal(detailModel(bySeq(5), sample.events).guardNote, null);
 });

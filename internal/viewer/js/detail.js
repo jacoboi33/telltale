@@ -4,10 +4,25 @@ import { field } from './steps.js';
 import { parseDiff } from './diff.js';
 import { formatTimestamp, truncateText } from './format.js';
 import { nextEditLink, nextRerunLink } from './story.js';
+import { isMaskedFailure, isCommandChange, changedFiles } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
 
 export const UNAVAILABLE = 'unavailable';
 const CACHE_LABEL = "from Go's test cache";
+export const MASKED_FAILURE = "The command's exit code was 0, but its output shows the tests failed.";
+export const GUARD_NOTE = 'Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent.';
+const OUTPUT_WRAPPER = /^Output:\n([\s\S]*)\n\nExit Code: (-?\d+)\s*$/;
+
+/**
+ * Kiro wraps command output as "Output:\n…\n\nExit Code: N". Returns the text between (without
+ * trailing newlines) and N; text without the wrapper is returned as it is.
+ */
+export function parseOutput(text) {
+  if (typeof text !== 'string') return { output: text ?? null, exitCode: null, wrapped: false };
+  const m = OUTPUT_WRAPPER.exec(text);
+  if (!m) return { output: text, exitCode: null, wrapped: false };
+  return { output: m[1].replace(/\n+$/, ''), exitCode: Number(m[2]), wrapped: true };
+}
 const SYMBOLS = { remove: '-', add: '+', context: ' ' };
 
 const text = (v) => (v === null ? null : String(v));
@@ -81,10 +96,18 @@ export function detailModel(step, events) {
     seqs.map((seq) => ({ seq, arrivedAt: formatTimestamp(bySeq.get(seq)?.arrived_at) }));
   const own = [step.pre, step.post, step.event].filter(Boolean);
 
+  const isCommand = step.kind === 'command' || step.kind === 'test_run';
+  const response = field(step, 'tool_response');
+  const parsed = isCommand && response !== null ? parseOutput(String(response)) : null;
+
   return {
     kind: step.kind,
     stepNumber: step.stepNumber,
     fields,
+    output: parsed === null ? null : { text: parsed.output, wrapped: parsed.wrapped },
+    maskedFailure: isMaskedFailure(step) ? MASKED_FAILURE : null,
+    changedFiles: isCommandChange(step) ? { files: (changedFiles(step) ?? []).length > 0 ? changedFiles(step) : null } : null,
+    guardNote: step.kind === 'guard' ? GUARD_NOTE : null,
     diff,
     cached: field(step, 'is_cached') === true ? CACHE_LABEL : null,
     notes,
@@ -93,7 +116,7 @@ export function detailModel(step, events) {
     last: endpoint(bySeq.get(step.seqs.at(-1)) ?? { seq: step.seqs.at(-1), arrived_at: null }),
     permissions: listing(step.permissions),
     unmatchedPermissions: listing(step.unmatchedPermissions),
-    raw: own.map((e) => ({ seq: e.seq, hookEventName: e.hook_event_name, payload: json(e.payload), toolInput: json(e.tool_input) })),
+    raw: own.map((e) => ({ seq: e.seq, hookEventName: e.hook_event_name, payload: json(e.payload), toolInput: json(e.tool_input), toolResponse: e.tool_response ?? null })),
   };
 }
 
@@ -141,17 +164,42 @@ function showRest(f) {
   return wrap;
 }
 
-function terminal(step, m) {
-  const t = h('div', 'terminal');
+function commandLine(step, m) {
   const command = m.fields.find((f) => f.label === 'command');
+  if (!command) return null;
   const line = h('p', 'terminal-command mono-inline');
   line.append(h('span', 'terminal-prompt', '$ '));
-  if (command && command.value !== null) line.append(document.createTextNode(command.value));
+  if (command.value !== null) line.append(document.createTextNode(command.value));
   else if (isExpected(step, 'command')) line.append(unavailableSpan());
-  if (command) t.append(line);
+  return line;
+}
+
+// The terminal block: the command line (unless `withCommand` is false) and the output.
+function terminal(step, m, withCommand = true) {
+  const t = h('div', 'terminal');
+  const line = withCommand ? commandLine(step, m) : null;
+  if (line) t.append(line);
+  if (m.output) {
+    if (m.output.text === '') t.append(h('p', 'terminal-empty unavailable', 'No output.'));
+    else t.append(showRest({ ...truncateText(m.output.text), value: m.output.text }));
+    return t;
+  }
   const response = m.fields.find((f) => f.label === 'tool_response');
   if (response && response.value !== null) t.append(showRest(response));
   return t;
+}
+
+function changedFilesBlock(cf) {
+  const wrap = h('div', 'changed-files');
+  wrap.append(h('h3', 'changed-files-title', 'Files changed by this command'));
+  if (cf.files === null) {
+    wrap.append(h('p', 'unavailable', UNAVAILABLE));
+    return wrap;
+  }
+  const ul = h('ul', 'changed-files-list');
+  for (const f of cf.files) ul.append(h('li', 'mono-inline', f));
+  wrap.append(ul);
+  return wrap;
 }
 
 function diffBlock(diff) {
@@ -186,7 +234,7 @@ function guardBlock(m, findings, onFinding) {
   const quote = h('blockquote', 'quote quote--heart');
   if (message.value === null) quote.append(unavailableSpan());
   else quote.textContent = message.value;
-  wrap.append(quote);
+  wrap.append(quote, h('p', 'guard-note', m.guardNote));
   const named = message.value === null ? [] : namedFindings(findings, message.value);
   if (named.length > 0) {
     const ul = h('ul', 'named-findings');
@@ -213,9 +261,19 @@ function mainBlock(step, m, findings, onFinding) {
       break;
     }
     case 'command':
-    case 'test_run':
-      main.append(terminal(step, m));
+    case 'test_run': {
+      if (m.maskedFailure) main.append(h('p', 'masked-failure', m.maskedFailure));
+      if (m.changedFiles) {
+        // The command first, then the files it changed, then its output.
+        const t = h('div', 'terminal terminal--command');
+        const line = commandLine(step, m);
+        if (line) t.append(line);
+        main.append(t, changedFilesBlock(m.changedFiles), terminal(step, m, false));
+      } else {
+        main.append(terminal(step, m));
+      }
       break;
+    }
     case 'prompt': {
       const p = m.fields.find((f) => f.label === 'prompt');
       if (p.value !== null) main.append(h('blockquote', 'quote', p.value));
@@ -271,6 +329,7 @@ function recordDetails(m) {
     d.append(h('h4', null, `${r.hookEventName} (seq ${r.seq})`));
     d.append(h('p', null, 'payload'), valueOrUnavailable(r.payload, 'mono'));
     d.append(h('p', null, 'tool_input'), valueOrUnavailable(r.toolInput, 'mono'));
+    if (r.toolResponse !== null) d.append(h('p', null, 'tool_response'), h('pre', 'mono', String(r.toolResponse)));
   }
   return d;
 }

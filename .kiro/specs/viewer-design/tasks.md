@@ -142,7 +142,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Check in Chrome at 1400, 1280 and 390 px with a short and a long session: no scrollbar for a short one, a dark thin scrollbar under the labels for a long one.
   - _Requirements: 14.1, 14.2, 14.3, 14.4, 14.5, 14.6, 14.7, 12.7_
 
-- [ ] 15. Detail panel
+- [x] 15. Detail panel
   - Extend `detail.test.mjs` first: `parseOutput` examples and **Property 17**; `detailModel` gives `output`, `maskedFailure`, `changedFiles`, `toolResponse`; the guard title (also in `rows.test.mjs`).
   - Edit `detail.js` (guard title and note, output unwrapping, masked-failure line, "Files changed by this command", raw `tool_response`, no "Next: the rerun" on a test-run change) and `rows.js` (`titleFor` for guard), and style the new blocks.
   - _Requirements: 11.5, 12.4, 12.5, 12.10, 15.1, 15.2, 15.3, 15.4_

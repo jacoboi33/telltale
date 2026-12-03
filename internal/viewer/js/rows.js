@@ -149,8 +149,9 @@ export function chipsFor(step) {
 }
 
 // "Step 5 · Edit · mathx/median.go"
+// A guard Step's message is shown once, in the quotation, so its title names who spoke.
 export function titleFor(step, projectDir) {
-  const { text } = primaryText(step, projectDir);
+  const { text } = step.kind === 'guard' ? { text: 'Tell-Tale spoke' } : primaryText(step, projectDir);
   const parts = [`Step ${step.stepNumber}`, KIND_LABELS[step.kind] ?? KIND_LABELS.other];
   if (text !== '') parts.push(text);
   return parts.join(' · ');

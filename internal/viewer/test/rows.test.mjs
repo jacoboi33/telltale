@@ -96,6 +96,9 @@ test('guard step: first sentence of the message', () => {
   assert.deepEqual(unavailableFields(g), []);
   assert.deepEqual(rowViewModel(g, DIR).chips, []);
   assert.equal(rowViewModel(g, DIR).tag, 'GUARD');
+  // Requirement 15.1: the message is in the quotation, so the title does not repeat it.
+  assert.equal(titleFor(g, DIR), 'Step 1 · Guard · Tell-Tale spoke');
+  assert.equal(titleFor(step('guard', { event: event({ kind: 'guard', hook_event_name: 'TelltaleGuard' }) }), DIR), 'Step 1 · Guard · Tell-Tale spoke');
   const bare = step('guard', { event: event({ kind: 'guard', hook_event_name: 'TelltaleGuard' }) });
   assert.deepEqual(unavailableFields(bare), ['message']);
   assert.equal(primaryText(bare, DIR).unavailable, true);
