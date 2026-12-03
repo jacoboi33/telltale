@@ -9,7 +9,7 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then write `readmeProblems` and the source readers in the same file, and a first `README.md` with the title and pitch only, so the real-README test passes. Task 3 writes the rest.
   - _Requirements: 5.1, 5.2, 5.3_
 
-- [ ] 2. Licence and workflows
+- [x] 2. Licence and workflows
   - Test first, in the same file: `LICENSE` has the MIT text and the copyright line; both workflows exist, every `uses:` is pinned to a major version, `ci.yml` has the five checks and Node 22, `pages.yml` has the permissions, the `pages` concurrency group and `telltale site --out _site`.
   - Then write `LICENSE`, `.github/workflows/ci.yml` and `.github/workflows/pages.yml`.
   - _Requirements: 2.1, 3.1, 3.2, 4.1, 4.2_

@@ -151,3 +151,73 @@ func TestReadmeNamesOnlyRealCommandsAndRules(t *testing.T) {
 		t.Error(p)
 	}
 }
+
+func readRepoFile(t *testing.T, rel ...string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, rel...)...))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestLicenceIsMIT(t *testing.T) {
+	text := readRepoFile(t, "LICENSE")
+	for _, want := range []string{
+		"MIT License",
+		"Copyright (c) 2026 Tell-Tale contributors",
+		"Permission is hereby granted, free of charge, to any person obtaining a copy",
+		`THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND`,
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("LICENSE lacks %q", want)
+		}
+	}
+}
+
+var usesRe = regexp.MustCompile(`(?m)^\s*(?:-\s*)?uses:\s*(\S+)`)
+
+func TestWorkflowActionsArePinnedToAMajorVersion(t *testing.T) {
+	pinned := regexp.MustCompile(`^[\w.-]+/[\w.-]+@v[0-9]+$`)
+	for _, name := range []string{"ci.yml", "pages.yml"} {
+		text := readRepoFile(t, ".github", "workflows", name)
+		uses := usesRe.FindAllStringSubmatch(text, -1)
+		if len(uses) == 0 {
+			t.Errorf("%s uses no action", name)
+		}
+		for _, m := range uses {
+			if !pinned.MatchString(m[1]) {
+				t.Errorf("%s: %q is not pinned to a major version", name, m[1])
+			}
+		}
+	}
+}
+
+func TestCIWorkflow(t *testing.T) {
+	text := readRepoFile(t, ".github", "workflows", "ci.yml")
+	for _, want := range []string{
+		"push:", "pull_request:",
+		"go-version-file: go.mod", "node-version: 22",
+		"gofmt -l .", "go vet ./...", "go test ./...",
+		"node --test internal/viewer/", "bash scripts/smoke.sh",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("ci.yml lacks %q", want)
+		}
+	}
+}
+
+func TestPagesWorkflow(t *testing.T) {
+	text := readRepoFile(t, ".github", "workflows", "pages.yml")
+	for _, want := range []string{
+		"push:", "branches: [main]", "workflow_dispatch:",
+		"pages: write", "id-token: write",
+		"group: pages",
+		"telltale site --out _site",
+		"actions/upload-pages-artifact@", "actions/deploy-pages@",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("pages.yml lacks %q", want)
+		}
+	}
+}
