@@ -99,7 +99,7 @@
   - **Requirements:** REQ-1, REQ-2, REQ-3, REQ-4, REQ-5
   - **Done when:** `go test ./cmd/telltale/ -run TestE2E` passes.
 
-- [ ] 14. Final integration check — build, format, test
+- [x] 14. Final integration check — build, format, test
   - Run `gofmt -l .`; fix any unformatted files.
   - Run `CGO_ENABLED=0 go build ./cmd/telltale/`; fix any build errors.
   - Run `CGO_ENABLED=0 go test ./...`; fix any failing tests.
