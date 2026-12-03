@@ -1,6 +1,7 @@
 // Verdict block. `verdictModel`, `findingTarget`, `findingMarks` and `pageTitle` are pure
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
 import { formatTimestamp } from './format.js';
+import { storyStart } from './story.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
@@ -122,7 +123,7 @@ function iconSvg(name) {
 }
 
 let root = null;
-let handlers = { onEvidence: () => {}, onFinding: () => {} };
+let handlers = { onEvidence: () => {}, onFinding: () => {}, onStory: () => {} };
 
 export function mount(el, h) {
   root = el;
@@ -198,6 +199,14 @@ export function render(state) {
   frag.append(dl);
   if (m.sanitizedNote) frag.append(h('p', 'note sanitize-note', m.sanitizedNote));
   if (m.pairingsWarning) frag.append(h('p', 'note pairings-warning', m.pairingsWarning));
+
+  const story = storyStart(session);
+  if (story) {
+    const b = h('button', 'story-start', 'Follow the story');
+    b.type = 'button';
+    b.addEventListener('click', () => handlers.onStory(story));
+    frag.append(b);
+  }
 
   if (m.noFindings) {
     frag.append(h('p', 'no-findings', m.noFindings));

@@ -60,6 +60,12 @@ function selectEvidence(n, stepIndex) {
   select(stepIndex);
 }
 
+// "Follow the story": the finding form also marks finding 1, the failing-test form just selects.
+function followStory(start) {
+  if (start.form === 'finding') selectFinding(1);
+  else select(start.index);
+}
+
 // Step controls and keys: both paths call this, so they share one disable rule.
 export function navigate(action) {
   const session = state.sessions[state.activeSessionIndex];
@@ -114,11 +120,11 @@ async function openFiles(files) {
 }
 
 async function start() {
-  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding });
+  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStory: followStory });
   trace.mount(el('trace'), { onSelect: select });
   evidence.mount(el('evidence'), { onAction: navigate, onSelect: select });
   keyboard.mount(navigate);
-  detail.mount(el('detail'));
+  detail.mount(el('detail'), { onSelect: select });
   state.loading = true;
   const result = await loadInitial((u) => fetch(u), (t) => {
     el('status').textContent = t;

@@ -69,7 +69,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Edit `internal/viewer/js/app.js` so the selection scrolls its row into view and is announced through a polite live region with step number, type and outcome. Every control works by keyboard with a visible focus.
   - _Requirements: 3.1, 3.2, 3.5, 3.6, 3.7, 3.8, 3.9, 3.10, 3.11, 3.12, 3.13_
 
-- [ ] 8. Story next-links
+- [x] 8. Story next-links
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/story.test.mjs` first: on the `median-fix` fixture, the start target, then "Next: the edit", then "Next: the rerun" select steps with `seq` 5, 10 and 13; no failing test gives no failing-test form; a later applied edit is required for "Next: the edit"; the UNVERIFIED form starts at the first evidence step of the first finding.
   - Create `internal/viewer/js/story.js` (pure).

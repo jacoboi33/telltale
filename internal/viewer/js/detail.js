@@ -3,6 +3,7 @@
 import { field } from './steps.js';
 import { parseDiff } from './diff.js';
 import { formatTimestamp, truncateText } from './format.js';
+import { nextEditLink, nextRerunLink } from './story.js';
 
 export const UNAVAILABLE = 'unavailable';
 const CACHE_LABEL = "from Go's test cache";
@@ -75,9 +76,11 @@ export function detailModel(step, events) {
 }
 
 let root = null;
+let handlers = { onSelect: () => {} };
 
-export function mount(el) {
+export function mount(el, h) {
   root = el;
+  if (h) handlers = h;
 }
 
 function h(tag, className, content) {
@@ -167,6 +170,15 @@ export function render(state) {
   dl.append(h('dt', null, 'first event'), h('dd', null, when(m.first)));
   dl.append(h('dt', null, 'last event'), h('dd', null, when(m.last)));
   frag.append(dl);
+
+  const links = [['Next: the edit', nextEditLink(session.steps, state.selection)], ['Next: the rerun', nextRerunLink(session.steps, state.selection)]];
+  for (const [label, index] of links) {
+    if (index === null) continue;
+    const b = h('button', 'story-next', label);
+    b.type = 'button';
+    b.addEventListener('click', () => handlers.onSelect(index));
+    frag.append(b);
+  }
 
   for (const [title, list] of [['permission requests', m.permissions], ['unmatched permission request', m.unmatchedPermissions]]) {
     if (list.length === 0) continue;
