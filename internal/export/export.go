@@ -87,6 +87,7 @@ func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
 		IsTestRun:      n.IsTestRun,
 		ExitCode:       n.ExitCode,
 		IsCached:       n.IsCached,
+		TestOutcome:    outcomePtr(n.TestOutcome),
 		ChangedFiles:   copyStrings(n.ChangedFiles),
 		Path:           n.Path,
 		Command:        n.Command,
@@ -159,4 +160,12 @@ func copyStrings(in []string) []string {
 		return nil
 	}
 	return append([]string{}, in...)
+}
+
+func outcomePtr(o norm.Outcome) *string {
+	if o == norm.Unavailable {
+		return nil
+	}
+	s := string(o)
+	return &s
 }

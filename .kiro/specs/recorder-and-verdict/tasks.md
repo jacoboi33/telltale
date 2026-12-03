@@ -159,8 +159,8 @@
   - **Requirements:** REQ-12 (AC 67-74)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 24. Read the test result from the output
-  - Tests first, table-driven: one row per decision (a, b, c, d, e) and per runner (Go, pytest, Jest, Vitest, mocha, cargo, Maven, Gradle, the generic `FAILED` line), including the two real commands from `live-sed-fix.hooks.jsonl` with their real outputs (`failed` with exit code 0; `passed`). Rules: a masked failure gives `LAST_TEST_FAILED`; an unavailable outcome gives `TEST_RESULT_UNAVAILABLE`; `FAILED_COMMAND_NOT_RERUN` uses the outcome for test runs. Export `test_outcome` is null for non-test events.
+- [x] 24. Read the test result from the output
+  - Tests first, table-driven: one row per decision (a, b, c, d, e) and per runner (Go, pytest, Jest, Vitest, mocha, cargo, Maven, Gradle, the generic `FAILED` line), including the two real commands from `live-sed-fix.hooks.jsonl` with their real outputs (`failed` with exit code 0; `passed`). Rules: a masked failure gives `LAST_TEST_FAILED`; an unavailable outcome gives `TEST_RESULT_UNAVAILABLE`; `FAILED_COMMAND_NOT_RERUN` uses the outcome for test runs. Export `test_outcome` is null for non-test events. Rule (d) needs the command splitter, so `SplitSegments`, `PipeStages` and their tests land with this task; task 25 uses them.
   - **Requirements:** REQ-13 (AC 75-77)
   - **Done when:** `go test ./...` passes.
 

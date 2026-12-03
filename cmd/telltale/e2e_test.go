@@ -55,19 +55,25 @@ func TestE2E(t *testing.T) {
 		// changed is the expected export changed_files per seq, as JSON; seqs not
 		// listed are not checked.
 		changed map[int]string
+		// outcome is the expected export test_outcome per seq, as JSON; seqs not
+		// listed must be null.
+		outcome map[int]string
 	}{
-		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil},
+		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil, map[int]string{5: `"failed"`, 13: `"passed"`}},
 		// The first go test after the edit is a Go cache hit, which is a note.
-		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil},
+		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}},
 		// Lines 1-8: the edit (seq 7) and the Stop (seq 8), before any test.
-		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil},
-		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil},
-		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil},
+		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil},
+		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil},
+		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil, nil},
 		// Kiro fixed the bug with sed -i, no edit tool. The snapshots in the fixture
 		// show mathx/median.go changed by the command at seq 6, which also ran the
-		// tests as its last segment.
-		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", nil,
-			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"}},
+		// tests as its last segment. The first test run exited 0 because cat ran
+		// last, yet its output shows the failure: test_outcome failed. The only
+		// finding is the warning that this command was never run again as it was.
+		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", []string{"FAILED_COMMAND_NOT_RERUN"},
+			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"},
+			map[int]string{4: `"failed"`, 6: `"passed"`}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -124,6 +130,7 @@ func TestE2E(t *testing.T) {
 				Events []struct {
 					Seq          int             `json:"seq"`
 					ChangedFiles json.RawMessage `json:"changed_files"`
+					TestOutcome  json.RawMessage `json:"test_outcome"`
 				} `json:"events"`
 				Verdict struct {
 					Verdict string `json:"verdict"`
@@ -142,6 +149,13 @@ func TestE2E(t *testing.T) {
 				var compact bytes.Buffer
 				if err := json.Compact(&compact, ev.ChangedFiles); err != nil {
 					t.Fatal(err)
+				}
+				wantOutcome := c.outcome[ev.Seq]
+				if wantOutcome == "" {
+					wantOutcome = "null"
+				}
+				if string(ev.TestOutcome) != wantOutcome {
+					t.Errorf("seq %d: test_outcome = %s, want %s", ev.Seq, ev.TestOutcome, wantOutcome)
 				}
 				if want, ok := c.changed[ev.Seq]; ok && compact.String() != want {
 					t.Errorf("seq %d: changed_files = %s, want %s", ev.Seq, compact.String(), want)

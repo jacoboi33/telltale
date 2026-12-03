@@ -326,3 +326,31 @@ func TestSanitizeCoversChangedFiles(t *testing.T) {
 		t.Error("Sanitize modified its input")
 	}
 }
+
+func TestBuildExportTestOutcome(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+	want := map[int]string{4: `"failed"`, 6: `"passed"`}
+	for _, e := range got.Events {
+		b, _ := json.Marshal(e.TestOutcome)
+		w, ok := want[e.Seq]
+		if !ok {
+			w = "null"
+		}
+		if string(b) != w {
+			t.Errorf("seq %d (%s): test_outcome = %s, want %s", e.Seq, e.HookEventName, b, w)
+		}
+	}
+	// The masked exit code is still shown as it was recorded.
+	if got.Events[3].ExitCode == nil || *got.Events[3].ExitCode != 0 {
+		t.Errorf("exit_code of the masked failure = %v, want 0 as recorded", got.Events[3].ExitCode)
+	}
+}
+
+func TestSanitizeKeepsTestOutcome(t *testing.T) {
+	o := "failed"
+	got, _ := export.Sanitize(export.Export{Events: []export.ExportEvent{{Seq: 1, TestOutcome: &o}, {Seq: 2}}}, "/h", "/p")
+	if got.Events[0].TestOutcome == nil || *got.Events[0].TestOutcome != "failed" || got.Events[1].TestOutcome != nil {
+		t.Errorf("test_outcome = %v / %v", got.Events[0].TestOutcome, got.Events[1].TestOutcome)
+	}
+}

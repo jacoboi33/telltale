@@ -73,6 +73,10 @@ type ExportEvent struct {
 	IsTestRun      bool             `json:"is_test_run"`
 	ExitCode       *int             `json:"exit_code"`
 	IsCached       bool             `json:"is_cached"`
+	// TestOutcome is "passed" or "failed" for a finished test run, read from its
+	// output as well as its exit code. null: not a finished test run, or the
+	// result cannot be read.
+	TestOutcome *string `json:"test_outcome"`
 	// ChangedFiles lists the project-relative files the working-tree snapshot
 	// of this event shows as changed since the previous snapshot. null: cannot
 	// be known (no snapshot, or nothing earlier to compare with). []: nothing changed.

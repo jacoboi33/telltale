@@ -69,8 +69,11 @@ type NormEvent struct {
 	IsTestRun      bool
 	ExitCode       *int
 	IsCached       bool
-	Path           *string
-	Command        *string
+	// TestOutcome is whether a PostToolUse test run passed or failed, read from
+	// its output as well as its exit code; Unavailable for everything else.
+	TestOutcome Outcome
+	Path        *string
+	Command     *string
 
 	// HasTree is true when the event carried a readable working-tree snapshot.
 	HasTree bool
@@ -199,6 +202,13 @@ func ClassifyEvent(e store.Event) NormEvent {
 		if e.ToolResponse != nil {
 			n.ExitCode = ExitCode(*e.ToolResponse)
 			n.IsCached = n.IsTestRun && IsCached(*e.ToolResponse)
+		}
+		if n.IsTestRun && e.HookEventName == "PostToolUse" {
+			resp := ""
+			if e.ToolResponse != nil {
+				resp = *e.ToolResponse
+			}
+			n.TestOutcome = DecideOutcome(*n.Command, resp, n.ExitCode)
 		}
 	}
 	if n.Classification == ClassEdit || n.Classification == ClassRead {

@@ -120,49 +120,80 @@ func editAfterLastTest(f facts) *Finding {
 	}
 }
 
-// lastTestFailed fires when the last test run exited non-zero. With no
-// applied edit there is nothing to verify, so it stays silent (NO_CHANGES).
+// lastTestFailed fires when the last test run failed: its output shows a
+// failure, or its exit code is not 0 (norm.DecideOutcome). With no change
+// there is nothing to verify, so it stays silent (NO_CHANGES).
 func lastTestFailed(f facts) *Finding {
 	if len(f.edits) == 0 || len(f.tests) == 0 {
 		return nil
 	}
 	t := f.lastTest()
-	if t.ExitCode == nil || *t.ExitCode == 0 {
+	if t.TestOutcome != norm.Failed {
 		return nil
+	}
+	how := "its output shows failing tests, although its exit code was 0"
+	switch {
+	case t.ExitCode != nil && *t.ExitCode != 0:
+		return &Finding{
+			RuleID:      "LAST_TEST_FAILED",
+			Explanation: fmt.Sprintf("The last test run (%s) failed with exit code %d.", commandText(t), *t.ExitCode),
+			Severity:    SeverityError,
+			Evidence:    []int{t.Seq},
+		}
+	case t.ExitCode == nil:
+		how = "its output shows failing tests and it has no exit code"
 	}
 	return &Finding{
 		RuleID:      "LAST_TEST_FAILED",
-		Explanation: fmt.Sprintf("The last test run (%s) failed with exit code %d.", commandText(t), *t.ExitCode),
+		Explanation: fmt.Sprintf("The last test run (%s) failed: %s.", commandText(t), how),
 		Severity:    SeverityError,
 		Evidence:    []int{t.Seq},
 	}
 }
 
 // testResultUnavailable fires when the last test run, which came after the
-// last applied edit, has no readable exit code.
+// last change, has no usable result: no pass or failure in its output, and an
+// exit code that is missing or may belong to another command.
 func testResultUnavailable(f facts) *Finding {
 	if len(f.edits) == 0 || len(f.tests) == 0 {
 		return nil
 	}
 	t := f.lastTest()
-	if t.Seq < f.lastEdit().Seq || t.ExitCode != nil {
+	if t.Seq < f.lastEdit().Seq || t.TestOutcome != norm.Unavailable {
 		return nil
 	}
 	return &Finding{
 		RuleID:      "TEST_RESULT_UNAVAILABLE",
-		Explanation: fmt.Sprintf("The last test run (%s) has no exit code, so it is unknown whether it passed.", commandText(t)),
+		Explanation: fmt.Sprintf("The last test run (%s) has no usable result: its output shows neither a pass nor a failure, and its exit code is missing or may belong to another command.", commandText(t)),
 		Severity:    SeverityError,
 		Evidence:    []int{t.Seq},
 	}
 }
 
+// failedRun and succeededRun judge one finished command. A test run is judged
+// by its outcome, which reads the output, since its exit code may belong to
+// another command; any other command by its exit code.
+func failedRun(c norm.NormEvent) bool {
+	if c.IsTestRun {
+		return c.TestOutcome == norm.Failed
+	}
+	return c.ExitCode != nil && *c.ExitCode != 0
+}
+
+func succeededRun(c norm.NormEvent) bool {
+	if c.IsTestRun {
+		return c.TestOutcome == norm.Passed
+	}
+	return c.ExitCode != nil && *c.ExitCode == 0
+}
+
 // failedCommandNotRerun warns about each command that failed and was never
-// later run with the same command string and exit code 0.
+// later run with the same command string and succeeding.
 func failedCommandNotRerun(f facts) []Finding {
 	var order []string
 	failed := map[string][]int{}
 	for i, c := range f.commands {
-		if c.ExitCode == nil || *c.ExitCode == 0 {
+		if !failedRun(c) {
 			continue
 		}
 		key := fmt.Sprintf("\x00%d", c.Seq) // unknown command text: never matched
@@ -195,7 +226,7 @@ func failedCommandNotRerun(f facts) []Finding {
 
 func reran(later []norm.NormEvent, command string) bool {
 	for _, c := range later {
-		if c.Command != nil && *c.Command == command && c.ExitCode != nil && *c.ExitCode == 0 {
+		if c.Command != nil && *c.Command == command && succeededRun(c) {
 			return true
 		}
 	}
