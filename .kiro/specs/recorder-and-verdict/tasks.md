@@ -1,0 +1,149 @@
+
+# Implementation Plan: recorder-and-verdict
+
+## Overview
+
+14 tasks, each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+
+## Tasks
+
+- [ ] 1. Define JSON export schema and commit sample export
+  - Write `internal/export/schema.go` with Go structs (`Export`, `SessionSummary`, `ExportEvent`, `Pairing`, `Verdict`, `Finding`) and correct JSON tags.
+  - Write `TestSchemaRoundTrip` in `internal/export/schema_test.go`: marshal a hand-constructed `Export` to JSON, unmarshal, assert equality.
+  - Hand-build `testdata/export/median-fix.export.json` from `testdata/kiro-3.8.1/median-fix.hooks.jsonl` using the event table in design.md. File must be valid JSON conforming to the schema.
+  - **Requirements:** REQ-5 (AC 27–30)
+  - **Done when:** `go test ./internal/export/` passes; `testdata/export/median-fix.export.json` exists and is valid JSON that round-trips through the Go structs without loss.
+
+- [ ] 2. SQLite store — schema and RecordEvent
+  - Write `internal/store/schema.go` (DDL constants), `internal/store/migrations.go` (apply-once migration), `internal/store/store.go` (`Store`, `Open`, `Close`, `RecordEvent`, `RecordReject`).
+  - Write table-driven tests in `internal/store/store_test.go`: insert valid event (seq=1, arrived_at non-zero, raw payload matches); second event same session (seq=2); two events different sessions (each seq=1); insert reject (error text preserved); missing `.necropsy/` dir is created.
+  - **Requirements:** REQ-1 (AC 1–7), REQ-9 (AC 48–54)
+  - **Done when:** `go test ./internal/store/` passes.
+
+- [ ] 3. Concurrent sequence-number property test (P1)
+  - Add `pgregory.net/rapid` to `go.mod`.
+  - Write `internal/store/seq_prop_test.go` with a `rapid` property test: open one `Store` in a temp dir, concurrently record N events (N drawn 5..50) for one session using N goroutines, wait, query `SELECT seq FROM events ORDER BY seq`, assert result is exactly 1..N (no gaps, no duplicates).
+  - Write a second property: two independent sessions concurrently, assert each is 1..N₁ and 1..N₂.
+  - **Requirements:** REQ-1 (AC 1), Design property P1
+  - **Done when:** `go test -race ./internal/store/` passes.
+
+- [ ] 4. Event normalisation — classify, exit code, test pattern, cached
+  - Write `internal/norm/classify.go` implementing `ClassifyEvent`, `IsEdit`, `IsApplied`, `IsCommand`, `ExitCode`, `IsTestRun`, `IsCached`.
+  - Write `internal/norm/testpatterns.go` with the default pattern list.
+  - Write table-driven tests in `internal/norm/classify_test.go` covering: str_replace PostToolUse "Replaced text in…" → edit, applied; str_replace PostToolUse "The tool call was cancelled before it was approved." → edit, not applied; execute_bash response "Exit Code: 1" → exit code 1; "Exit Code: 0" → exit code 0; command "cd /work && go test ./..." → is_test_run true; "ls -la" → false; response with "(cached)" → is_cached true; read_file → classification "read".
+  - **Requirements:** REQ-2 (AC 8–12, 14)
+  - **Done when:** `go test ./internal/norm/` passes.
+
+- [ ] 5. Pairing algorithm and property tests (P7, P8)
+  - Write `internal/norm/pair.go` implementing `PairEvents`.
+  - Write unit tests in `internal/norm/pair_test.go`: Pre then Post → one pairing; Pre Post Pre Post → two pairings; Post with no Pre → unpaired; two Pres one Post → pairs first, leaves second unpaired; PermissionRequest between Pre and Post → ignored, pairing still formed.
+  - Write `internal/norm/pair_prop_test.go` with `rapid` tests for P7 (injectivity) and P8 (causality).
+  - **Requirements:** REQ-2 (AC 13), Design properties P7, P8
+  - **Done when:** `go test ./internal/norm/` passes.
+
+- [ ] 6. Verdict rules and property tests (P5, P6, P9)
+  - Write `internal/rules/findings.go` (one function per rule) and `internal/rules/rules.go` (`RunVerdict`).
+  - Write table-driven tests in `internal/rules/rules_test.go`: applied edit + passing test after → VERIFIED; applied edit + no test → UNVERIFIED/NO_TEST_RUN; applied edit + failing test → UNVERIFIED/LAST_TEST_FAILED; applied edit + passing test + another edit → UNVERIFIED/EDIT_AFTER_LAST_TEST; no applied edits → NO_CHANGES; cached test after edit → UNVERIFIED/CACHED_TEST_RESULT; failed command never rerun → FAILED_COMMAND_NOT_RERUN.
+  - Write `internal/rules/rules_prop_test.go` with `rapid` tests for P5, P6, P9.
+  - **Requirements:** REQ-3 (AC 15–17), Design properties P5, P6, P9
+  - **Done when:** `go test ./internal/rules/` passes.
+
+- [ ] 7. Export builder, diff, sanitize, and round-trip property tests (P2, P3, P4)
+  - Write `internal/export/export.go` (`BuildExport`), `internal/export/diff.go` (`UnifiedDiff` using stdlib `strings` — no external diff library), `internal/export/sanitize.go` (`Sanitize`).
+  - Write tests in `internal/export/export_test.go`: `BuildExport` on median-fix events produces JSON equal to `testdata/export/median-fix.export.json` (golden file); `Sanitize` replaces home dir with `$HOME`; Bearer token is redacted with count ≥ 1.
+  - Write `internal/export/export_prop_test.go` with `rapid` tests for P2 (round-trip), P3 (home dir absent), P4 (project root absent).
+  - **Requirements:** REQ-5 (AC 27–32), Design properties P2, P3, P4
+  - **Done when:** `go test ./internal/export/` passes.
+
+- [ ] 8. Store read methods — GetEvents, GetSessions, IsWarned, MarkWarned
+  - Add `GetEvents(sessionID string) ([]Event, error)`, `GetSessions() ([]SessionRow, error)`, `IsWarned(sessionID string) (bool, error)`, `MarkWarned(sessionID string) error` to `internal/store/store.go`.
+  - Write tests: `GetEvents` returns events ascending by seq; unknown session returns empty slice, no error; `IsWarned` false before `MarkWarned`, true after; `GetSessions` returns one row per session.
+  - **Requirements:** REQ-3 (AC 15), REQ-4 (AC 23–24), REQ-7 (AC 39–40)
+  - **Done when:** `go test ./internal/store/` passes.
+
+- [ ] 9. `necropsy record` and `necropsy stop-guard` commands
+  - Write `internal/hook/types.go` and `internal/hook/parse.go`.
+  - Write `cmd/necropsy/record.go`, `cmd/necropsy/stopguard.go`, `cmd/necropsy/main.go`.
+  - Write integration tests in `cmd/necropsy/record_test.go`: valid SessionStart payload → exit 0, one event (correct seq); empty input → exit 0, one reject; invalid JSON → exit 0, one reject; two events same session → seqs 1 and 2.
+  - Write integration tests in `cmd/necropsy/stopguard_test.go`: Stop on unverified session → exit 1, stderr non-empty, stop_guards row; same Stop again → exit 0; Stop on session with no events → exit 0; Stop on verified session → exit 0.
+  - **Requirements:** REQ-1 (AC 1–7), REQ-4 (AC 22–26)
+  - **Done when:** `go test ./cmd/necropsy/` passes.
+
+- [ ] 10. `necropsy verdict` command
+  - Write `cmd/necropsy/verdict.go` with `--session` and `--json` flags.
+  - Write integration tests in `cmd/necropsy/verdict_test.go`: verified session → exit 0, output contains VERIFIED; unverified session → exit 3, output contains UNVERIFIED and rule ID; `--json` → valid JSON with keys verdict/session_id/findings; `--session MISSING` → exit 1, stderr non-empty.
+  - **Requirements:** REQ-3 (AC 15–21)
+  - **Done when:** `go test ./cmd/necropsy/` passes.
+
+- [ ] 11. `necropsy export` command
+  - Write `cmd/necropsy/export.go` with `--session`, `--out`, `--sanitize` flags.
+  - Write integration tests in `cmd/necropsy/export_test.go`: median-fix session export unmarshals without error with schema_version=1; `--sanitize` output does not contain home dir; `--out` to existing file overwrites atomically; `--session MISSING` exits 1.
+  - **Requirements:** REQ-5 (AC 27–33)
+  - **Done when:** `go test ./cmd/necropsy/` passes.
+
+- [ ] 12. `necropsy init`, `necropsy sessions`, `necropsy open`
+  - Write `cmd/necropsy/init.go`, `cmd/necropsy/sessions.go`, `cmd/necropsy/open.go`.
+  - Write `internal/viewer/index.html` (placeholder HTML5 document) and `internal/viewer/embed.go` with `//go:embed index.html`.
+  - Write integration tests: `init` creates `.kiro/hooks/necropsy.json` and appends `.necropsy/` to `.gitignore`; `init` without `--force` exits 1; `init --force` overwrites; `sessions` on empty db prints nothing; `sessions` after two sessions prints two lines; `open` on a free port returns 200 for `GET /` and valid JSON for `GET /export.json`.
+  - **Requirements:** REQ-6 (AC 34–38), REQ-7 (AC 39–41), REQ-8 (AC 42–47)
+  - **Done when:** `go test ./cmd/necropsy/ ./internal/viewer/` passes.
+
+- [ ] 13. End-to-end test across all testdata fixtures
+  - Write `cmd/necropsy/e2e_test.go`. For each `.hooks.jsonl` file in `testdata/kiro-3.8.1/`, the test: creates a temp dir, rewrites `cwd` in each payload to the temp dir, feeds every payload through the record handler, calls verdict, asserts expected verdict and findings, calls export and asserts `schema_version == 1`.
+  - Expected verdicts:
+    - `median-fix.hooks.jsonl` → VERIFIED, no findings.
+    - `stop-exit1-continues.hooks.jsonl` (full file) → VERIFIED, no findings.
+    - `stop-exit1-continues.hooks.jsonl` (truncated through Stop event at seq 7) → UNVERIFIED, finding EDIT_AFTER_LAST_TEST or NO_TEST_RUN.
+    - `stop-exit2-ignored.hooks.jsonl` → UNVERIFIED, finding NO_TEST_RUN.
+    - `edit-cancelled.hooks.jsonl` → NO_CHANGES.
+  - **Requirements:** REQ-1, REQ-2, REQ-3, REQ-4, REQ-5
+  - **Done when:** `go test ./cmd/necropsy/ -run TestE2E` passes.
+
+- [ ] 14. Final integration check — build, format, test
+  - Run `gofmt -l .`; fix any unformatted files.
+  - Run `CGO_ENABLED=0 go build ./cmd/necropsy/`; fix any build errors.
+  - Run `CGO_ENABLED=0 go test ./...`; fix any failing tests.
+  - Verify `.necropsy/` is in `.gitignore`.
+  - Verify `testdata/export/median-fix.export.json` is committed.
+  - **Requirements:** REQ-9 (AC 48–54)
+  - **Done when:** `CGO_ENABLED=0 go test ./...` exits 0 and `gofmt -l .` produces no output.
+
+## Task Dependency Graph
+
+```json
+{
+  "waves": [
+    {
+      "id": 1,
+      "tasks": ["1", "2", "4"],
+      "description": "Foundation: export schema, SQLite store schema+write, norm classify"
+    },
+    {
+      "id": 2,
+      "tasks": ["3", "5", "6", "8"],
+      "description": "Seq property test (needs 2), pairing (needs 4), verdict rules (needs 4+5), store read methods (needs 2)"
+    },
+    {
+      "id": 3,
+      "tasks": ["7"],
+      "description": "Export builder (needs 1+6)"
+    },
+    {
+      "id": 4,
+      "tasks": ["9", "10", "11", "12"],
+      "description": "CLI commands: record+stop-guard, verdict, export, init+sessions+open"
+    },
+    {
+      "id": 5,
+      "tasks": ["13"],
+      "description": "End-to-end test (needs 9+10+11)"
+    },
+    {
+      "id": 6,
+      "tasks": ["14"],
+      "description": "Final integration check (needs all)"
+    }
+  ]
+}
+```
+
