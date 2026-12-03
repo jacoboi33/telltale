@@ -18,7 +18,7 @@ Order: task 1 first, then each task after its dependencies (see the dependency g
   - Create `internal/viewer/test/rng.mjs` (mulberry32 plus `int`, `pick`, `lines` helpers) and `internal/viewer/test/rng.test.mjs` proving the same seed gives the same sequence.
   - _Requirements: 7.3, 7.4, 8.3, 8.12, 10.6, 10.7_
 
-- [ ] 2. Schema check, loader and loading/error states
+- [x] 2. Schema check, loader and loading/error states
   - Stays inside `internal/viewer/` and `docs/`. No `embed.go`, no Go changes, no schema changes.
   - Write `internal/viewer/test/validate.test.mjs` first: one example for each of: not valid JSON, missing members (names listed), unsupported version number N, non-numeric `schema_version`, empty `events`, out-of-order or duplicate `seq`, and a valid export. Check that `validate.js` returns result objects and never throws.
   - Create `internal/viewer/js/validate.js` (pure) to make the tests pass.

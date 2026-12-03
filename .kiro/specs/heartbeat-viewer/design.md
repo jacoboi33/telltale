@@ -399,6 +399,10 @@ Sequence on start, per Requirement 10.1/10.2 and Assumption A3:
      show it, do not load a sample.
    - Rejects (network error, 404, non-2xx) or fails validation → fall through
      to sample loading.
+   Exception: a `/export.json` that is valid except for an empty `events`
+   array is still Local_Mode. The viewer shows "This session has no events"
+   and does not load a sample, because a sample would hide the user's own
+   empty session.
 2. `fetch('sample/index.json')`. If it resolves with a valid array, show a
    sample switch listing each `{label, file}`; load the first by default. If
    it 404s or fails to parse, fall back to `sample/median-fix.export.json`
@@ -451,10 +455,14 @@ text is not conditional, only the animation is.
 
 All errors are data, not exceptions, once past module boundaries:
 
-- `validate.js` returns `{ ok: true, export } | { ok: false, kind, message, detail }`
-  for the conditions in Requirement 9.2–9.5 (invalid JSON is caught by
-  `loader.js`'s `JSON.parse` try/catch and turned into the same shape before
-  it ever reaches `validate.js`).
+- `validate.js` returns `{ ok: true, export } | { ok: false, kind, message, detail, fileName }`
+  for the conditions in Requirement 9.2–9.6 and 9.9. It exports `validateText(text,
+  fileName)`, which owns the `JSON.parse` try/catch (`JSON.parse` is pure, and
+  this keeps the invalid-JSON case under test), and `validateExport(value,
+  fileName)` for an already parsed value. Error `kind`s: `invalid_json`,
+  `not_export`, `unsupported_version`, `no_events`, `bad_order`. `loader.js`
+  adds `read_failed` when a chosen file cannot be read. An empty `events` array
+  is reported as the `no_events` error (it never becomes a session).
 - `steps.js` and `diff.js` never throw on well-typed input; `validate.js`'s
   pass is what guarantees `steps.js` only ever sees a shape it can fold ($9.6$
   — empty `events` short-circuits in `app.js` before calling `steps.js`,

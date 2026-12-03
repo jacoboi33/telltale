@@ -1,0 +1,114 @@
+// Loading: fetch /export.json, then the bundled sample, or read local files.
+// Network and file access are injected so the sequencing is testable without a DOM.
+// Text is handed to validate.js; this module never parses export content itself
+// beyond sample/index.json.
+import { validateText } from './validate.js';
+
+const EXPORT_URL = '/export.json';
+const SAMPLE_INDEX_URL = 'sample/index.json';
+const FALLBACK_SAMPLE = 'median-fix.export.json';
+const SAFE_SAMPLE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
+
+async function fetchText(fetchFn, url) {
+  try {
+    const res = await fetchFn(url);
+    if (!res || !res.ok) return null;
+    return await res.text();
+  } catch {
+    return null;
+  }
+}
+
+function toSession(result, fileName, isSample, label = null) {
+  return {
+    export: result.export,
+    steps: [],
+    fileName,
+    exportedAt: result.export.exported_at ?? null,
+    isSample,
+    label,
+  };
+}
+
+async function sampleFiles(fetchFn) {
+  const text = await fetchText(fetchFn, SAMPLE_INDEX_URL);
+  if (text !== null) {
+    try {
+      const idx = JSON.parse(text);
+      if (Array.isArray(idx)) {
+        const entries = idx.filter(
+          (e) => e && typeof e.file === 'string' && SAFE_SAMPLE_FILE.test(e.file),
+        );
+        if (entries.length > 0) {
+          return entries.map((e) => ({ file: e.file, label: typeof e.label === 'string' ? e.label : e.file }));
+        }
+      }
+    } catch {
+      // fall through to the single bundled sample
+    }
+  }
+  return [{ file: FALLBACK_SAMPLE, label: FALLBACK_SAMPLE }];
+}
+
+// Returns { localMode, sessions, error, none }.
+export async function loadInitial(fetchFn, setStatus = () => {}) {
+  setStatus('Loading session');
+  try {
+    const local = await fetchText(fetchFn, EXPORT_URL);
+    if (local !== null) {
+      const r = validateText(local, 'export.json');
+      if (r.ok) {
+        return { localMode: true, sessions: [toSession(r, 'export.json', false)], error: null, none: false };
+      }
+      if (r.kind === 'no_events') {
+        return { localMode: true, sessions: [], error: r, none: false };
+      }
+    }
+
+    for (const { file, label } of await sampleFiles(fetchFn)) {
+      const text = await fetchText(fetchFn, `sample/${file}`);
+      if (text === null) continue;
+      const r = validateText(text, file);
+      if (r.ok) {
+        return { localMode: false, sessions: [toSession(r, file, true, label)], error: null, none: false };
+      }
+    }
+    return { localMode: false, sessions: [], error: null, none: true };
+  } finally {
+    setStatus('');
+  }
+}
+
+// Reads user-chosen files with the File API only. Returns { sessions, errors }.
+export async function loadFiles(files, readText = readFileText) {
+  const sessions = [];
+  const errors = [];
+  for (const file of files) {
+    let text;
+    try {
+      text = await readText(file);
+    } catch (e) {
+      errors.push({
+        ok: false,
+        kind: 'read_failed',
+        message: 'This file could not be read',
+        detail: String(e && e.message),
+        fileName: file.name,
+      });
+      continue;
+    }
+    const r = validateText(text, file.name);
+    if (r.ok) sessions.push(toSession(r, file.name, false));
+    else errors.push(r);
+  }
+  return { sessions, errors };
+}
+
+export function readFileText(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('read failed'));
+    reader.readAsText(file);
+  });
+}
