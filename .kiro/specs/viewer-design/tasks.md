@@ -249,6 +249,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then check `file.size` in `loadFiles`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 39. Fold permissions into steps in one ordered pass (V4)
+  - Tests first: 600 random sessions fold to the same steps as the earlier version (kept as `test/steps.reference.mjs`); a session of 5,000 events with matched, hung and unmatched permissions folds in under 300 ms (the earlier version took about a second).
+  - Then replace the per-permission scan of every step with `placePermissions`, one walk over the events.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

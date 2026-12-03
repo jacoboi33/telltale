@@ -977,3 +977,7 @@ Choosing a sample, or a project session, twice quickly could show the older choi
 ### 38. File size limit (task 38)
 
 `loadFiles` read a dropped or picked file whatever its size, and a very large file would freeze the tab. A file whose `size` is over 50 MB (52,428,800 bytes) now gives the error "This file is too large to open" with the file name, its size and the limit, and the reader is never called. A file that reports no size is read. The samples and `/export.json` come from the viewer's own server and are not limited.
+
+### 39. Permissions in one pass (task 39)
+
+`foldSteps` searched every step for each permission, and each unpaired Pre rescanned every tool event, which grows with steps times permissions times events. `placePermissions` walks the events once in order. It keeps, per call (tool name plus the tool input with top-level nulls dropped, written with sorted keys), the paired steps that are open and the unpaired Pre that is the latest event of that call. A permission goes to the earliest step among those that match, or, when none does, to the last step that started before it, as before. The results are the same: a test compares 600 random sessions with the earlier version, kept in `test/steps.reference.mjs` as the reference. Events are assumed to be in ascending `seq` order, which `validate.js` already requires.

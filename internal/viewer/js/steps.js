@@ -58,16 +58,75 @@ export function field(step, name) {
   return null;
 }
 
-// Does permission `p` belong to this tool step (Assumption A4)?
-function owns(step, p, toolEvents) {
-  const own = [step.pre, step.post].filter(Boolean);
-  if (own.length === 0 || !own.some((e) => sameCall(e, p))) return false;
-  if (step.pre && step.post) return step.pre.seq <= p.seq && p.seq <= step.post.seq;
-  if (step.pre) {
-    if (p.seq <= step.pre.seq) return false;
-    return !toolEvents.some((e) => e !== step.pre && e.seq > step.pre.seq && e.seq < p.seq && sameCall(e, p));
+// The identity of a tool call: two events are the same call (`sameCall`) exactly when their keys are
+// equal. Null for an event that can match nothing (no tool name, or an input that is not an object).
+function callKey(e) {
+  const input = e.tool_input;
+  if (e.tool_name == null || input === null || typeof input !== 'object' || Array.isArray(input)) return null;
+  return `${e.tool_name}\u0000${canonical(dropNulls(input))}`;
+}
+
+// JSON with object keys in sorted order, so structurally equal values give equal text.
+function canonical(v) {
+  if (v === null || typeof v !== 'object') return JSON.stringify(v) ?? 'null';
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  return `{${Object.keys(v).sort().map((k) => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+}
+
+// Assigns every permission to the step that owns it (Assumption A4), in one pass over the events in
+// order. A permission belongs to the earliest step that either
+//  - is a paired Pre/Post still open at the permission (pre.seq < p.seq < post.seq) and has the same
+//    call as the Pre or the Post, or
+//  - is an unpaired Pre of the same call, with no other event of that call between the Pre and the
+//    permission (so the Pre is the latest event of that call before it).
+// Otherwise it is unmatched and goes to the last step that started before it (the first step when none
+// did). Returns Map<permission seq, { index, matched }>.
+function placePermissions(events, steps) {
+  const stepOf = new Map();
+  steps.forEach((s, i) => {
+    for (const e of [s.pre, s.post, s.event]) if (e) stepOf.set(e.seq, i);
+  });
+  const placed = new Map();
+  const open = new Map(); // call key -> indexes of paired steps open now
+  const latest = new Map(); // call key -> index of the unpaired Pre that is the latest event of that call
+  const toggle = (index, add) => {
+    for (const e of [steps[index].pre, steps[index].post]) {
+      const key = callKey(e);
+      if (key === null) continue;
+      if (add) {
+        if (!open.has(key)) open.set(key, new Set());
+        open.get(key).add(index);
+      } else {
+        open.get(key)?.delete(index);
+      }
+    }
+  };
+  let started = 0; // the last step whose first event has been seen
+  for (const e of events) {
+    if (e.kind === 'permission') {
+      const key = callKey(e);
+      let best = Infinity;
+      if (key !== null) {
+        for (const index of open.get(key) ?? []) best = Math.min(best, index);
+        const hung = latest.get(key);
+        if (hung !== undefined) best = Math.min(best, hung);
+      }
+      placed.set(e.seq, best === Infinity ? { index: started, matched: false } : { index: best, matched: true });
+      continue;
+    }
+    const index = stepOf.get(e.seq);
+    if (index === undefined) continue;
+    const step = steps[index];
+    if (step.seqs[0] === e.seq) started = index;
+    if (!isTool(e)) continue;
+    const key = callKey(e);
+    if (step.pre && step.post) toggle(index, e === step.pre);
+    if (key !== null) {
+      if (step.pre === e && !step.post) latest.set(key, index);
+      else latest.delete(key);
+    }
   }
-  return false;
+  return placed;
 }
 
 /**
@@ -126,22 +185,13 @@ export function foldSteps(events, pairings) {
     steps.push(step);
   }
 
-  const first = steps.map((s) => s.seqs[0]);
-  const toolEvents = events.filter((e) => e.kind !== 'permission' && isTool(e));
-  for (const p of permissions) {
-    if (steps.length === 0) break;
-    let target = steps.find((s) => owns(s, p, toolEvents));
-    if (target) {
-      target.permissions.push(p.seq);
-    } else {
-      let idx = 0;
-      first.forEach((f, i) => {
-        if (f < p.seq) idx = i;
-      });
-      target = steps[idx];
-      target.unmatchedPermissions.push(p.seq);
+  if (steps.length > 0 && permissions.length > 0) {
+    const placed = placePermissions(events, steps);
+    for (const p of permissions) {
+      const { index, matched } = placed.get(p.seq);
+      (matched ? steps[index].permissions : steps[index].unmatchedPermissions).push(p.seq);
+      steps[index].seqs.push(p.seq);
     }
-    target.seqs.push(p.seq);
   }
 
   // The recorder numbers the steps (event.step). An export from before that member existed,

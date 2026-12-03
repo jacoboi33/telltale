@@ -420,3 +420,73 @@ for (const [name, rel] of [
     }
   });
 }
+
+// V4: permissions are assigned in one ordered pass. The reference is the version that searched
+// every step for every permission; the two must give the same steps.
+import { foldStepsReference } from './steps.reference.mjs';
+
+function randomSession(rng) {
+  const inputs = [{ command: 'a' }, { command: 'b' }, { command: 'a', timeout: null }, { path: 'f.go' }];
+  const tools = ['execute_bash', 'str_replace'];
+  const events = [];
+  const pairings = [];
+  const open = [];
+  const n = int(rng, 1, 40);
+  for (let i = 0; i < n; i++) {
+    const seq = events.length + 1;
+    const input = pick(rng, inputs);
+    const tool = pick(rng, tools);
+    const roll = rng();
+    if (roll < 0.3) {
+      events.push(pre(seq, 'command', input, tool));
+      open.push({ seq, input, tool });
+    } else if (roll < 0.5 && open.length > 0) {
+      const o = open.splice(int(rng, 0, open.length - 1), 1)[0];
+      events.push(post(seq, 'command', rng() < 0.9 ? o.input : input, o.tool));
+      if (rng() < 0.9) pairings.push(pair(o.seq, seq));
+    } else if (roll < 0.8) {
+      events.push(perm(seq, rng() < 0.1 ? null : input, tool));
+    } else if (roll < 0.9) {
+      events.push(post(seq, 'command', input, tool)); // a post nothing paired
+    } else {
+      events.push(ev(seq, pick(rng, ['UserPromptSubmit', 'Stop', 'SessionStart']), pick(rng, ['prompt', 'stop', 'session_start'])));
+    }
+  }
+  return { events, pairings };
+}
+
+test('one ordered pass gives the same steps as searching every step for every permission', () => {
+  const rng = mulberry32(20261203);
+  let withPermissions = 0;
+  for (let i = 0; i < 600; i++) {
+    const { events, pairings } = randomSession(rng);
+    const got = foldSteps(events, pairings);
+    const want = foldStepsReference(events, pairings);
+    assert.deepEqual(got, want, `session ${i}`);
+    if (got.steps.some((s) => s.permissions.length > 0 || s.unmatchedPermissions.length > 0)) withPermissions++;
+  }
+  assert.ok(withPermissions > 200, `only ${withPermissions} random sessions had a permission`);
+});
+
+test('5,000 events with permissions fold in well under a second', () => {
+  const events = [];
+  const pairings = [];
+  let permissions = 0;
+  for (let i = 0; events.length < 5000; i++) {
+    const seq = events.length + 1;
+    const input = { command: `cmd ${i}` };
+    events.push(pre(seq, 'command', input), perm(seq + 1, input), post(seq + 2, 'command', input));
+    pairings.push(pair(seq, seq + 2));
+    events.push(pre(events.length + 1, 'command', { command: `hung ${i}` })); // never answered
+    events.push(perm(events.length + 1, { command: `hung ${i}` }));
+    events.push(perm(events.length + 1, { command: 'never run' })); // belongs to no step
+    permissions += 3;
+  }
+  const t0 = performance.now();
+  const { steps } = foldSteps(events, pairings);
+  const ms = performance.now() - t0;
+  const placed = steps.reduce((n, s) => n + s.permissions.length + s.unmatchedPermissions.length, 0);
+  assert.equal(placed, permissions);
+  assert.equal(steps.reduce((n, s) => n + s.permissions.length, 0), 2 * permissions / 3);
+  assert.ok(ms < 300, `folding took ${ms.toFixed(0)} ms`);
+});
