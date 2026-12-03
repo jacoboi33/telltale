@@ -167,7 +167,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Tests first: when every event of an export has an integer `step`, `foldSteps` numbers its Steps with it; one event without an integer `step` (or a number below 1) makes the viewer number the whole export itself, as it does for older exports; a test that the two agree on the recorder's golden file and on all three samples (a sample without `step` is skipped there, and `samples.test.mjs` reports it). Evidence links keep resolving a seq to its Step, so they show the recorder's number without reading `evidence_steps`; the test checks that `evidence_steps` equals what the viewer derives.
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 20. Viewer: the story of a caught session
+- [x] 20. Viewer: the story of a caught session
   - Tests first: with `verdict.guard` not null the verdict band tells the caught story; the stepper is "1 The change -> 2 Tell-Tale speaks -> 3 The tests run" (two parts when `answered_by_step` is null); "Next: ..." follows it; the guard is selected on load; the badge "caught at the door" shows under the stamp only when the guard is answered; a test over the caught sample (skipped while the sample has no `guard` member).
   - **Done when:** `node --test internal/viewer/` passes.
 

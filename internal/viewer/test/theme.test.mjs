@@ -174,3 +174,8 @@ test('every scrolling box is dark and thin: no white scrollbar anywhere', () => 
     assert.match(css, new RegExp(`${sel.replace('.', '\\.')}\\s*\\{[^}]*overflow(?:-x)?:\\s*auto`), `${sel} scrolls`);
   }
 });
+
+test('the "caught at the door" badge is styled with tokens and has no inline style', () => {
+  assert.match(css, /\.caught-badge\s*\{[^}]*color:\s*var\(--green\)/);
+  assert.doesNotMatch(readFileSync(fileURLToPath(new URL('../js/verdict.js', import.meta.url)), 'utf8'), /\bstyle\s*=/);
+});

@@ -31,13 +31,52 @@ const LABELS_THREE = ['1 The failing test', '2 The edit', '3 The passing rerun']
 const LABELS_TWO = ['1 The failing test', '2 The fix and rerun'];
 const LABELS_ONE = ['1 The fix and rerun'];
 
+const LABELS_GUARD = ['1 The change', '2 Tell-Tale speaks', '3 The tests run'];
+const NEXT_GUARD = ['the change', 'Tell-Tale speaks', 'the tests run'];
+
 /**
- * The story of a VERIFIED session: `{ indexes, labels }` or null.
+ * The story of a session in which the stop guard spoke (`verdict.guard`, step numbers from the
+ * recorder): the change, the guard, and the tests that answered it. `{ indexes, labels, nexts }`
+ * with two parts when nothing answered, or null when the member is missing or does not point at
+ * steps of this session (an older export, or a malformed one).
+ */
+export function guardPlan(session) {
+  const g = session?.export?.verdict?.guard;
+  if (!g || typeof g !== 'object' || Array.isArray(g)) return null;
+  const steps = Array.isArray(session.steps) ? session.steps : [];
+  const at = (n) => (Number.isInteger(n) ? steps.findIndex((s) => s.stepNumber === n) : -1);
+  const change = at(g.change_step);
+  const speaks = at(g.spoke_at_step);
+  if (change === -1 || speaks === -1) return null;
+  const answered = g.answered_by_step === null || g.answered_by_step === undefined ? null : at(g.answered_by_step);
+  if (answered === -1) return null;
+  const indexes = answered === null ? [change, speaks] : [change, speaks, answered];
+  return { indexes, labels: LABELS_GUARD.slice(0, indexes.length), nexts: NEXT_GUARD.slice(0, indexes.length) };
+}
+
+/**
+ * The "Next: ..." link that follows the guard story from the selected step: `{ label, index }`,
+ * null at its last part, and undefined when the session has no guard story or the selection is
+ * not one of its parts (the other links apply there).
+ */
+export function guardNextLink(session, selection) {
+  const plan = guardPlan(session);
+  const at = plan === null ? -1 : plan.indexes.indexOf(selection);
+  if (at === -1) return undefined;
+  if (at === plan.indexes.length - 1) return null;
+  return { label: `Next: ${plan.nexts[at + 1]}`, index: plan.indexes[at + 1] };
+}
+
+/**
+ * The story of a session: `{ indexes, labels }` or null. A session in which the guard spoke
+ * tells the guard story. Otherwise only a VERIFIED session has one:
  * The first failing test that has a change after it starts the story. When that change is also
  * a passing test run the story has two parts, else three (a later passing test closes it).
  * With no such failing test, the first change that is also a passing test run is a one-part story.
  */
 export function storyPlan(session) {
+  const guarded = guardPlan(session);
+  if (guarded !== null) return guarded;
   if (session?.export?.verdict?.verdict !== 'VERIFIED') return null;
   const { steps } = session;
   const fixAndRerun = (step) => isChange(step) && isPassingTest(step);
@@ -56,10 +95,12 @@ export function storyPlan(session) {
 /**
  * Where the story starts, or null when there is none. `form` is 'failing' (VERIFIED: a
  * failing test starts it), 'fix' (VERIFIED: one change that also passes) or 'finding'
- * (UNVERIFIED: the first step of the first finding's evidence).
+ * (UNVERIFIED: the first step of the first finding's evidence) or 'guard' (the guard spoke).
  */
 export function storyStart(session) {
   const label = session?.export?.verdict?.verdict;
+  const guarded = guardPlan(session);
+  if (guarded !== null) return { form: 'guard', index: guarded.indexes[0] };
   if (label === 'VERIFIED') {
     const plan = storyPlan(session);
     if (plan === null) return null;
@@ -90,11 +131,14 @@ export function stepperModel(session, selection) {
 /**
  * The step to select when a session opens with nothing selected: for UNVERIFIED the first step
  * cited by the first error finding (else by the first finding with evidence); for VERIFIED the
- * first step of the story, else the last change; otherwise the first step. Null with no steps.
+ * first step of the story, else the last change; otherwise the first step. When the guard spoke,
+ * its step, whatever the verdict. Null with no steps.
  */
 export function initialSelection(session) {
   const steps = session?.steps ?? [];
   if (steps.length === 0) return null;
+  const guarded = guardPlan(session);
+  if (guarded !== null) return guarded.indexes[1];
   const label = session.export?.verdict?.verdict;
   if (label === 'UNVERIFIED') {
     const findings = Array.isArray(session.export.verdict.findings) ? session.export.verdict.findings : [];

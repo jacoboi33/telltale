@@ -3,7 +3,7 @@
 import { field } from './steps.js';
 import { parseDiff } from './diff.js';
 import { formatTimestamp, truncateText } from './format.js';
-import { nextEditLink, nextRerunLink } from './story.js';
+import { nextEditLink, nextRerunLink, guardNextLink } from './story.js';
 import { isMaskedFailure, isCommandChange, changedFiles } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
 
@@ -354,7 +354,14 @@ export function render(state) {
 
   frag.append(mainBlock(step, m, findings, (n) => handlers.onFinding(n)));
 
-  const links = [['Next: the edit', nextEditLink(session.steps, state.selection)], ['Next: the rerun', nextRerunLink(session.steps, state.selection)]];
+  // In the story of a caught session "Next" follows the stepper; elsewhere it is the edit or the rerun.
+  const guardNext = guardNextLink(session, state.selection);
+  const links =
+    guardNext === undefined
+      ? [['Next: the edit', nextEditLink(session.steps, state.selection)], ['Next: the rerun', nextRerunLink(session.steps, state.selection)]]
+      : guardNext === null
+        ? []
+        : [[guardNext.label, guardNext.index]];
   const next = h('div', 'detail-next');
   for (const [label, index] of links) {
     if (index === null) continue;

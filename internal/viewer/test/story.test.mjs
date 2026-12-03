@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel, initialSelection } from '../js/story.js';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel, initialSelection, guardPlan, guardNextLink } from '../js/story.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
 import { sample as loadSample, sessionOf, fixture, withEvents as patchEvents } from './fixtures.mjs';
@@ -243,4 +245,84 @@ test('initialSelection, NO_CHANGES and an unknown label: the first step; no step
   assert.equal(initialSelection(withFindings(sample, 'MAYBE', [f('error', [13])])), 0);
   assert.equal(initialSelection({ export: { verdict: { verdict: 'VERIFIED', findings: [] } }, steps: [], evidence: new Map() }), null);
   assert.equal(initialSelection(null), null);
+});
+
+// ---- A caught session: the guard spoke (verdict.guard) ----
+
+const caught = () => JSON.parse(JSON.stringify(fixture('caught-guard')));
+// The same session where the agent finished anyway: no test run after the guard.
+function unanswered() {
+  const exp = caught();
+  exp.events = exp.events.filter((e) => e.seq < 9);
+  exp.pairings = exp.pairings.filter((p) => p.post_seq < 9);
+  exp.verdict.verdict = 'UNVERIFIED';
+  exp.verdict.guard.answered_by_step = null;
+  exp.verdict.findings = [
+    { rule_id: 'NO_TEST_RUN', explanation: 'a.go was edited and no test command was run.', severity: 'error', evidence: [6], evidence_steps: [4] },
+  ];
+  return exp;
+}
+
+test('caught session: the stepper is "1 The change, 2 Tell-Tale speaks, 3 The tests run"', () => {
+  const s = sessionOf(caught());
+  assert.deepEqual(
+    stepperModel(s, null).map((p) => [p.label, s.steps[p.index].stepNumber]),
+    [['1 The change', 4], ['2 Tell-Tale speaks', 6], ['3 The tests run', 7]],
+  );
+  assert.deepEqual(s.steps.map((st) => st.kind)[5], 'guard');
+});
+
+test('caught session that finished anyway: two parts', () => {
+  const s = sessionOf(unanswered());
+  assert.deepEqual(stepperModel(s, null).map((p) => p.label), ['1 The change', '2 Tell-Tale speaks']);
+});
+
+test('on load the selected step is the guard, answered or not', () => {
+  for (const exp of [caught(), unanswered()]) {
+    const s = sessionOf(exp);
+    assert.equal(s.steps[initialSelection(s)].kind, 'guard');
+  }
+});
+
+test('"Next: ..." follows the caught story', () => {
+  const s = sessionOf(caught());
+  const [change, speaks, tests] = stepperModel(s, null).map((p) => p.index);
+  assert.deepEqual(guardNextLink(s, change), { label: 'Next: Tell-Tale speaks', index: speaks });
+  assert.deepEqual(guardNextLink(s, speaks), { label: 'Next: the tests run', index: tests });
+  assert.equal(guardNextLink(s, tests), null, 'the last part has no next');
+  const two = sessionOf(unanswered());
+  assert.equal(guardNextLink(two, stepperModel(two, null)[1].index), null);
+  assert.equal(guardNextLink(s, 0), undefined, 'a step outside the story is left to the other links');
+  assert.equal(guardNextLink(sessionOf(sample), 0), undefined, 'a session without a guard has no guard story');
+});
+
+test('storyStart for a caught session names the guard form and the change step', () => {
+  const s = sessionOf(caught());
+  assert.deepEqual(storyStart(s), { form: 'guard', index: stepperModel(s, null)[0].index });
+});
+
+test('a guard member that is not usable is ignored: the session keeps its ordinary story', () => {
+  for (const bad of [undefined, null, 'x', [], {}, { spoke_at_step: 'a', change_step: 4 }, { spoke_at_step: 99, change_step: 4, answered_by_step: null }, { spoke_at_step: 6, change_step: 99, answered_by_step: null }, { spoke_at_step: 6, change_step: 4, answered_by_step: 99 }]) {
+    const exp = caught();
+    exp.verdict.guard = bad;
+    const s = sessionOf(exp);
+    assert.equal(guardPlan(s), null, JSON.stringify(bad));
+    assert.equal(guardNextLink(s, 0), undefined);
+  }
+});
+
+test('an older export of the same session (no guard member) is read as before', () => {
+  const exp = caught();
+  delete exp.verdict.guard;
+  const s = sessionOf(exp);
+  assert.equal(guardPlan(s), null);
+  assert.equal(stepperModel(s, null), null, 'no failing test, so no ordinary story either');
+});
+
+test('the caught sample tells the same story (skipped until the recorder re-exported it)', (t) => {
+  const exp = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/caught.export.json', import.meta.url)), 'utf8'));
+  if (!exp.verdict.guard) return t.skip('the sample has no guard member: samples.test.mjs reports it');
+  const s = sessionOf(exp);
+  assert.deepEqual(stepperModel(s, null).map((p) => p.label), ['1 The change', '2 Tell-Tale speaks', '3 The tests run']);
+  assert.equal(s.steps[initialSelection(s)].kind, 'guard');
 });

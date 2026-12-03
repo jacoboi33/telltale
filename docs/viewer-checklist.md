@@ -129,6 +129,7 @@ Open `median-fix` with its recorder members added (or, once it is in place, the 
 - [ ] Drag selected text over the page: no drop veil shows.
 - [ ] When `sample/index.json` lists more than one sample, the sample switch lists them by label ("Fixed and proven", "Said done, never tested", "Caught at the door") and loads the chosen one, and the line under the header changes to that sample's "Sample: LABEL. DESCRIPTION".
 - [ ] A listed sample whose file is missing (today `untested.export.json` and `caught.export.json`) is left out of the switch with one Console warning each, and no error box shows.
+- [ ] Load "Caught at the door": the stepper reads "1 The change, 2 Tell-Tale speaks, 3 The tests run", the guard step is selected on load, "Next: ..." in the detail panel walks the same three steps, and a small "caught at the door" badge sits under the stamp. In a session where the guard spoke and the agent finished anyway the stepper has two parts and there is no badge.
 
 ## 9. Browsers
 

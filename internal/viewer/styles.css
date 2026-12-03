@@ -114,6 +114,7 @@ section:empty, #empty:empty { display: none; }
   0%, 100% { box-shadow: 0 0 6px rgba(255, 92, 77, 0.25); }
   50% { box-shadow: 0 0 22px rgba(255, 92, 77, 0.6); }
 }
+.caught-badge { align-self: flex-start; margin: 0; padding: 0 var(--s1); border: 1px solid var(--green); border-radius: 4px; color: var(--green); font-size: 14px; letter-spacing: 0.04em; }
 .verdict-phrase { font-family: var(--font-heading); font-size: 20px; color: var(--muted); }
 .verdict-summary { font-size: 20px; }
 .no-findings { color: var(--muted); }

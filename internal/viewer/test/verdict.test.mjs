@@ -432,3 +432,34 @@ test('the project fact prefers session.project_name, then the last segment of cw
   // A name without a cwd still shows.
   assert.equal(withSession({ cwd: null, project_name: 'x' }).value, 'x');
 });
+
+// ---- A caught session ----
+
+test('caught session: the band keeps the recorder\'s story sentence and says it in "No findings"', () => {
+  const m = verdictModel(sessionOf(fixture('caught-guard')), null);
+  assert.equal(m.summary, 'Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step 7).');
+  assert.equal(m.noFindingsLine.text, 'No findings. The change (step 4) was caught: Tell-Tale spoke at step 6, and the tests passed at step 7.');
+  const g = m.noFindingsLine.links.guard;
+  assert.deepEqual([g.change.number, g.speaks.number, g.test.number], [4, 6, 7]);
+  assert.equal(m.caught, true);
+});
+
+test('the "caught at the door" badge shows only for a guard that was answered', () => {
+  assert.equal(verdictModel(sessionOf(fixture('caught-guard')), null).caught, true);
+  const exp = JSON.parse(JSON.stringify(fixture('caught-guard')));
+  exp.verdict.guard.answered_by_step = null;
+  assert.equal(verdictModel(sessionOf(exp), null).caught, false, 'finished anyway');
+  delete exp.verdict.guard;
+  assert.equal(verdictModel(sessionOf(exp), null).caught, false, 'no guard member');
+  exp.verdict.guard = null;
+  assert.equal(verdictModel(sessionOf(exp), null).caught, false, 'guard is null');
+  assert.equal(verdictModel(sessionOf(sample), null).caught, false, 'an ordinary session');
+});
+
+test('a guard that points at no step is not a story: the generic line stays', () => {
+  const exp = JSON.parse(JSON.stringify(fixture('caught-guard')));
+  exp.verdict.guard = { spoke_at_step: 99, times: 1, change_step: 4, answered_by_step: 7 };
+  const m = verdictModel(sessionOf(exp), null);
+  assert.equal(m.caught, false);
+  assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) was followed by a passing test run (step 7).');
+});

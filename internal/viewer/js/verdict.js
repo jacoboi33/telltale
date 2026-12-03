@@ -1,7 +1,7 @@
 // Verdict block. `verdictModel`, `findingTarget`, `findingMarks` and `pageTitle` are pure
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
 import { formatTimestamp, durationWords } from './format.js';
-import { stepperModel } from './story.js';
+import { stepperModel, guardPlan } from './story.js';
 import { testOutcome, isEditChange, isCommandChange, isChange } from './outcome.js';
 
 export const VERDICT_PHRASES = {
@@ -199,6 +199,14 @@ function evidenceLinks(session, seqs) {
   return links;
 }
 
+function caughtLine(steps, plan) {
+  const [change, speaks, test] = plan.indexes.map((index) => ({ index, number: steps[index].stepNumber }));
+  return {
+    text: `No findings. The change (step ${change.number}) was caught: Tell-Tale spoke at step ${speaks.number}, and the tests passed at step ${test.number}.`,
+    links: { guard: { change, speaks, test } },
+  };
+}
+
 export function verdictModel(session, activeFindingIndex) {
   const exp = session.export;
   const label = exp.verdict.verdict;
@@ -214,12 +222,17 @@ export function verdictModel(session, activeFindingIndex) {
     evidenceLinks: evidenceLinks(session, evidenceOf(f)),
   }));
   const verified = label === 'VERIFIED' ? verifiedLine(session) : null;
+  // The guard spoke and the agent then ran the tests: the band tells that story.
+  const plan = guardPlan(session);
+  const caught = plan !== null && plan.indexes.length === 3;
+  const story = caught && label === 'VERIFIED' ? caughtLine(stepsOf(session), plan) : null;
   return {
     label,
     stampWord: stampWord(label),
     facts: factsModel(session),
     unsanitized: exp.sanitized === false,
-    noFindingsLine: findings.length > 0 ? null : {
+    caught,
+    noFindingsLine: findings.length > 0 ? null : story ?? {
       text: verified
         ? verified.same
           ? `No findings. The last change (step ${verified.edit.number}) also ran the tests, and they passed.`
@@ -353,6 +366,19 @@ function noFindingsNode(line) {
     p.textContent = line.text;
     return p;
   }
+  if (line.links.guard) {
+    const { change, speaks, test } = line.links.guard;
+    p.append(
+      'No findings. The change (',
+      button('step-link', `step ${change.number}`, () => handlers.onStoryStep(change.index)),
+      ') was caught: Tell-Tale spoke at ',
+      button('step-link', `step ${speaks.number}`, () => handlers.onStoryStep(speaks.index)),
+      ', and the tests passed at ',
+      button('step-link', `step ${test.number}`, () => handlers.onStoryStep(test.index)),
+      '.',
+    );
+    return p;
+  }
   const { edit, test } = line.links;
   if (line.links.same) {
     p.append(
@@ -399,6 +425,7 @@ export function render(state, { hostname = '' } = {}) {
   const stamp = h('div', `stamp stamp--${m.known ? m.label.toLowerCase() : 'unknown'}`);
   stamp.append(iconSvg(m.icon), h('strong', 'stamp-word', m.stampWord));
   main.append(stamp);
+  if (m.caught) main.append(h('p', 'caught-badge', 'caught at the door'));
   if (m.phrase) main.append(h('p', 'verdict-phrase', m.phrase));
   if (m.summary !== null) main.append(h('p', 'verdict-summary', m.summary));
   if (m.unknownNote) main.append(h('p', 'note', m.unknownNote));
