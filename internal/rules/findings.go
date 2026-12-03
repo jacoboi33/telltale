@@ -2,13 +2,16 @@ package rules
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/jacoboi33/telltale/internal/norm"
 )
 
 // facts holds what the rules need from a session, computed once.
 type facts struct {
+	project  string           // the session's project directory; "" when unknown
 	edits    []norm.NormEvent // applied edits, ascending seq
 	tests    []norm.NormEvent // test-run PostToolUse events, ascending seq
 	commands []norm.NormEvent // command PostToolUse events, ascending seq
@@ -17,10 +20,10 @@ type facts struct {
 func (f facts) lastEdit() norm.NormEvent { return f.edits[len(f.edits)-1] }
 func (f facts) lastTest() norm.NormEvent { return f.tests[len(f.tests)-1] }
 
-func collect(events []norm.NormEvent) facts {
+func collect(project string, events []norm.NormEvent) facts {
 	sorted := append([]norm.NormEvent(nil), events...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
-	var f facts
+	f := facts{project: project}
 	for _, e := range sorted {
 		if e.Applied {
 			f.edits = append(f.edits, e)
@@ -46,11 +49,20 @@ func seqs(events []norm.NormEvent) []int {
 	return out
 }
 
-func fileName(e norm.NormEvent) string {
-	if e.Path != nil {
+// fileName names the edited file for a person: relative to the project
+// directory when the path lies inside it, as recorded otherwise.
+func (f facts) fileName(e norm.NormEvent) string {
+	if e.Path == nil {
+		return "A file"
+	}
+	if !filepath.IsAbs(f.project) || !filepath.IsAbs(*e.Path) {
 		return *e.Path
 	}
-	return "A file"
+	rel, err := filepath.Rel(f.project, *e.Path)
+	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+		return *e.Path
+	}
+	return filepath.ToSlash(rel)
 }
 
 // noTestRun fires when files were edited and no test command ever finished.
@@ -60,7 +72,7 @@ func noTestRun(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "NO_TEST_RUN",
-		Explanation: fmt.Sprintf("%s was edited and no test command was run, so nothing shows the change works.", fileName(f.lastEdit())),
+		Explanation: fmt.Sprintf("%s was edited and no test command was run, so nothing shows the change works.", f.fileName(f.lastEdit())),
 		Severity:    SeverityError,
 		Evidence:    seqs(f.edits),
 	}
@@ -83,7 +95,7 @@ func editAfterLastTest(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "EDIT_AFTER_LAST_TEST",
-		Explanation: fmt.Sprintf("%s was edited after the last test run, so nothing shows the change works.", fileName(after[len(after)-1])),
+		Explanation: fmt.Sprintf("%s was edited after the last test run, so nothing shows the change works.", f.fileName(after[len(after)-1])),
 		Severity:    SeverityError,
 		Evidence:    seqs(after),
 	}

@@ -42,7 +42,15 @@ type Verdict struct {
 // least one error finding exists. Warnings and notes never change the label.
 // pairings is accepted for the planned API but no rule needs it yet.
 func RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict {
-	f := collect(events)
+	return RunVerdictIn(sessionID, "", events, pairings)
+}
+
+// RunVerdictIn is RunVerdict for a session whose project directory is known.
+// File paths in explanations and the summary are shown relative to project
+// when they lie inside it, and as recorded otherwise. Labels, rule IDs and
+// evidence do not depend on project.
+func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings []norm.Pairing) Verdict {
+	f := collect(project, events)
 	v := Verdict{SessionID: sessionID, Findings: []Finding{}}
 	add := func(x *Finding) {
 		if x != nil {

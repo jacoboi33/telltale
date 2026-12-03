@@ -38,14 +38,15 @@ expect_exit() {
 (cd "$root" && CGO_ENABLED=0 go build -o "$bin" ./cmd/telltale) || fail "build failed"
 ok "built $bin"
 
-# 2. record every payload, one process per payload, cwd rewritten to the temp project
+# 2. record every payload, one process per payload, the fixture's project directory
+#    (/work/toy-go, in cwd and in file paths) rewritten to the temp project
 cd "$proj"
 count=0
 while IFS= read -r payload; do
   expect_exit 0 "$bin" record <<<"$payload"
   [ -z "$out$err" ] || fail "record printed output: $out$err"
   count=$((count + 1))
-done < <(jq -c --arg cwd "$proj" '.payload | .cwd = $cwd' "$fixture")
+done < <(jq -c --arg cwd "$proj" '.payload | (.. | strings) |= sub("^/work/toy-go"; $cwd)' "$fixture")
 [ "$count" -eq "$(wc -l <"$fixture" | tr -d ' ')" ] || fail "recorded $count payloads, fixture has more"
 [ -f "$proj/.telltale/telltale.db" ] || fail "no database at $proj/.telltale/telltale.db"
 ok "recorded $count payloads"
@@ -53,14 +54,17 @@ ok "recorded $count payloads"
 # 3. verdict: UNVERIFIED, exit 3
 expect_exit 3 "$bin" verdict
 case "$out" in *UNVERIFIED*NO_TEST_RUN*) ;; *) fail "verdict output lacks UNVERIFIED and NO_TEST_RUN: $out" ;; esac
+case "$out" in *"$proj"*) fail "verdict shows the absolute project path: $out" ;; esac
+case "$out" in *"mathx/median.go was edited"*) ;; *) fail "verdict does not show the project-relative path: $out" ;; esac
 ok "verdict UNVERIFIED, exit 3"
 
 # 4. stop-guard warns once: exit 1, message on stderr, nothing on stdout
-stop="$(jq -c --arg cwd "$proj" 'select(.payload.hook_event_name == "Stop") | .payload | .cwd = $cwd' "$fixture")"
+stop="$(jq -c --arg cwd "$proj" 'select(.payload.hook_event_name == "Stop") | .payload | (.. | strings) |= sub("^/work/toy-go"; $cwd)' "$fixture")"
 [ -n "$stop" ] || fail "fixture has no Stop payload"
 expect_exit 1 "$bin" stop-guard <<<"$stop"
 [ -z "$out" ] || fail "stop-guard wrote to stdout: $out"
-case "$err" in telltale:*"Run the tests"*) ;; *) fail "stop-guard stderr is not the warning: $err" ;; esac
+want_message="telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish."
+[ "$err" = "$want_message" ] || fail "stop-guard stderr is not the expected warning: $err (want: $want_message)"
 guard_message="$err"
 ok "stop-guard exit 1: $guard_message"
 

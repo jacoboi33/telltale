@@ -245,3 +245,23 @@ func TestRecordGuardEventReportsAWriteFailure(t *testing.T) {
 		t.Fatal("expected an error from a closed store")
 	}
 }
+
+func TestStopGuardMessageShowsPathRelativeToTheProject(t *testing.T) {
+	s := newSession(t)
+	abs := s.root + "/mathx/median.go"
+	s.record(post(t, s.sid, s.root, "str_replace", map[string]any{"path": abs, "oldStr": "a", "newStr": "b"}, "Replaced text in "+abs))
+	_, _, errs := s.stop()
+	want := "telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.\n"
+	if errs != want {
+		t.Fatalf("stderr = %q, want %q", errs, want)
+	}
+}
+
+func TestStopGuardMessageKeepsAbsolutePathOutsideTheProject(t *testing.T) {
+	s := newSession(t)
+	s.record(post(t, s.sid, s.root, "str_replace", map[string]any{"path": "/elsewhere/x.go", "oldStr": "a", "newStr": "b"}, "Replaced text in /elsewhere/x.go"))
+	_, _, errs := s.stop()
+	if !strings.HasPrefix(errs, "telltale: /elsewhere/x.go was edited") {
+		t.Fatalf("stderr = %q", errs)
+	}
+}

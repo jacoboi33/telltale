@@ -3,7 +3,7 @@
 
 ## Overview
 
-20 tasks (tasks 15–20 added in the second 2026-12-02 amendment, task 21 in the third), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+20 tasks (tasks 15–20 added in the second 2026-12-02 amendment, tasks 21–22 in the third), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
 
 ## Tasks
 
@@ -147,6 +147,11 @@
   - **Requirements:** REQ-6 (AC 34, 59; amended in design.md)
   - **Done when:** `go test ./...` passes.
 
+- [x] 22. Paths relative to the project in what people read
+  - Tests first: with the session's project directory known, `NO_TEST_RUN` and `EDIT_AFTER_LAST_TEST` explanations and the verdict summary show a path inside it as relative (`mathx/median.go`), and a path outside it, a sibling sharing a name prefix, the project itself, an already relative path, and an unknown project directory as recorded; `verdict` and the stop-guard message do the same. The export's event `path` is unchanged and the schema gains nothing. `scripts/smoke.sh` rewrites the fixture paths with the cwd and expects the relative path in the stop-guard message.
+  - **Requirements:** REQ-3, REQ-5
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -194,8 +199,8 @@
     },
     {
       "id": 9,
-      "tasks": ["21"],
-      "description": "Third amendment: hook file shape"
+      "tasks": ["21", "22"],
+      "description": "Third amendment: hook file shape, project-relative paths (independent of each other)"
     }
   ]
 }

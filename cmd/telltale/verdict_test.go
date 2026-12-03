@@ -101,3 +101,16 @@ func TestVerdictBadFlag(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", code, errs)
 	}
 }
+
+func TestVerdictShowsPathRelativeToTheProject(t *testing.T) {
+	s := newSession(t)
+	abs := s.root + "/mathx/median.go"
+	s.record(post(t, s.sid, s.root, "str_replace", map[string]any{"path": abs, "oldStr": "a", "newStr": "b"}, "Replaced text in "+abs))
+	var out, errb bytes.Buffer
+	if code := runVerdict(nil, &out, &errb, s.root); code != 3 {
+		t.Fatalf("code=%d stderr=%q", code, errb.String())
+	}
+	if strings.Contains(out.String(), s.root) || strings.Count(out.String(), "mathx/median.go was edited and no test command") != 2 {
+		t.Fatalf("output = %q", out.String())
+	}
+}

@@ -96,7 +96,17 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 			maxEdit = e.Seq
 		}
 	}
-	v := rules.RunVerdict(sessionID, norms, norm.PairEvents(events))
+	project := ""
+	sessions, err := st.GetSessions()
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range sessions {
+		if r.SessionID == sessionID {
+			project = r.Cwd
+		}
+	}
+	v := rules.RunVerdictIn(sessionID, project, norms, norm.PairEvents(events))
 	if v.Label != rules.Unverified {
 		return nil, nil
 	}

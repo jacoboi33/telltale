@@ -749,3 +749,13 @@ The first `init` wrote `{"name": "telltale", "hooks": {"SessionStart": [{"comman
 - **Not verified here.** The tests check the file's structure. Whether this Kiro loads a file with an absolute-path command was not run.
 - **Stop exit codes.** Exit 1 from a Stop hook made Kiro continue; exit 2 did not. That is already why `stop-guard` returns 1 (task 9).
 
+
+### 22. Paths relative to the project in what people read (task 22)
+
+Finding explanations, the verdict summary and the stop-guard message named the edited file as recorded, an absolute path such as `/work/toy-go/mathx/median.go`. They now show `mathx/median.go` when the file lies inside the session's project directory, and the recorded path otherwise.
+
+- **Project directory.** The session's `cwd` as stored (`SessionRow.Cwd`, the first event's `cwd`). `loadSession` passes it; `guard` looks it up the same way, so `verdict` and the stop guard agree.
+- **API.** `rules.RunVerdictIn(sessionID, project, events, pairings)` is new. `RunVerdict` stays and calls it with an empty project, so `rules` keeps no I/O and existing callers and tests are unchanged. Only the `NO_TEST_RUN` and `EDIT_AFTER_LAST_TEST` explanations name a file, so only they change.
+- **When the path stays as recorded.** The project directory is unknown or not absolute (`unavailable`), the path is already relative, the path is outside the project (including a sibling that shares a name prefix, such as `/work/toy-go` against `/work/toy`), or the path is the project directory itself. The check is `filepath.Rel` on the strings, with no file system access and no symlink resolution.
+- **Export.** The event `path` member is untouched and the schema has no new member. The export's `verdict.summary` and finding explanations are the same strings `verdict` prints, so they are relative too.
+- **Smoke test.** `scripts/smoke.sh` now rewrites `/work/toy-go` in every string of each fixture payload, not just `cwd`, so the edited path lies inside the temp project. It expects the exact stop-guard message `telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.` and checks that `verdict` output does not contain the temp directory.

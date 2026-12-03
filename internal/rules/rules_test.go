@@ -198,3 +198,35 @@ func TestRunVerdictEmptyCommandFailed(t *testing.T) {
 		t.Fatalf("findings = %+v", v.Findings)
 	}
 }
+
+func absEdit(seq int, path string) norm.NormEvent {
+	return post(seq, "str_replace", `{"path":"`+path+`"}`, "Replaced text in "+path)
+}
+
+func TestExplanationsShowPathsRelativeToTheProject(t *testing.T) {
+	for _, tc := range []struct {
+		name, project, path, want string
+	}{
+		{"inside the project", "/work/toy-go", "/work/toy-go/mathx/median.go", "mathx/median.go"},
+		{"project with trailing slash", "/work/toy-go/", "/work/toy-go/mathx/median.go", "mathx/median.go"},
+		{"outside the project", "/work/toy-go", "/work/other/median.go", "/work/other/median.go"},
+		{"sibling sharing a name prefix", "/work/toy", "/work/toy-go/median.go", "/work/toy-go/median.go"},
+		{"the project itself", "/work/toy-go", "/work/toy-go", "/work/toy-go"},
+		{"project directory unknown", "", "/work/toy-go/mathx/median.go", "/work/toy-go/mathx/median.go"},
+		{"project directory unavailable", "unavailable", "/work/toy-go/mathx/median.go", "/work/toy-go/mathx/median.go"},
+		{"already relative", "/work/toy-go", "mathx/median.go", "mathx/median.go"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			noTest := RunVerdictIn("s", tc.project, []norm.NormEvent{absEdit(1, tc.path)}, nil)
+			afterTest := RunVerdictIn("s", tc.project, []norm.NormEvent{absEdit(1, tc.path), passTest(2), absEdit(3, tc.path)}, nil)
+			wantNo := tc.want + " was edited and no test command was run, so nothing shows the change works."
+			wantAfter := tc.want + " was edited after the last test run, so nothing shows the change works."
+			if noTest.Summary != wantNo || find(noTest, "NO_TEST_RUN").Explanation != wantNo {
+				t.Errorf("no test: summary=%q", noTest.Summary)
+			}
+			if afterTest.Summary != wantAfter || find(afterTest, "EDIT_AFTER_LAST_TEST").Explanation != wantAfter {
+				t.Errorf("after test: summary=%q", afterTest.Summary)
+			}
+		})
+	}
+}

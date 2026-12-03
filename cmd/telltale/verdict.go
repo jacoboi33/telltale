@@ -132,7 +132,7 @@ func loadSession(projectDir, sessionID string) (loadedSession, error) {
 		l.events[i] = norm.ClassifyEvent(e)
 	}
 	l.pairings = norm.PairEvents(events)
-	l.verdict = rules.RunVerdict(sessionID, l.events, l.pairings)
+	l.verdict = rules.RunVerdictIn(sessionID, l.row.Cwd, l.events, l.pairings)
 	return l, nil
 }
 
