@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/jacoboi33/telltale/internal/tree"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -18,6 +19,9 @@ func TestMain(m *testing.M) {
 	openBrowser = func(string) error { return nil }
 	// init writes bare command names unless a test says telltale is off PATH.
 	lookPath = func(string) (string, error) { return "/usr/local/bin/telltale", nil }
+	// Tests do not run git unless they say so: a temp directory may sit inside a
+	// repository on some machines, and snapshots would then depend on it.
+	captureTree = func(string) *tree.Snapshot { return nil }
 	os.Exit(m.Run())
 }
 

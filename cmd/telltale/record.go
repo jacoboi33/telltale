@@ -5,10 +5,20 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"time"
 
 	"github.com/jacoboi33/telltale/internal/hook"
+	"github.com/jacoboi33/telltale/internal/norm"
 	"github.com/jacoboi33/telltale/internal/store"
+	"github.com/jacoboi33/telltale/internal/tree"
 )
+
+// treeTimeout is the hard limit on taking a working-tree snapshot.
+const treeTimeout = 1500 * time.Millisecond
+
+// captureTree takes the snapshot of the git work tree containing dir, or
+// returns nil when it is unavailable. Tests replace it.
+var captureTree = func(dir string) *tree.Snapshot { return tree.Capture(dir, treeTimeout) }
 
 // unavailable is stored as the cwd when Kiro sent none.
 const unavailable = "unavailable"
@@ -18,6 +28,7 @@ type recorded struct {
 	st      *store.Store
 	payload hook.Payload
 	seq     int
+	tree    *string // the snapshot stored with the event; nil when unavailable
 }
 
 // dbPath is where a project's recordings live.
@@ -51,6 +62,11 @@ func ingest(stdin io.Reader, fallbackDir string) (*recorded, error) {
 			root = partial.Cwd
 		}
 	}
+	// git runs while the database opens; the longer of the two is the wall time.
+	var snapshot func() *string
+	if perr == nil {
+		snapshot = startSnapshot(p)
+	}
 	st, err := store.Open(dbPath(root))
 	if err != nil {
 		return nil, err
@@ -59,12 +75,46 @@ func ingest(stdin io.Reader, fallbackDir string) (*recorded, error) {
 		defer st.Close()
 		return nil, st.RecordReject(raw, perr.Error())
 	}
-	seq, err := st.RecordEvent(p, raw)
+	treeState := snapshot()
+	seq, err := st.RecordEventWithTree(p, raw, treeState)
 	if err != nil {
 		st.Close()
 		return nil, err
 	}
-	return &recorded{st: st, payload: p, seq: seq}, nil
+	return &recorded{st: st, payload: p, seq: seq, tree: treeState}, nil
+}
+
+// startSnapshot decides the working-tree snapshot for an event and returns a
+// function that waits for it. Events that take none, and events whose cwd is
+// unknown, give nil (unavailable). A telltale_tree_state member in the payload,
+// a test hook Kiro never sends, is used instead of running git; a value that
+// is not a snapshot gives nil.
+func startSnapshot(p hook.Payload) func() *string {
+	none := func() *string { return nil }
+	if !norm.TakesSnapshot(p.HookEventName) {
+		return none
+	}
+	if p.TreeState != nil {
+		var v *string
+		if s, err := tree.Parse(string(p.TreeState)); err == nil {
+			j := s.JSON()
+			v = &j
+		}
+		return func() *string { return v }
+	}
+	if !filepath.IsAbs(p.Cwd) {
+		return none
+	}
+	done := make(chan *string, 1)
+	go func() {
+		var v *string
+		if s := captureTree(p.Cwd); s != nil {
+			j := s.JSON()
+			v = &j
+		}
+		done <- v
+	}()
+	return func() *string { return <-done }
 }
 
 // runRecord implements `telltale record`. It prints nothing to stdout, and to

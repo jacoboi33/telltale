@@ -29,7 +29,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 
 **Acceptance criteria:**
 
-8. An event is classified as an **edit** when its `tool_name` is one of the known edit tools: `str_replace`, `fs_write`, `fs_append`, or `delete_file`; or when its `tool_name` is not in that set and not in the known read tools (`read_file`, `execute_bash`, `run_command`, `shell`) and its `tool_name` matches a write-pattern substring (case-insensitive): `write`, `append`, `replace`, `delete`, `remove`, `create`, `edit`, `patch`, `move`, or `rename`. An event whose `tool_name` does not match any known edit tool and does not match any write-pattern is never classified as an edit, even if its `tool_input` contains a `path` key — read-only tools such as `grep_search`, `glob`, and `list_directory` take a path and must not be counted as edits. The design.md states the known limit: files changed by a shell command (`sed -i`, a code generator, `git checkout`) are not seen as edits; Tell-Tale sees only edits made through Kiro's edit tools.
+8. An event is classified as an **edit** when its `tool_name` is one of the known edit tools: `str_replace`, `fs_write`, `fs_append`, or `delete_file`; or when its `tool_name` is not in that set and not in the known read tools (`read_file`, `execute_bash`, `run_command`, `shell`) and its `tool_name` matches a write-pattern substring (case-insensitive): `write`, `append`, `replace`, `delete`, `remove`, `create`, `edit`, `patch`, `move`, or `rename`. An event whose `tool_name` does not match any known edit tool and does not match any write-pattern is never classified as an edit, even if its `tool_input` contains a `path` key — read-only tools such as `grep_search`, `glob`, and `list_directory` take a path and must not be counted as edits. Files changed by a shell command are not edits in this sense; REQ-12 sees them through working-tree snapshots, and design.md states the remaining limit (outside a git work tree only edit-tool edits are seen).
 9. An edit is classified as **applied** only when it is a `PostToolUse` and its `tool_response` does not contain the substring `"cancelled"` (case-insensitive) and does not start with `"Error"` (case-insensitive); a cancelled or failed edit is recorded and shown but never counted as a change for verdict purposes.
 10. An event is classified as a **command** when its `tool_name` is `execute_bash` or `run_command` or `shell`.
 11. The **exit code** of a command is extracted from the last occurrence of the pattern `Exit Code: N` (where N is an integer) in `tool_response`; if no such pattern is found the exit code is stored as NULL (unavailable).
@@ -61,7 +61,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
     - `NO_CHANGES` — no applied edits exist in the session.
     - `UNVERIFIED` — at least one finding of severity `"error"` exists. A session is `UNVERIFIED` if and only if at least one error finding exists.
     - Findings of severity `"warning"` or `"note"` are shown in the output but never change the verdict.
-17a. The verdict object includes a `summary` field: a single plain-English sentence describing the outcome. Examples: `VERIFIED` → "The last change was followed by a passing test run."; `NO_CHANGES` → "No file was changed in this session."; `UNVERIFIED` → built from the first error finding, e.g. "mathx/median.go was edited after the last test run, so nothing shows the change works."
+17a. The verdict object includes a `summary` field: a single plain-English sentence describing the outcome. Examples: `VERIFIED` → "The last change was followed by a passing test run: go test ./... (step 6)." (names the run; amended by REQ-14); `NO_CHANGES` → "Tell-Tale saw no file change in this session." (amended by REQ-15); `UNVERIFIED` → built from the first error finding, e.g. "mathx/median.go was edited after the last test run, so nothing shows the change works."
 18. The command exits with code 0 for `VERIFIED` and `NO_CHANGES`, and with code 3 for `UNVERIFIED`.
 19. Without `--json`, the command prints a human-readable summary to stdout: verdict label, then each finding on its own line as `[RULE_ID] explanation (events: N, M, ...)`.
 20. With `--json`, the command prints a single JSON object to stdout with keys `verdict`, `session_id`, `findings` (array), and `exit_code`; the human-readable output is suppressed.
@@ -169,3 +169,52 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 64. `telltale open` without `--session` serves the most recent session and prints the URL it serves on. With `--no-browser` it does not try to open a browser. Without it, it opens the default browser (macOS `open`, Linux `xdg-open`, Windows `rundll32`) and ignores any failure.
 65. The root `Makefile` has exactly the targets `build` (`CGO_ENABLED=0 go build -o bin/telltale ./cmd/telltale`), `test` (gofmt check, `go vet`, `go test ./...`) and `install` (`go install ./cmd/telltale`).
 66. `scripts/smoke.sh` runs the built binary against `testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl` in a temporary directory outside the repository and exits non-zero on any wrong result (see tasks.md, task 20 for the sequence).
+
+### REQ-12: See changes in the working tree, whatever made them (third amendment, 2026-12-02)
+
+Three live sessions showed Tell-Tale reporting `NO_CHANGES` ("No file was changed in this session.") for a session in which Kiro fixed the bug with `sed -i`. A wrong "no file was changed" is the worst answer this tool can give, so the recorder now looks at the working tree itself.
+
+**Acceptance criteria:**
+
+67. On `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` and `TelltaleGuard` events, `telltale record` and `telltale stop-guard` capture a working-tree snapshot when the payload's `cwd` is inside a git work tree. The snapshot is the output of `git status --porcelain=v1 -z --untracked-files=all`, run with a hard 1500 ms timeout, plus, for each listed path, its size and modification time in nanoseconds. Paths at or under a `.telltale` directory are left out. Other events (`PreToolUse`, `PermissionRequest`, `SessionEnd`) carry no snapshot.
+68. The snapshot is stored as JSON in a new nullable `events.tree_state` column, added by a schema migration (schema version 2) that keeps every existing row and database working. The shape is `{"entries": [{"path": "mathx/median.go", "status": " M", "size": 333, "mtime_ns": 1796277493000000000}]}`; `path` is relative to the git work tree root, `status` is the two porcelain characters, and a clean tree is `{"entries": []}`. `size` and `mtime_ns` are `null` for a path that does not exist on disk (a deleted file). An optional `root` member holds the work tree root as an absolute path when the capture knew it.
+69. When the directory is not a git work tree, git is not installed, the timeout is hit, or the output cannot be read, `tree_state` is NULL, which means unavailable. Nothing is guessed.
+70. `telltale record` also accepts an optional top-level `telltale_tree_state` member in the payload. When present on an event that takes a snapshot, its value is stored as `tree_state` and git is not run. A value that is `null` or not a valid snapshot stores NULL. It is a test hook: Kiro never sends it, and the raw payload is stored verbatim like any other.
+71. In normalisation, the snapshot of an event is compared with the previous snapshot of the same session (the latest earlier event whose `tree_state` is not NULL). Both must be non-NULL, otherwise the changed files are unknown. The changed files are the paths that appeared, disappeared, or whose `size` or `mtime_ns` differ; a change of `status` alone is not a change.
+72. The export gives every event a new member `changed_files`: an array of project-relative paths, or `null` when it cannot be known (no snapshot on the event, or no earlier snapshot to compare with). A clean comparison is `[]`.
+73. A `PostToolUse` command whose `changed_files` is non-empty counts as a change for every rule, exactly like an applied edit, except as AC 77 says for test artefacts. An applied edit made with an edit tool is not counted twice: a file that an applied edit touched between the two snapshots is not a change of the command that follows.
+74. `telltale record` captures the snapshot concurrently with opening the database. The median `record` time in a git repository is measured by `scripts/smoke.sh` and written in design.md.
+
+### REQ-13: Read the test result from the output (third amendment, 2026-12-02)
+
+A test command's exit code can belong to another command: `go test ./... 2>&1 | head -30; cat mathx/median.go` printed failing tests and exited 0 because `cat` ran last.
+
+**Acceptance criteria:**
+
+75. Every event has `test_outcome` in the export: `"passed"`, `"failed"`, or `null` for unavailable. It is `null` for every event that is not a `PostToolUse` test run.
+76. `test_outcome` of a `PostToolUse` test run is decided in this order:
+    a. The output shows a failure, whatever the exit code, so `failed`. Failure markers: Go: a line starting with `--- FAIL`, `FAIL` followed by a tab, a space or the end of the line, or `panic:`; pytest: ` failed` or ` error` in the summary line (for example `1 failed, 3 passed`); Jest, Vitest, npm: `Tests:` with `failed`, or a line with `failing`; cargo: `test result: FAILED`; Maven and Gradle: `BUILD FAILURE` or `BUILD FAILED`; for all runners: `FAILED` in capitals as a whole word on a line that mentions tests.
+    b. The exit code is present and not 0, so `failed`.
+    c. The exit code is 0 and the output shows a pass, so `passed`. Pass markers: Go: a line starting with `ok` and then whitespace, or `PASS`; pytest: ` passed` in the summary line; Jest: `Tests:` with `passed`; cargo: `test result: ok`; Maven and Gradle: `BUILD SUCCESS` or `BUILD SUCCESSFUL`.
+    d. The exit code is 0, the output shows neither, and the test command is the last segment of the command with nothing piped after it, so `passed` (the exit code is the test's own).
+    e. Anything else is unavailable: the output was cut or filtered, or the exit code belongs to another command.
+77. Every verdict rule that tested "exit code 0" for a test run tests `test_outcome == passed`, and every rule that tested "exit code not 0" tests `test_outcome == failed`. An unavailable outcome feeds `TEST_RESULT_UNAVAILABLE`. The exit code of a command that is not a test run is used as before.
+
+### REQ-14: Order inside one command (third amendment, 2026-12-02)
+
+**Acceptance criteria:**
+
+78. A command is split into segments on `&&`, `||`, `;` and a newline, outside single quotes, double quotes and after a backslash. A pipe stays inside its segment.
+79. When one command both changed files and ran tests and the test segment is the last segment, the tests ran after the change: the change is covered by that test run, and if it passed the session can be `VERIFIED`.
+80. When one command both changed files and ran tests and the test segment is not the last segment, a new rule `TEST_ORDER_UNKNOWN` (error) fires with the explanation "Step N changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change." N is the `seq` of the command's event. It fires only when no later test run exists; a later test run covers the change and is judged on its own.
+81. A command that is only a test run (one segment) and changed files: those files are test artefacts (coverage files, caches) and do not count as a change. This holds only when the comparison is against the immediately preceding snapshot; with a gap of events without a snapshot in between, the files count as a change because nothing shows they came from the test.
+82. The `VERIFIED` summary names the passing test run: "The last change was followed by a passing test run: <test command segment> (step N)."
+
+### REQ-15: Wording about what Tell-Tale could see (third amendment, 2026-12-02)
+
+**Acceptance criteria:**
+
+83. The `NO_CHANGES` summary is "Tell-Tale saw no file change in this session."
+84. When no event of the session carries a snapshot (not a git work tree, git missing, or every capture timed out), the verdict has a finding `CHANGE_TRACKING_LIMITED` (severity `note`, evidence empty): "This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not." A note never changes the verdict.
+85. The export's `changed_files` and `test_outcome` members are added to schema version 1 (nothing shipped); `testdata/export/median-fix.export.json` and the schema structs carry them.
+86. `scripts/smoke.sh` replays `testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl` (its `telltale_tree_state` members used as the test hook of AC 70) in a temporary directory, expects `VERIFIED` and the two outcomes and changed files above, and measures `record` time in a real git repository.

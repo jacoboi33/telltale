@@ -50,6 +50,13 @@ func Sanitize(e Export, homeDir, projectRoot string) (Export, int) {
 		ev.Command = s.ptr(ev.Command)
 		ev.Message = s.ptr(ev.Message)
 		ev.Payload = s.raw(ev.Payload)
+		if ev.ChangedFiles != nil {
+			files := make([]string, len(ev.ChangedFiles))
+			for j, f := range ev.ChangedFiles {
+				files[j] = s.str(f)
+			}
+			ev.ChangedFiles = files
+		}
 		out.Events[i] = ev
 	}
 

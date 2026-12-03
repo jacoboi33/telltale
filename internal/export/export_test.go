@@ -45,6 +45,7 @@ func loadFixture(t testing.TB, path string) (store.SessionRow, []store.Event) {
 			ToolName      *string         `json:"tool_name"`
 			ToolInput     json.RawMessage `json:"tool_input"`
 			ToolResponse  *string         `json:"tool_response"`
+			TreeState     json.RawMessage `json:"telltale_tree_state"`
 		}
 		if err := json.Unmarshal(line.Payload, &p); err != nil {
 			t.Fatal(err)
@@ -59,6 +60,10 @@ func loadFixture(t testing.TB, path string) (store.SessionRow, []store.Event) {
 			s := string(p.ToolInput)
 			e.ToolInputJSON = &s
 		}
+		if len(p.TreeState) > 0 && string(p.TreeState) != "null" {
+			s := string(p.TreeState)
+			e.TreeState = &s
+		}
 		if len(events) == 0 {
 			row = store.SessionRow{SessionID: p.SessionID, FirstSeen: at, Cwd: p.Cwd}
 		}
@@ -72,10 +77,7 @@ func loadFixture(t testing.TB, path string) (store.SessionRow, []store.Event) {
 }
 
 func buildFrom(row store.SessionRow, events []store.Event) export.Export {
-	norms := make([]norm.NormEvent, len(events))
-	for i, e := range events {
-		norms[i] = norm.ClassifyEvent(e)
-	}
+	norms := norm.ClassifySession(events)
 	pairs := norm.PairEvents(events)
 	v := rules.RunVerdict(row.SessionID, norms, pairs)
 	return export.BuildExport(row, norms, pairs, v)
@@ -278,5 +280,49 @@ func TestSanitizeCoversGuardMessage(t *testing.T) {
 	}
 	if m != "telltale: /home/me/proj/a.go was edited; see /home/me/x" {
 		t.Fatal("Sanitize modified its input")
+	}
+}
+
+func TestBuildExportChangedFiles(t *testing.T) {
+	row, events := loadFixture(t, "../../testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl")
+	got := buildFrom(row, events)
+	want := map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"}
+	for _, e := range got.Events {
+		b, _ := json.Marshal(e.ChangedFiles)
+		if string(b) != want[e.Seq] {
+			t.Errorf("seq %d: changed_files = %s, want %s", e.Seq, b, want[e.Seq])
+		}
+	}
+	b, _ := json.Marshal(got.Events[5])
+	if !strings.Contains(string(b), `"changed_files":["mathx/median.go"]`) {
+		t.Errorf("event 6 JSON lacks changed_files: %s", b)
+	}
+	// A recording without snapshots says null, never [].
+	row, events = loadFixture(t, "../../testdata/kiro-3.8.1/median-fix.hooks.jsonl")
+	for _, e := range buildFrom(row, events).Events {
+		if e.ChangedFiles != nil {
+			t.Errorf("seq %d: changed_files = %v, want null when no snapshot exists", e.Seq, e.ChangedFiles)
+		}
+	}
+}
+
+func TestSanitizeCoversChangedFiles(t *testing.T) {
+	e := export.Export{Events: []export.ExportEvent{
+		{Seq: 1, ChangedFiles: []string{"/home/u/proj/a.go", "x/token=abc123"}},
+		{Seq: 2, ChangedFiles: []string{}},
+		{Seq: 3},
+	}}
+	got, n := export.Sanitize(e, "/home/u", "/home/u/proj")
+	if files := got.Events[0].ChangedFiles; len(files) != 2 || files[0] != "$PROJECT/a.go" || files[1] != "x/[REDACTED]" {
+		t.Errorf("changed_files = %v", files)
+	}
+	if n != 1 {
+		t.Errorf("redactions = %d, want 1", n)
+	}
+	if got.Events[1].ChangedFiles == nil || len(got.Events[1].ChangedFiles) != 0 || got.Events[2].ChangedFiles != nil {
+		t.Errorf("empty and null must stay apart: %#v %#v", got.Events[1].ChangedFiles, got.Events[2].ChangedFiles)
+	}
+	if e.Events[0].ChangedFiles[0] != "/home/u/proj/a.go" {
+		t.Error("Sanitize modified its input")
 	}
 }

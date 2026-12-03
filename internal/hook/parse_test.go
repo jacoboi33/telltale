@@ -36,3 +36,19 @@ func TestParsePayloadErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestParsePayloadTreeStateTestHook(t *testing.T) {
+	base := `"session_id":"s1","hook_event_name":"Stop","cwd":"/w"`
+	p, err := ParsePayload([]byte(`{` + base + `,"telltale_tree_state":{"entries":[]}}`))
+	if err != nil || string(p.TreeState) != `{"entries":[]}` {
+		t.Errorf("present: %q, %v", p.TreeState, err)
+	}
+	p, err = ParsePayload([]byte(`{` + base + `,"telltale_tree_state":null}`))
+	if err != nil || string(p.TreeState) != "null" {
+		t.Errorf("explicit null must stay distinguishable from absent: %q, %v", p.TreeState, err)
+	}
+	p, err = ParsePayload([]byte(`{` + base + `}`))
+	if err != nil || p.TreeState != nil {
+		t.Errorf("absent: %q, %v", p.TreeState, err)
+	}
+}

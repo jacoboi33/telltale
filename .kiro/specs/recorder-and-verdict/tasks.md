@@ -3,7 +3,7 @@
 
 ## Overview
 
-20 tasks (tasks 15–20 added in the second 2026-12-02 amendment, tasks 21–22 in the third), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
+27 tasks (tasks 15–20 added in the second 2026-12-02 amendment, tasks 21–22 in the third, tasks 23–27 in the fourth, on evidence quality), each small enough to finish in one sitting. Tests are written before or alongside implementation. Tasks 1–7 build the internal packages; Tasks 8–13 build the CLI commands; Task 14 is the final integration check.
 
 ## Tasks
 
@@ -152,6 +152,33 @@
   - **Requirements:** REQ-3, REQ-5
   - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
 
+- [x] 23. See changes in the working tree, whatever made them
+  - Add `testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl` (a real session where Kiro fixed the bug with `sed -i`) and describe it in `testdata/kiro-3.8.1/README.md`; add its `TestE2E` case.
+  - Tests first: `internal/tree` against real temporary git repositories (clean, modified, untracked file inside a new directory, deleted file, rename, `.telltale/` left out, a work tree below the repository root, not a git work tree, a 1 ms timeout giving nil); snapshot JSON round trip and rejection of invalid JSON; `Diff` (appeared, disappeared, size differs, time differs, status alone is no change); migration 1 to 2 keeps rows; `RecordEventWithTree` stores and `GetEvents` reads `tree_state`; `record` stores the snapshot on the five event names and none on `PreToolUse`, `PermissionRequest` and `SessionEnd`; the `telltale_tree_state` hook is used instead of git, `null` and garbage store NULL; the guard event carries the Stop's snapshot; `ClassifySession` sets `ChangedFiles` (nil when unknown, `[]` when clean), counts a command that changed files as a change, does not count an applied edit twice, and the rules treat both as changes (`NO_TEST_RUN`, `EDIT_AFTER_LAST_TEST`, label); the stop guard warns for a session whose only change was a shell command; export has `changed_files`.
+  - Measure `record` time in a git repository in `scripts/smoke.sh` and write the median in design.md.
+  - **Requirements:** REQ-12 (AC 67-74)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 24. Read the test result from the output
+  - Tests first, table-driven: one row per decision (a, b, c, d, e) and per runner (Go, pytest, Jest, Vitest, mocha, cargo, Maven, Gradle, the generic `FAILED` line), including the two real commands from `live-sed-fix.hooks.jsonl` with their real outputs (`failed` with exit code 0; `passed`). Rules: a masked failure gives `LAST_TEST_FAILED`; an unavailable outcome gives `TEST_RESULT_UNAVAILABLE`; `FAILED_COMMAND_NOT_RERUN` uses the outcome for test runs. Export `test_outcome` is null for non-test events.
+  - **Requirements:** REQ-13 (AC 75-77)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 25. Order inside one command
+  - Tests first: the segment splitter (single and double quotes, backslash, the three operators and newline, pipes stay, `||` against `|`, empty segments dropped, unbalanced quote); a command that changed files and ran tests as its last segment is covered and can be `VERIFIED`; as a non-last segment it gives `TEST_ORDER_UNKNOWN` and `UNVERIFIED`; a later passing test run resolves it; a command that is only a test run and changed files does not count as a change, unless a snapshot gap precedes it.
+  - **Requirements:** REQ-14 (AC 78-82)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 26. Wording
+  - Tests first: the `NO_CHANGES` summary; `CHANGE_TRACKING_LIMITED` fires when no event carries a snapshot and not otherwise, is a note and never changes the label; update `product.md` and design.md (the known limit now applies only outside git).
+  - **Requirements:** REQ-15 (AC 83-84)
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 27. Export schema, golden file and smoke test
+  - Tests first: the golden `testdata/export/median-fix.export.json` and the schema structs carry `changed_files` and `test_outcome` with `schema_version` 1; `TestE2E` expects the final results for `live-sed-fix.hooks.jsonl` (first test run `failed`, the `sed` command changed `mathx/median.go` with a last passing test segment, `VERIFIED`, no error findings). Extend `scripts/smoke.sh` to replay that fixture with its `cwd` rewritten and check the same.
+  - **Requirements:** REQ-15 (AC 85-86)
+  - **Done when:** `go test ./...` and `scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -201,6 +228,11 @@
       "id": 9,
       "tasks": ["21", "22"],
       "description": "Third amendment: hook file shape, project-relative paths (independent of each other)"
+    },
+    {
+      "id": 10,
+      "tasks": ["23", "24", "25", "26", "27"],
+      "description": "Fourth round (evidence quality): snapshots (23), then test outcome (24), then order inside a command (25, needs 23 and 24), wording (26), export, golden and smoke (27)"
     }
   ]
 }

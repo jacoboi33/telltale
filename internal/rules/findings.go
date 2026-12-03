@@ -12,7 +12,7 @@ import (
 // facts holds what the rules need from a session, computed once.
 type facts struct {
 	project  string           // the session's project directory; "" when unknown
-	edits    []norm.NormEvent // applied edits, ascending seq
+	edits    []norm.NormEvent // changes (applied edits and commands that changed files), ascending seq
 	tests    []norm.NormEvent // test-run PostToolUse events, ascending seq
 	commands []norm.NormEvent // command PostToolUse events, ascending seq
 }
@@ -25,7 +25,7 @@ func collect(project string, events []norm.NormEvent) facts {
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
 	f := facts{project: project}
 	for _, e := range sorted {
-		if e.Applied {
+		if norm.IsChange(e) {
 			f.edits = append(f.edits, e)
 		}
 		if e.HookEventName != "PostToolUse" {
@@ -65,6 +65,25 @@ func (f facts) fileName(e norm.NormEvent) string {
 	return filepath.ToSlash(rel)
 }
 
+// changed says what happened to the files, for a person: "mathx/median.go was
+// edited", "a.go and 2 other files were changed by a command". An applied edit
+// names its file; a command names the files its snapshot showed as changed.
+func (f facts) changed(e norm.NormEvent) string {
+	if e.Applied {
+		return f.fileName(e) + " was edited"
+	}
+	switch n := len(e.ChangedFiles); n {
+	case 0:
+		return "A file was changed by a command"
+	case 1:
+		return e.ChangedFiles[0] + " was changed by a command"
+	case 2:
+		return e.ChangedFiles[0] + " and 1 other file were changed by a command"
+	default:
+		return fmt.Sprintf("%s and %d other files were changed by a command", e.ChangedFiles[0], n-1)
+	}
+}
+
 // noTestRun fires when files were edited and no test command ever finished.
 func noTestRun(f facts) *Finding {
 	if len(f.edits) == 0 || len(f.tests) > 0 {
@@ -72,7 +91,7 @@ func noTestRun(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "NO_TEST_RUN",
-		Explanation: fmt.Sprintf("%s was edited and no test command was run, so nothing shows the change works.", f.fileName(f.lastEdit())),
+		Explanation: fmt.Sprintf("%s and no test command was run, so nothing shows the change works.", f.changed(f.lastEdit())),
 		Severity:    SeverityError,
 		Evidence:    seqs(f.edits),
 	}
@@ -95,7 +114,7 @@ func editAfterLastTest(f facts) *Finding {
 	}
 	return &Finding{
 		RuleID:      "EDIT_AFTER_LAST_TEST",
-		Explanation: fmt.Sprintf("%s was edited after the last test run, so nothing shows the change works.", f.fileName(after[len(after)-1])),
+		Explanation: fmt.Sprintf("%s after the last test run, so nothing shows the change works.", f.changed(after[len(after)-1])),
 		Severity:    SeverityError,
 		Evidence:    seqs(after),
 	}

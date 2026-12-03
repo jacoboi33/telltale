@@ -241,7 +241,7 @@ func TestRecordGuardEventReportsAWriteFailure(t *testing.T) {
 	st.Close()
 	w := &guardWarning{Message: "telltale: x", Findings: []string{"NO_TEST_RUN"}}
 	p := hook.Payload{SessionID: s.sid, HookEventName: "Stop", Cwd: s.root}
-	if err := recordGuardEvent(st, p, w); err == nil {
+	if err := recordGuardEvent(st, p, w, nil); err == nil {
 		t.Fatal("expected an error from a closed store")
 	}
 }

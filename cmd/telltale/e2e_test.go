@@ -52,14 +52,22 @@ func TestE2E(t *testing.T) {
 		limit    int // 0 = whole file
 		verdict  string
 		findings []string // expected rule IDs, sorted
+		// changed is the expected export changed_files per seq, as JSON; seqs not
+		// listed are not checked.
+		changed map[int]string
 	}{
-		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil},
+		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil},
 		// The first go test after the edit is a Go cache hit, which is a note.
-		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}},
+		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil},
 		// Lines 1-8: the edit (seq 7) and the Stop (seq 8), before any test.
-		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}},
-		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}},
-		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil},
+		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil},
+		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil},
+		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil},
+		// Kiro fixed the bug with sed -i, no edit tool. The snapshots in the fixture
+		// show mathx/median.go changed by the command at seq 6, which also ran the
+		// tests as its last segment.
+		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", nil,
+			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"}},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -113,6 +121,10 @@ func TestE2E(t *testing.T) {
 				Session       struct {
 					EventCount int `json:"event_count"`
 				} `json:"session"`
+				Events []struct {
+					Seq          int             `json:"seq"`
+					ChangedFiles json.RawMessage `json:"changed_files"`
+				} `json:"events"`
 				Verdict struct {
 					Verdict string `json:"verdict"`
 				} `json:"verdict"`
@@ -125,6 +137,15 @@ func TestE2E(t *testing.T) {
 			}
 			if e.Session.EventCount != len(payloads) {
 				t.Errorf("event_count = %d, want %d", e.Session.EventCount, len(payloads))
+			}
+			for _, ev := range e.Events {
+				var compact bytes.Buffer
+				if err := json.Compact(&compact, ev.ChangedFiles); err != nil {
+					t.Fatal(err)
+				}
+				if want, ok := c.changed[ev.Seq]; ok && compact.String() != want {
+					t.Errorf("seq %d: changed_files = %s, want %s", ev.Seq, compact.String(), want)
+				}
 			}
 			if e.Verdict.Verdict != c.verdict {
 				t.Errorf("exported verdict = %s, want %s", e.Verdict.Verdict, c.verdict)
@@ -140,7 +161,7 @@ func TestE2ECoversEveryFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(files) != 4 {
-		t.Errorf("found %d fixtures, TestE2E covers 4; add a case for the new one", len(files))
+	if len(files) != 5 {
+		t.Errorf("found %d fixtures, TestE2E covers 5; add a case for the new one", len(files))
 	}
 }

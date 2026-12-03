@@ -231,6 +231,7 @@ CREATE TABLE IF NOT EXISTS events (
     tool_input_json TEXT,              -- raw JSON object string, NULL if absent
     tool_response   TEXT,              -- NULL if absent
     raw_payload     BLOB    NOT NULL,  -- verbatim stdin bytes
+    tree_state      TEXT,              -- schema 2: working-tree snapshot JSON, NULL if unavailable
     UNIQUE(session_id, seq)
 );
 
@@ -759,3 +760,66 @@ Finding explanations, the verdict summary and the stop-guard message named the e
 - **When the path stays as recorded.** The project directory is unknown or not absolute (`unavailable`), the path is already relative, the path is outside the project (including a sibling that shares a name prefix, such as `/work/toy-go` against `/work/toy`), or the path is the project directory itself. The check is `filepath.Rel` on the strings, with no file system access and no symlink resolution.
 - **Export.** The event `path` member is untouched and the schema has no new member. The export's `verdict.summary` and finding explanations are the same strings `verdict` prints, so they are relative too.
 - **Smoke test.** `scripts/smoke.sh` now rewrites `/work/toy-go` in every string of each fixture payload, not just `cwd`, so the edited path lies inside the temp project. It expects the exact stop-guard message `telltale: mathx/median.go was edited and no test command was run, so nothing shows the change works. Run the tests before you finish.` and checks that `verdict` output does not contain the temp directory.
+
+## Amendments (2026-12-02, fourth round: evidence quality)
+
+Requested as the "third amendment" on evidence quality; this file already has a "third round" section (tasks 21-22), so this one is numbered fourth. Tasks 23-27, REQ-12 to REQ-15.
+
+Three live sessions recorded with the real binary showed two wrong answers. Kiro fixed a bug with `sed -i ... && go test ./... 2>&1`, and Tell-Tale said `NO_CHANGES`, "No file was changed in this session". Earlier in the same session `go test ./... 2>&1 | head -30; cat mathx/median.go` printed failing tests and exited 0, because the exit code was `cat`'s, and Tell-Tale would have counted it as a passing test run. The payloads are in `testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl`.
+
+### 23. Working-tree snapshots (task 23)
+
+- **Package.** New `internal/tree`: the `Snapshot` and `Entry` types, `Parse`, `Diff`, and `Capture`. It is the only code that runs `git`. `Diff` and `Parse` are pure, so `norm` imports `tree` without doing I/O.
+- **Capture.** `Capture(dir, timeout)` runs `git -C dir rev-parse --show-toplevel` and `git -C dir status --porcelain=v1 -z --untracked-files=all` at the same time under one context with a 1500 ms deadline, with `GIT_OPTIONAL_LOCKS=0` so a status call never takes the index lock the agent's own git commands may need. Any failure, including a missing `git`, a directory that is not a work tree, a missing directory and the deadline, returns nil. The root is needed because porcelain paths are relative to the work tree root, while `cwd` can be a subdirectory. Each listed path is `Lstat`ed under the root; a path that does not exist (a deletion) has `size` and `mtime_ns` null. The `-z` format is parsed by hand: a record is `XY path`, and for `R` or `C` the next field is the original path, which is dropped because the new path already appears. Any path with a `.telltale` component is dropped. The optional `root` member records the absolute work tree root.
+- **Snapshot members.** Besides `entries`, a snapshot carries `root` (absolute work tree root) and `prefix` (the capture directory relative to the root). The task's shape has only `entries`; both extras are optional and absent in the fixture. `prefix` comes from `git rev-parse --show-prefix`, so project-relative paths are right when `cwd` is a subdirectory or is reached through a symbolic link (macOS `/var` is `/private/var`), where comparing `cwd` strings would not be.
+- **Which events.** `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` and `TelltaleGuard`. `Pre` events and `PermissionRequest` are not snapshotted, so a snapshot always describes the tree after the work that came before it. `SessionEnd` is not in the list the task gives, so it takes none.
+- **The guard event reuses the Stop's snapshot.** `stop-guard` records the `TelltaleGuard` event a few milliseconds after the `Stop` event, in the same process, so it stores the snapshot it just took instead of running git a second time (up to 1.5 s more inside a hook with a 10 s timeout).
+- **Concurrency.** `ingest` starts the capture in a goroutine as soon as the payload parses and opens the database while git runs. The wall time is the longer of the two.
+- **Schema 2.** `events.tree_state TEXT` (nullable). `migrate` runs, inside `BEGIN IMMEDIATE`, the version 1 DDL (every statement is `IF NOT EXISTS`), then `ALTER TABLE events ADD COLUMN tree_state TEXT` when `pragma_table_info` shows no such column, then sets the single `schema_version` row to 2 (inserting it for a new file). Checking the column rather than the version number keeps a half-migrated file safe. Two processes opening an old file cannot both alter it. `store.Event` gains `TreeState *string`; `RecordEventWithTree(p, raw, tree)` is new and `RecordEvent` calls it with nil, so existing callers and tests are untouched.
+- **Test hook.** `hook.Payload` gains `TreeState json.RawMessage` (`telltale_tree_state`). When the key is present on an event that takes a snapshot, `ingest` stores its JSON (re-encoded through `tree.Parse`, so a malformed value becomes NULL) and does not run git. When it is absent, `ingest` calls the package variable `captureTree`, which tests replace. The raw payload still carries the member, since raw bytes are stored verbatim and Kiro never sends it.
+- **Normalising a session.** `norm.ClassifySession(events []store.Event) []NormEvent` replaces per-event `ClassifyEvent` calls in `loadSession` and in the guard. It calls `ClassifyEvent` and then walks the events in `seq` order. For each snapshot-bearing event it diffs against the latest earlier non-NULL snapshot of the session and sets `ChangedFiles` (nil when either side is missing, `[]string{}` when equal). The paths are made relative to the event's `cwd` using the snapshot's `root` when it has one; without a `root` they are used as they are. `ChangedFiles` is filled for every snapshot-bearing event, so the export can show what changed at each beat; only a `PostToolUse` command can count as a change.
+- **Double counting.** A command's changed path is dropped when an applied edit event with that path (made absolute against `cwd`) lies between the previous snapshot's event and the command. In the normal flow this does not arise, because every `PostToolUse` takes a snapshot and the edit tool's own snapshot is the baseline of the next command. It matters when the edit tool's snapshot was null.
+- **`NormEvent` additions.** `ChangedFiles []string`, `CountsAsChange bool` (command, changed files, not an artefact run), `OrderUnknown bool` (task 25), `HasTree bool` (the event had a snapshot), `TestOutcome Outcome` (task 24). `norm.IsChange(e)` is `e.Applied || e.CountsAsChange`; `rules`, the guard and `NO_CHANGES` use it.
+- **Known limits that remain.** A hook that times out (1.5 s) loses that snapshot, and a change between two snapshots is attributed to the command that ended the interval. A file changed and changed back to the same size and time is invisible. `git commit`, `git stash` and `git checkout` make paths appear or disappear, so they count as changes, which is right for `checkout` and conservative for `commit`. A very large untracked tree can exceed the timeout; the result is then unavailable, not wrong.
+
+### 24. Test outcome (task 24)
+
+`norm.TestOutcome(command string, response string, exit *int) Outcome` is a pure function in `internal/norm/outcome.go`; `ClassifyEvent` sets `NormEvent.TestOutcome` for `PostToolUse` test runs and leaves it empty (exported as null) for everything else. The decision order is the one in REQ-13 AC 76. Choices the task left open:
+
+- Failure markers are matched on lines with leading white space removed, because Go prints nested `--- FAIL` lines indented. Pass markers are matched at the start of the line, so a `cat` of a source file that happens to contain an indented `ok` line is not a pass. The asymmetry is deliberate: a wrong `failed` costs one more test run, a wrong `passed` is a wrong `VERIFIED`.
+- pytest's summary line is a line with `N failed` or `N error(s)` and a duration (`in 0.12s`). Jest and Vitest `Tests:` match with the colon optional, since Vitest prints `Tests  1 failed | 2 passed (3)`. The `failing` marker is the whole word, any line.
+- "A line that mentions tests" for the generic `FAILED` marker is a line containing `test`, case-insensitively.
+- Rule (d) looks at the last segment of the command (task 25 splitter) and requires its last pipe stage to be the test command, so `go test ./... | tee out.log` is unavailable and `cd x && go test ./...` passed.
+- `LAST_TEST_FAILED` explains a masked failure: "The last test run (cmd) failed: its output shows failing tests, although its exit code was 0." `TEST_RESULT_UNAVAILABLE` now reads "The last test run (cmd) has no usable result: its output shows neither a pass nor a failure, and its exit code is missing or may belong to another command." `FAILED_COMMAND_NOT_RERUN` treats a test run as failed when its outcome is `failed`, and as rerun successfully when a later identical command has outcome `passed`. Other commands keep the exit code.
+
+### 25. Order inside one command (task 25)
+
+`norm.SplitSegments(cmd) []string` walks the string once with a small state machine (single quote, double quote with backslash escapes, backslash outside quotes). It cuts at `&&`, `||`, `;` and a newline, trims, and drops empty segments. `|` is not a cut, and neither is a lone `&`, so `2>&1` and `&>` stay whole; a backgrounded command (`cmd1 & cmd2`) is one segment, a known limit. A newline is a separator although the task names three operators: without it `sed -i ...\ngo test` would be one segment, a "test run only" command, and its change would be thrown away as an artefact. An unbalanced quote runs to the end of the string.
+
+For a `PostToolUse` command that `ClassifySession` found to have changed files:
+
+| Segments | Test run | Result |
+|---|---|---|
+| one | yes | `CountsAsChange` false: artefacts. Only when the snapshot compared against is the one of the immediately preceding snapshot-taking event; after a gap the files count as a change. |
+| one | no | `CountsAsChange` true |
+| several | no | `CountsAsChange` true |
+| several | last segment | `CountsAsChange` true; the test run covers it (same `seq`) |
+| several | an earlier segment | `CountsAsChange` true and `OrderUnknown` true |
+
+In `rules`, every event has a position: `2*seq` for tests and for changes, and `2*seq+1` for an `OrderUnknown` change, so the change sorts after its own test run and before any later event. `EDIT_AFTER_LAST_TEST`, `TEST_RESULT_UNAVAILABLE` and `VERIFIED` compare positions. `EDIT_AFTER_LAST_TEST` ignores `OrderUnknown` changes, which `TEST_ORDER_UNKNOWN` reports. `TEST_ORDER_UNKNOWN` fires for the last `OrderUnknown` change when no test run follows it, so a later test run resolves it: that run is judged on its own result. Its evidence is the command's `seq`. A session with a change in a command whose test was not last, and no test run anywhere else, gets `TEST_ORDER_UNKNOWN` and not `NO_TEST_RUN`, because a test did run.
+
+### 26. Wording (task 26)
+
+`NO_CHANGES` reads "Tell-Tale saw no file change in this session." `VERIFIED` names the run: "The last change was followed by a passing test run: <segment> (step N)." The segment is the last segment of the command that matches a test pattern, shortened to 80 characters. `CHANGE_TRACKING_LIMITED` (note, empty evidence) is added last when no event of the session has `HasTree`. Because a note never changes a label, the P5, P6, P9 and P11 properties hold unchanged.
+
+The old known limit, that shell edits are not seen, now applies only outside a git work tree, or when every capture of the session failed. The note says so in the verdict.
+
+### 27. Export, golden and smoke test (task 27)
+
+`ExportEvent` gains `changed_files` (`[]string`, JSON null when nil) and `test_outcome` (`*string`). `schema_version` stays 1. `Sanitize` covers `changed_files`. `scripts/smoke.sh` replays `live-sed-fix.hooks.jsonl` in a temporary git repository with a real Go package, rewriting `cwd` and the paths in its payloads; the `telltale_tree_state` members in the fixture are used instead of git (they stand for the snapshots the tool would take). A second smoke step takes real snapshots: it commits a package, changes a file with `sed -i`, records a `PostToolUse` and checks the stored `changed_files` through `export`.
+
+### Measured `record` time in a git repository
+
+Median wall time of `telltale record` for a `PostToolUse` payload, which takes a snapshot, is **22.7 ms** in a git work tree with one modified file, under the 50 ms target. Five runs of `scripts/smoke.sh` gave 22.0, 23.3, 23.2, 22.7 and 22.7 ms. In a directory that is not a git work tree, where both git calls fail at once, the median is **20.3 to 21.6 ms** (before task 23 it was 10.2 ms: starting git is most of the added cost, a hit even when it finds nothing). Events that take no snapshot (`PreToolUse`, `PermissionRequest`, `SessionEnd`) are unchanged at about 10 ms.
+
+Method: as for the earlier measurement (one untimed call, then the median of 20 sequential calls from fork to exit, `CGO_ENABLED=0` binary), once in a plain temp directory and once in a temp git repository holding two committed files and one modified. The script checks that the git run really stored snapshots. The machine is the same as before (macOS, darwin/arm64, Go 1.27.1, local SSD, git of the Homebrew install). A repository with thousands of changed files takes longer, up to the 1500 ms timeout, after which the snapshot is unavailable.

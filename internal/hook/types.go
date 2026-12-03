@@ -15,4 +15,7 @@ type Payload struct {
 	Prompt        *string         `json:"prompt"`
 	Reason        *string         `json:"reason"`
 	Permission    json.RawMessage `json:"permission"`
+	// TreeState is a test hook: a working-tree snapshot that `telltale record`
+	// uses instead of running git. Kiro never sends it. nil means absent.
+	TreeState json.RawMessage `json:"telltale_tree_state"`
 }

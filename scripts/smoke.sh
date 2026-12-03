@@ -94,31 +94,60 @@ ok "export --sanitize: sanitized true, guard event with message"
 expect_exit 3 "$bin" verdict
 ok "verdict still UNVERIFIED after the guard event"
 
-# 9. record wall time: 20 calls after one warm-up, median reported
-timing="$work/timing"
-mkdir "$timing"
-jq -c --arg cwd "$timing" 'select(.payload.hook_event_name == "PostToolUse") | .payload | .cwd = $cwd' "$fixture" | head -n 1 >"$work/timing.json"
-median_ms="$(perl -MTime::HiRes=time -e '
-  my ($bin, $file) = @ARGV;
-  my @t;
-  for my $i (0 .. 20) {
-    my $start = time;
-    my $pid = fork() // die "fork: $!";
-    if (!$pid) {
-      open(STDIN, "<", $file) or die "open: $!";
-      open(STDOUT, ">", "/dev/null");
-      exec($bin, "record") or die "exec: $!";
+# 9. record wall time: 20 calls after one warm-up, median reported. Run once in a
+#    directory that is not a git work tree and once in a git repository, where
+#    each PostToolUse also takes a working-tree snapshot (REQ-12).
+median_record_ms() { # DIR: median wall time in ms of `telltale record` with a PostToolUse payload for DIR
+  jq -c --arg cwd "$1" 'select(.payload.hook_event_name == "PostToolUse") | .payload | .cwd = $cwd' "$fixture" | head -n 1 >"$work/timing.json"
+  perl -MTime::HiRes=time -e '
+    my ($bin, $file) = @ARGV;
+    my @t;
+    for my $i (0 .. 20) {
+      my $start = time;
+      my $pid = fork() // die "fork: $!";
+      if (!$pid) {
+        open(STDIN, "<", $file) or die "open: $!";
+        open(STDOUT, ">", "/dev/null");
+        exec($bin, "record") or die "exec: $!";
+      }
+      waitpid($pid, 0);
+      die "record exited non-zero\n" if $?;
+      push @t, (time - $start) * 1000 if $i > 0;   # call 0 creates the database; not timed
     }
-    waitpid($pid, 0);
-    die "record exited non-zero\n" if $?;
-    push @t, (time - $start) * 1000 if $i > 0;   # call 0 creates the database; not timed
-  }
-  @t = sort { $a <=> $b } @t;
-  printf "%.1f\n", ($t[9] + $t[10]) / 2;
-' "$bin" "$work/timing.json")" || fail "timing run failed"
-echo "info record median wall time over 20 calls: ${median_ms} ms"
-if perl -e 'exit($ARGV[0] > 50 ? 0 : 1)' "$median_ms"; then
-  echo "WARN record median ${median_ms} ms is over the 50 ms target (REQ-1 AC 6)" >&2
-fi
+    @t = sort { $a <=> $b } @t;
+    printf "%.1f\n", ($t[9] + $t[10]) / 2;
+  ' "$bin" "$work/timing.json"
+}
+warn_if_slow() { # LABEL MS
+  echo "info record median wall time over 20 calls, $1: $2 ms"
+  if perl -e 'exit($ARGV[0] > 50 ? 0 : 1)' "$2"; then
+    echo "WARN record median $2 ms ($1) is over the 50 ms target (REQ-1 AC 6)" >&2
+  fi
+}
+
+mkdir "$work/timing"
+median_ms="$(median_record_ms "$work/timing")" || fail "timing run failed"
+warn_if_slow "no git work tree" "$median_ms"
+
+command -v git >/dev/null || fail "git is required"
+gitproj="$work/gitproject"
+mkdir -p "$gitproj/mathx"
+(
+  cd "$gitproj"
+  git init -q
+  printf 'package mathx\n' >mathx/median.go
+  printf 'hello\n' >README.md
+  git add -A
+  git -c user.name=smoke -c user.email=smoke@example.com -c commit.gpgsign=false commit -q -m init
+  printf 'package mathx\n// edited\n' >mathx/median.go   # a dirty tree, so entries are stat'ed
+) || fail "could not make the git repository"
+git_median_ms="$(median_record_ms "$gitproj")" || fail "git timing run failed"
+warn_if_slow "git work tree" "$git_median_ms"
+(cd "$gitproj" && "$bin" export --out "$work/git-export.json") || fail "export of the git session failed"
+jq -e '[.events[] | select(.changed_files != null)] | length > 0' "$work/git-export.json" >/dev/null \
+  || fail "record took no working-tree snapshot in the git repository, so the timing above is not the real cost"
+jq -e '[.events[] | select(.changed_files != null and .changed_files != [])] | length == 0' "$work/git-export.json" >/dev/null \
+  || fail "repeated records of an untouched tree reported changed files"
+ok "record in a git work tree takes snapshots (median ${git_median_ms} ms)"
 
 echo "smoke: PASS"

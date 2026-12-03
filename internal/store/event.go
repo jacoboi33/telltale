@@ -14,6 +14,9 @@ type Event struct {
 	ToolInputJSON *string
 	ToolResponse  *string
 	RawPayload    []byte
+	// TreeState is the working-tree snapshot JSON taken with the event; nil
+	// when none was available.
+	TreeState *string
 }
 
 // SessionRow is one session as read back from the database.

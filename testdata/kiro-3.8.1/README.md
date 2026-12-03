@@ -41,3 +41,23 @@ So:
   `SessionEnd` did not arrive either. Do not rely on either being the last event.
 - `SessionEnd.reason` values seen: `client_disconnect`, `shutdown`.
 - The lab hooks are not part of these files; they only show what Kiro sent.
+
+## A real session where the fix was a shell command
+
+| File | What happened |
+|------|---------------|
+| `live-sed-fix.hooks.jsonl` | A real session recorded with telltale 0.1.0's hooks on 2026-12-02, on a toy Go package in `/work/mathx-demo`. Kiro first ran `go test ./... 2>&1 \| head -30; cat mathx/median.go`: the tests failed, and the command still exited 0, because the exit code is `cat`'s. Kiro then fixed the bug with no edit tool at all: `sed -i '' 's\|...\|...\|' mathx/median.go && go test ./... 2>&1`, which passed. |
+
+The snapshots were added by hand afterwards, because telltale 0.1.0 did not capture them. Where a line has a
+top-level `telltale_tree_state` member in `payload`, it is the working-tree snapshot Tell-Tale would have taken at that
+moment: clean on `UserPromptSubmit`, `SessionStart` and the first `PostToolUse`, and `mathx/median.go` modified on the
+second `PostToolUse` and on `Stop`. Kiro never sends that member. `telltale record` accepts it as a test hook and uses it
+instead of running git (design.md, task 23). The other lines are as Kiro sent them, apart from the path prefix
+(`/work/mathx-demo` replaces the local checkout path).
+
+What this run shows:
+
+- A fix can come from `sed -i` and no `str_replace` or `fs_write` ever fires, so edit tools alone miss it.
+- `PostToolUse` `tool_input` here carries `"description": null` and `"cwd": null`, which the earlier captures did not.
+- `Exit Code: N` is the exit code of the whole command line, so `A | head; cat f` reports `cat`'s.
+

@@ -87,6 +87,7 @@ func convertEvent(n norm.NormEvent, cwd string) ExportEvent {
 		IsTestRun:      n.IsTestRun,
 		ExitCode:       n.ExitCode,
 		IsCached:       n.IsCached,
+		ChangedFiles:   copyStrings(n.ChangedFiles),
 		Path:           n.Path,
 		Command:        n.Command,
 	}
@@ -150,4 +151,12 @@ func canonicalRaw(b []byte) *json.RawMessage {
 	}
 	r := json.RawMessage(c)
 	return &r
+}
+
+// copyStrings copies a slice, keeping nil (unknown) apart from empty (none).
+func copyStrings(in []string) []string {
+	if in == nil {
+		return nil
+	}
+	return append([]string{}, in...)
 }

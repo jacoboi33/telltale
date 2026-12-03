@@ -52,3 +52,13 @@ func openStore(t *testing.T, root string) *store.Store {
 	t.Cleanup(func() { st.Close() })
 	return st
 }
+
+// jsonValue decodes a JSON literal, for building payload members.
+func jsonValue(t *testing.T, s string) any {
+	t.Helper()
+	var v any
+	if err := json.Unmarshal([]byte(s), &v); err != nil {
+		t.Fatal(err)
+	}
+	return v
+}

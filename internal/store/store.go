@@ -54,6 +54,13 @@ func (s *Store) Close() error { return s.db.Close() }
 // RecordEvent stores one event and returns its per-session sequence number.
 // raw is stored verbatim. Absent optional fields are stored as NULL.
 func (s *Store) RecordEvent(p hook.Payload, raw []byte) (int, error) {
+	return s.RecordEventWithTree(p, raw, nil)
+}
+
+// RecordEventWithTree is RecordEvent for an event that carries a working-tree
+// snapshot (JSON, see internal/tree). A nil tree is stored as NULL: the
+// snapshot is unavailable.
+func (s *Store) RecordEventWithTree(p hook.Payload, raw []byte, tree *string) (int, error) {
 	conn, err := s.db.Conn(bg)
 	if err != nil {
 		return 0, err
@@ -79,9 +86,9 @@ func (s *Store) RecordEvent(p hook.Payload, raw []byte) (int, error) {
 			return err
 		}
 		_, err := conn.ExecContext(bg,
-			`INSERT INTO events (session_id, seq, arrived_at, hook_event_name, tool_name, tool_input_json, tool_response, raw_payload)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.SessionID, seq, now, p.HookEventName, p.ToolName, toolInput, p.ToolResponse, raw)
+			`INSERT INTO events (session_id, seq, arrived_at, hook_event_name, tool_name, tool_input_json, tool_response, raw_payload, tree_state)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.SessionID, seq, now, p.HookEventName, p.ToolName, toolInput, p.ToolResponse, raw, tree)
 		return err
 	})
 	if err != nil {
@@ -108,7 +115,7 @@ func (s *Store) RecordReject(raw []byte, errMsg string) error {
 // session yields an empty slice and no error.
 func (s *Store) GetEvents(sessionID string) ([]Event, error) {
 	rows, err := s.db.QueryContext(bg,
-		`SELECT id, session_id, seq, arrived_at, hook_event_name, tool_name, tool_input_json, tool_response, raw_payload
+		`SELECT id, session_id, seq, arrived_at, hook_event_name, tool_name, tool_input_json, tool_response, raw_payload, tree_state
 		 FROM events WHERE session_id = ? ORDER BY seq`, sessionID)
 	if err != nil {
 		return nil, fmt.Errorf("get events: %w", err)
@@ -119,7 +126,7 @@ func (s *Store) GetEvents(sessionID string) ([]Event, error) {
 		var e Event
 		var arrived string
 		if err := rows.Scan(&e.ID, &e.SessionID, &e.Seq, &arrived, &e.HookEventName,
-			&e.ToolName, &e.ToolInputJSON, &e.ToolResponse, &e.RawPayload); err != nil {
+			&e.ToolName, &e.ToolInputJSON, &e.ToolResponse, &e.RawPayload, &e.TreeState); err != nil {
 			return nil, fmt.Errorf("get events: %w", err)
 		}
 		if e.ArrivedAt, err = time.Parse(timeLayout, arrived); err != nil {

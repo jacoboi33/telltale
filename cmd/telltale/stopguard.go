@@ -42,7 +42,7 @@ func runStopGuard(stdin io.Reader, stderr io.Writer, fallbackDir string) int {
 		return 0
 	}
 	fmt.Fprintln(stderr, w.Message)
-	if err := recordGuardEvent(rec.st, rec.payload, w); err != nil {
+	if err := recordGuardEvent(rec.st, rec.payload, w, rec.tree); err != nil {
 		// The warning matters more than its trace: still exit 1.
 		fmt.Fprintf(stderr, "telltale: could not record the warning: %v\n", err)
 	}
@@ -56,8 +56,10 @@ type guardWarning struct {
 }
 
 // recordGuardEvent stores the warning as a TelltaleGuard event in the Stop
-// payload's session, through the normal store path so it gets the next seq.
-func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning) error {
+// payload's session, through the normal store path so it gets the next seq. It
+// carries the Stop's snapshot: both are taken within the same moment, and git
+// is not run twice inside a hook.
+func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning, treeState *string) error {
 	findings := w.Findings
 	if findings == nil {
 		findings = []string{}
@@ -77,7 +79,7 @@ func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning) error
 	if err != nil {
 		return err
 	}
-	_, err = st.RecordEvent(p, raw)
+	_, err = st.RecordEventWithTree(p, raw, treeState)
 	return err
 }
 
@@ -88,12 +90,11 @@ func guard(st *store.Store, sessionID string) (*guardWarning, error) {
 	if err != nil {
 		return nil, err
 	}
-	norms := make([]norm.NormEvent, len(events))
+	norms := norm.ClassifySession(events)
 	maxEdit := 0
-	for i, e := range events {
-		norms[i] = norm.ClassifyEvent(e)
-		if norms[i].Classification == norm.ClassEdit && norms[i].Applied && e.Seq > maxEdit {
-			maxEdit = e.Seq
+	for _, n := range norms {
+		if norm.IsChange(n) && n.Seq > maxEdit {
+			maxEdit = n.Seq
 		}
 	}
 	project := ""

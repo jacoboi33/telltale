@@ -73,7 +73,11 @@ type ExportEvent struct {
 	IsTestRun      bool             `json:"is_test_run"`
 	ExitCode       *int             `json:"exit_code"`
 	IsCached       bool             `json:"is_cached"`
-	Diff           *string          `json:"diff"`
+	// ChangedFiles lists the project-relative files the working-tree snapshot
+	// of this event shows as changed since the previous snapshot. null: cannot
+	// be known (no snapshot, or nothing earlier to compare with). []: nothing changed.
+	ChangedFiles []string `json:"changed_files"`
+	Diff         *string  `json:"diff"`
 	// Viewer convenience fields — null when not applicable.
 	Prompt  *string          `json:"prompt"`  // from UserPromptSubmit
 	Reason  *string          `json:"reason"`  // from SessionEnd

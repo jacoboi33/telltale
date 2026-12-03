@@ -71,6 +71,17 @@ type NormEvent struct {
 	IsCached       bool
 	Path           *string
 	Command        *string
+
+	// HasTree is true when the event carried a readable working-tree snapshot.
+	HasTree bool
+	// ChangedFiles lists, project-relative and sorted, the files the snapshot
+	// shows as changed since the previous snapshot of the session. nil means it
+	// cannot be known; an empty non-nil slice means nothing changed. Set by
+	// ClassifySession.
+	ChangedFiles []string
+	// CountsAsChange is true for a PostToolUse command that changed files, the
+	// same as an applied edit does. Set by ClassifySession.
+	CountsAsChange bool
 }
 
 // IsEdit reports whether a tool name is an edit tool. Only the tool name is
