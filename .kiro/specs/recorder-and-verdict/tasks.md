@@ -34,7 +34,7 @@
   - **Requirements:** REQ-2 (AC 8–12, 14)
   - **Done when:** `go test ./internal/norm/` passes.
 
-- [ ] 5. Pairing algorithm and property tests (P7, P8)
+- [x] 5. Pairing algorithm and property tests (P7, P8)
   - Write `internal/norm/pair.go` implementing `PairEvents`.
   - Write unit tests in `internal/norm/pair_test.go`: Pre then Post → one pairing; Pre Post Pre Post → two pairings; Post with no Pre → unpaired; two Pres one Post → pairs first, leaves second unpaired; PermissionRequest between Pre and Post → ignored, pairing still formed.
   - Write `internal/norm/pair_prop_test.go` with `rapid` tests for P7 (injectivity) and P8 (causality).

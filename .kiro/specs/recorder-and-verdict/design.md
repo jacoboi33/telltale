@@ -473,6 +473,8 @@ for each event e in order:
 
 `PermissionRequest` events are stored but not considered for pairing; they are neither `PreToolUse` nor `PostToolUse`.
 
+An event with no `tool_name` or no `tool_input` is never paired: equality cannot be shown, and nothing is guessed. Input is sorted by `seq` before pairing, and a `PostToolUse` pairs with the *oldest* unpaired match (FIFO), as in the pseudocode above.
+
 ## Verdict rules
 
 | Rule ID | Severity | Fires when |
