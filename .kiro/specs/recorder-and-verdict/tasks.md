@@ -55,7 +55,7 @@
   - **Requirements:** REQ-5 (AC 27–32), Design properties P2, P3, P4
   - **Done when:** `go test ./internal/export/` passes.
 
-- [ ] 8. Store read methods — GetEvents, GetSessions, GetStopGuard, UpsertStopGuard
+- [x] 8. Store read methods — GetEvents, GetSessions, GetStopGuard, UpsertStopGuard
   - Add `GetEvents(sessionID string) ([]Event, error)`, `GetSessions() ([]SessionRow, error)`, `GetStopGuard(sessionID string) (*StopGuardRow, error)`, `UpsertStopGuard(sessionID string, lastEditSeq int) error` to `internal/store/store.go`. Remove `IsWarned` and `MarkWarned` (replaced by `GetStopGuard`/`UpsertStopGuard`). `StopGuardRow` has fields `SessionID`, `WarnedAt`, `LastWarnedEditSeq`, `WarnCount`.
   - Write tests: `GetEvents` returns events ascending by seq; unknown session returns empty slice, no error; `GetStopGuard` returns nil before `UpsertStopGuard`; after first `UpsertStopGuard(id, 10)`: `WarnCount==1`, `LastWarnedEditSeq==10`; after second call with editSeq=20: `WarnCount==2`, `LastWarnedEditSeq==20`; `GetSessions` returns one row per session.
   - **Requirements:** REQ-3 (AC 15), REQ-4 (AC 23–24), REQ-7 (AC 39–40)

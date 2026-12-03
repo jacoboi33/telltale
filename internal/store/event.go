@@ -23,3 +23,11 @@ type SessionRow struct {
 	Cwd        string
 	EventCount int
 }
+
+// StopGuardRow holds the stop-guard state for one session.
+type StopGuardRow struct {
+	SessionID         string
+	WarnedAt          time.Time
+	LastWarnedEditSeq int
+	WarnCount         int
+}

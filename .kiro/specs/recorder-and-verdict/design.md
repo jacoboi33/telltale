@@ -386,7 +386,7 @@ internal/hook/
 internal/store/
     event.go           — Event type (read model)
     store.go           — Store type; Open, Close, RecordEvent, GetEvents,
-                         GetSessions, RecordReject, MarkWarned, IsWarned
+                         GetSessions, RecordReject, GetStopGuard, UpsertStopGuard
     schema.go          — CREATE TABLE statements; schema migration sentinel
     migrations.go      — versioned DDL applied on first open
 

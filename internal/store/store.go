@@ -4,6 +4,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -99,6 +100,101 @@ func (s *Store) RecordReject(raw []byte, errMsg string) error {
 		time.Now().UTC().Format(timeLayout), raw, errMsg)
 	if err != nil {
 		return fmt.Errorf("record reject: %w", err)
+	}
+	return nil
+}
+
+// GetEvents returns a session's events in ascending seq order. An unknown
+// session yields an empty slice and no error.
+func (s *Store) GetEvents(sessionID string) ([]Event, error) {
+	rows, err := s.db.QueryContext(bg,
+		`SELECT id, session_id, seq, arrived_at, hook_event_name, tool_name, tool_input_json, tool_response, raw_payload
+		 FROM events WHERE session_id = ? ORDER BY seq`, sessionID)
+	if err != nil {
+		return nil, fmt.Errorf("get events: %w", err)
+	}
+	defer rows.Close()
+	events := []Event{}
+	for rows.Next() {
+		var e Event
+		var arrived string
+		if err := rows.Scan(&e.ID, &e.SessionID, &e.Seq, &arrived, &e.HookEventName,
+			&e.ToolName, &e.ToolInputJSON, &e.ToolResponse, &e.RawPayload); err != nil {
+			return nil, fmt.Errorf("get events: %w", err)
+		}
+		if e.ArrivedAt, err = time.Parse(timeLayout, arrived); err != nil {
+			return nil, fmt.Errorf("get events: parse arrived_at: %w", err)
+		}
+		events = append(events, e)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get events: %w", err)
+	}
+	return events, nil
+}
+
+// GetSessions returns every session, newest first.
+func (s *Store) GetSessions() ([]SessionRow, error) {
+	rows, err := s.db.QueryContext(bg,
+		`SELECT s.session_id, s.first_seen, s.cwd, COUNT(e.id)
+		 FROM sessions s LEFT JOIN events e ON e.session_id = s.session_id
+		 GROUP BY s.session_id ORDER BY s.first_seen DESC, s.rowid DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("get sessions: %w", err)
+	}
+	defer rows.Close()
+	sessions := []SessionRow{}
+	for rows.Next() {
+		var r SessionRow
+		var first string
+		if err := rows.Scan(&r.SessionID, &first, &r.Cwd, &r.EventCount); err != nil {
+			return nil, fmt.Errorf("get sessions: %w", err)
+		}
+		if r.FirstSeen, err = time.Parse(timeLayout, first); err != nil {
+			return nil, fmt.Errorf("get sessions: parse first_seen: %w", err)
+		}
+		sessions = append(sessions, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get sessions: %w", err)
+	}
+	return sessions, nil
+}
+
+// GetStopGuard returns the stop-guard state for a session, or nil if the
+// session has never been warned.
+func (s *Store) GetStopGuard(sessionID string) (*StopGuardRow, error) {
+	var g StopGuardRow
+	var warned string
+	err := s.db.QueryRowContext(bg,
+		`SELECT session_id, warned_at, last_warned_edit_seq, warn_count FROM stop_guards WHERE session_id = ?`,
+		sessionID).Scan(&g.SessionID, &warned, &g.LastWarnedEditSeq, &g.WarnCount)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("get stop guard: %w", err)
+	}
+	if g.WarnedAt, err = time.Parse(timeLayout, warned); err != nil {
+		return nil, fmt.Errorf("get stop guard: parse warned_at: %w", err)
+	}
+	return &g, nil
+}
+
+// UpsertStopGuard records a warning: it creates the row with warn_count 1, or
+// increments warn_count and sets the edit seq the warning covered. The single
+// statement is atomic. Deciding whether to warn is the caller's job.
+func (s *Store) UpsertStopGuard(sessionID string, lastEditSeq int) error {
+	_, err := s.db.ExecContext(bg,
+		`INSERT INTO stop_guards (session_id, warned_at, last_warned_edit_seq, warn_count)
+		 VALUES (?, ?, ?, 1)
+		 ON CONFLICT(session_id) DO UPDATE SET
+		   warned_at = excluded.warned_at,
+		   last_warned_edit_seq = excluded.last_warned_edit_seq,
+		   warn_count = warn_count + 1`,
+		sessionID, time.Now().UTC().Format(timeLayout), lastEditSeq)
+	if err != nil {
+		return fmt.Errorf("upsert stop guard: %w", err)
 	}
 	return nil
 }
