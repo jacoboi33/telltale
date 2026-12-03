@@ -299,3 +299,20 @@ func commandText(e norm.NormEvent) string {
 	}
 	return "command unavailable"
 }
+
+// changeTrackingLimited notes that no event of the session carried a
+// working-tree snapshot (not a git work tree, git missing, or every capture
+// failed), so only edits made with Kiro's edit tools were seen.
+func changeTrackingLimited(events []norm.NormEvent) *Finding {
+	for _, e := range events {
+		if e.HasTree {
+			return nil
+		}
+	}
+	return &Finding{
+		RuleID:      "CHANGE_TRACKING_LIMITED",
+		Explanation: "This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not.",
+		Severity:    SeverityNote,
+		Evidence:    []int{},
+	}
+}

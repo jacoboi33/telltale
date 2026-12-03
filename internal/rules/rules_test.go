@@ -10,11 +10,15 @@ import (
 
 func sp(s string) *string { return &s }
 
+// post builds a finished tool call as if the project were a git work tree, so
+// the session has a snapshot and CHANGE_TRACKING_LIMITED does not fire.
 func post(seq int, tool, input, response string) norm.NormEvent {
-	return norm.ClassifyEvent(store.Event{
+	n := norm.ClassifyEvent(store.Event{
 		Seq: seq, HookEventName: "PostToolUse",
 		ToolName: sp(tool), ToolInputJSON: sp(input), ToolResponse: sp(response),
 	})
+	n.HasTree = true
+	return n
 }
 
 func edit(seq int) norm.NormEvent {
@@ -70,7 +74,7 @@ func TestRunVerdict(t *testing.T) {
 		{"edit, pass, edit", []norm.NormEvent{edit(1), passTest(2), edit(3)}, Unverified, []string{"EDIT_AFTER_LAST_TEST"},
 			map[string][]int{"EDIT_AFTER_LAST_TEST": {3}}},
 		{"no edits", []norm.NormEvent{passTest(1)}, NoChanges, nil, nil},
-		{"no events", nil, NoChanges, nil, nil},
+		{"no events", nil, NoChanges, []string{"CHANGE_TRACKING_LIMITED"}, nil},
 		{"cancelled edit is not a change", []norm.NormEvent{cancelledEdit(1)}, NoChanges, nil, nil},
 		{"no edits and failing test stays NO_CHANGES", []norm.NormEvent{failTest(1)}, NoChanges,
 			[]string{"FAILED_COMMAND_NOT_RERUN"}, nil},
@@ -152,7 +156,7 @@ func TestSummaries(t *testing.T) {
 		t.Errorf("verified summary = %q", v.Summary)
 	}
 	v = RunVerdict("s", nil, nil)
-	if v.Summary != "No file was changed in this session." {
+	if v.Summary != "Tell-Tale saw no file change in this session." {
 		t.Errorf("no changes summary = %q", v.Summary)
 	}
 	v = RunVerdict("s", []norm.NormEvent{edit(1), passTest(2), edit(3)}, nil)

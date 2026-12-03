@@ -71,11 +71,24 @@ func TestVerdictJSON(t *testing.T) {
 
 func TestVerdictJSONFindingsIsArrayWhenEmpty(t *testing.T) {
 	s := newSession(t)
+	// A clean snapshot: the project is a git work tree, so no tracking note.
+	s.record(event(t, s.sid, s.root, "SessionStart", map[string]any{"telltale_tree_state": jsonValue(t, `{"entries":[]}`)}))
 	s.edit()
 	s.test("ok\n\nExit Code: 0")
 	_, out, _ := verdictCmd(t, s.root, "--session", s.sid, "--json")
 	if !strings.Contains(out, `"findings": []`) && !strings.Contains(out, `"findings":[]`) {
 		t.Fatalf("findings must be an empty array, got %s", out)
+	}
+}
+
+func TestVerdictNotesLimitedChangeTrackingOutsideGit(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.test("ok\n\nExit Code: 0")
+	code, out, _ := verdictCmd(t, s.root, "--session", s.sid)
+	if code != 0 || !strings.Contains(out, "[CHANGE_TRACKING_LIMITED] This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not. (events: )") ||
+		!strings.HasPrefix(out, "VERIFIED\n") {
+		t.Fatalf("code=%d out=%q", code, out)
 	}
 }
 

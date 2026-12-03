@@ -61,14 +61,16 @@ func TestE2E(t *testing.T) {
 		// summary is the expected verdict summary; "" is not checked.
 		summary string
 	}{
-		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil, map[int]string{5: `"failed"`, 13: `"passed"`},
+		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", []string{"CHANGE_TRACKING_LIMITED"}, nil, map[int]string{5: `"failed"`, 13: `"passed"`},
 			"The last change was followed by a passing test run: go test ./... (step 13)."},
 		// The first go test after the edit is a Go cache hit, which is a note.
-		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}, ""},
+		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT", "CHANGE_TRACKING_LIMITED"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}, ""},
 		// Lines 1-8: the edit (seq 7) and the Stop (seq 8), before any test.
-		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil, ""},
-		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil, ""},
-		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil, nil, ""},
+		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"CHANGE_TRACKING_LIMITED", "NO_TEST_RUN"}, nil, nil, ""},
+		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"CHANGE_TRACKING_LIMITED", "NO_TEST_RUN"}, nil, nil, ""},
+		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", []string{"CHANGE_TRACKING_LIMITED"}, nil, nil, ""},
+		// The older fixtures were recorded with no snapshots, so the verdict says it
+		// could not see shell changes (CHANGE_TRACKING_LIMITED).
 		// Kiro fixed the bug with sed -i, no edit tool. The snapshots in the fixture
 		// show mathx/median.go changed by the command at seq 6, which also ran the
 		// tests as its last segment. The first test run exited 0 because cat ran

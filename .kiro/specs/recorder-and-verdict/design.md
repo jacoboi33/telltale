@@ -429,7 +429,7 @@ A `PostToolUse` or `PreToolUse` event is classified as an **edit** when:
 
 An unknown tool whose name does **not** match any write-pattern is classified as `"other"`, **even if its `tool_input` contains a `path` key**. Read-only tools such as `grep_search`, `glob`, and `list_directory` take a `path` argument and must not be counted as edits.
 
-**Known limit**: files changed by a shell command (`sed -i`, a code generator, `git checkout`) are not seen as edits; Tell-Tale sees only edits made through Kiro's edit tools.
+**Known limit** (amended in the fourth round, task 26): files changed by a shell command (`sed -i`, a code generator, `git checkout`) are not *edits*, but inside a git work tree they are seen as changes through working-tree snapshots (task 23). The limit that remains applies only outside git, when git is missing, or when every capture timed out: there Tell-Tale sees only edits made through Kiro's edit tools, and the verdict says so with `CHANGE_TRACKING_LIMITED`.
 
 ### Applied edit (REQ-2 AC 9)
 
@@ -481,23 +481,25 @@ An event with no `tool_name` or no `tool_input` is never paired: equality cannot
 
 | Rule ID | Severity | Fires when |
 |---|---|---|
-| `EDIT_AFTER_LAST_TEST` | error | `max(seq of applied edits)` > `max(seq of test-run PostToolUse)`, and at least one test run exists. |
-| `NO_TEST_RUN` | error | At least one applied edit exists and no test-run `PostToolUse` exists. |
-| `LAST_TEST_FAILED` | error | At least one applied edit exists, and the test-run `PostToolUse` with the highest `seq` has exit code ≠ 0. With no applied edit there is nothing to verify, so the session is `NO_CHANGES` and the failure shows only as `FAILED_COMMAND_NOT_RERUN`. |
-| `TEST_RESULT_UNAVAILABLE` | error | The last test-run `PostToolUse` after the last applied edit has no readable exit code (exit code is NULL). |
-| `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command has exit code ≠ 0 and no later `PostToolUse` with the same `tool_input.command` has exit code 0. Shown; does not affect the verdict. |
+| `EDIT_AFTER_LAST_TEST` | error | A change (applied edit, or command that changed files; fourth round) comes after the last test-run `PostToolUse`, and at least one test run exists. A change inside a command whose tests ran last is covered by that run. |
+| `NO_TEST_RUN` | error | At least one change exists and no test-run `PostToolUse` exists. |
+| `LAST_TEST_FAILED` | error | At least one applied edit exists, and the test-run `PostToolUse` with the highest `seq` has `test_outcome` failed (its output shows a failure, or its exit code is not 0; fourth round). With no change there is nothing to verify, so the session is `NO_CHANGES` and the failure shows only as `FAILED_COMMAND_NOT_RERUN`. |
+| `TEST_RESULT_UNAVAILABLE` | error | The last test-run `PostToolUse` after the last change has `test_outcome` unavailable: no readable pass or failure, and an exit code that is missing or may belong to another command. |
+| `TEST_ORDER_UNKNOWN` | error | The last change made by a command that also ran tests, where the tests were not the command's last segment, and no test run follows it (fourth round). |
+| `FAILED_COMMAND_NOT_RERUN` | warning | A `PostToolUse` command failed (a test run: `test_outcome` failed; other commands: exit code ≠ 0) and no later `PostToolUse` with the same `tool_input.command` succeeded (a test run: `passed`; other commands: exit code 0). Shown; does not affect the verdict. |
 | `CACHED_TEST_RESULT` | note | A test-run `PostToolUse` contains `(cached)` and at least one applied edit has `seq` < that test run's `seq`. A cached pass is valid evidence the same code passed before. Never changes the verdict; shown with the explanation "This pass came from Go's test cache: the same code and tests passed in an earlier run." |
+| `CHANGE_TRACKING_LIMITED` | note | No event of the session carries a working-tree snapshot (fourth round). Never changes the verdict. |
 
 Overall verdict:
-- `VERIFIED`: at least one applied edit exists, no findings of severity `"error"`, last test-run exit code 0, its seq > max(applied edit seq).
-- `NO_CHANGES`: no applied edits.
+- `VERIFIED`: at least one change exists, no findings of severity `"error"`, last test run passed (`test_outcome`), not before the last change.
+- `NO_CHANGES`: no changes (applied edits or commands that changed files).
 - `UNVERIFIED`: at least one finding of severity `"error"` exists.
 
 **Verdict iff property**: a session is `UNVERIFIED` if and only if at least one error finding is present. Findings of severity `"warning"` or `"note"` are shown but do not change the verdict.
 
 The verdict object includes a `summary` string: one plain-English sentence. Defaults:
-- `VERIFIED`: "The last change was followed by a passing test run."
-- `NO_CHANGES`: "No file was changed in this session."
+- `VERIFIED`: "The last change was followed by a passing test run: go test ./... (step 13)." (names the run; fourth round)
+- `NO_CHANGES`: "Tell-Tale saw no file change in this session." (was "No file was changed in this session.")
 - `UNVERIFIED`: built from the first error finding, naming the file/command if known. Example: "mathx/median.go was edited after the last test run, so nothing shows the change works."
 
 `internal/rules` has no I/O. `RunVerdict(sessionID string, events []norm.NormEvent, pairings []norm.Pairing) Verdict` takes pre-fetched data and returns a pure result.
@@ -565,7 +567,7 @@ The following properties are encoded as `rapid` tests in `internal/store/`, `int
 
 3. **`PermissionRequest` is treated as a non-pairable metadata event.** It fires between `PreToolUse` and `PostToolUse` but carries no unique tool-call identity. Including it in pairing would require a tool-call ID, which Kiro does not provide. It is stored and exported as `classification: "other"`.
 
-4. **Unknown write tools are classified by tool name, not by input key pattern.** Since Kiro may add tools without notice, the write-pattern tool-name heuristic (REQ-2 AC 8) covers common verb-based names. Using tool-name matching instead of input-key matching prevents read-only tools such as `grep_search`, `glob`, and `list_directory` from being misclassified as edits (they all have `path` keys). The known limit: files changed by shell commands are not seen as edits. A false positive (read classified as edit) produces a wrong UNVERIFIED; a false negative (edit classified as other) produces a wrong VERIFIED. When uncertain, do not classify as edit.
+4. **Unknown write tools are classified by tool name, not by input key pattern.** Since Kiro may add tools without notice, the write-pattern tool-name heuristic (REQ-2 AC 8) covers common verb-based names. Using tool-name matching instead of input-key matching prevents read-only tools such as `grep_search`, `glob`, and `list_directory` from being misclassified as edits (they all have `path` keys). The known limit (now only outside git): files changed by shell commands are not seen as edits. A false positive (read classified as edit) produces a wrong UNVERIFIED; a false negative (edit classified as other) produces a wrong VERIFIED. When uncertain, do not classify as edit.
 
 5. **Test-pattern matching is substring, case-insensitive.** A command `cd /work && go test ./...` matches `go test`. This is intentionally broad to avoid false negatives from path prefixes.
 

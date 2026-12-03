@@ -68,11 +68,12 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 	add(testResultUnavailable(f))
 	v.Findings = append(v.Findings, failedCommandNotRerun(f)...)
 	add(cachedTestResult(f))
+	add(changeTrackingLimited(events))
 
 	switch {
 	case len(f.edits) == 0:
 		v.Label = NoChanges
-		v.Summary = "No file was changed in this session."
+		v.Summary = "Tell-Tale saw no file change in this session."
 	default:
 		for _, x := range v.Findings {
 			if x.Severity == SeverityError {

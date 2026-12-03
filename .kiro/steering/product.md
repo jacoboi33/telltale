@@ -35,14 +35,31 @@ pass, and did they run after the last edit?
 
 ## Verdict rules (v1)
 
-A session is **verified** when edits were made and the last test run passed
-after the last edit. Findings fire when:
+A session is **verified** when files were changed and the last test run passed
+after the last change. A change is an applied edit made with an edit tool, or a
+command that changed files in a git work tree (`sed -i`, a code generator).
+Whether a test run passed is read from its output as well as its exit code,
+because the exit code can belong to another command in the same line. Findings
+fire when:
 
-- edits were made after the last test run (change is unverified)
-- files were edited and no test command ever ran
+- changes were made after the last test run (change is unverified)
+- files were changed and no test command ever ran
 - the last test run failed
+- the last test run has no usable result (its output was cut or filtered)
+- one command changed files and ran tests, and the tests were not its last step
 - a command failed and was never run again successfully
-- a Go test result came from the cache (`(cached)`) after an edit
+- a Go test result came from the cache (`(cached)`) after a change
+- (note) the project is not a git work tree, so shell changes are not seen
+
+## What Tell-Tale can see
+
+Inside a git work tree, `record` takes a snapshot of the tree (status, size and
+modification time of each changed path) on session, prompt, tool-result and
+stop events, so a file changed by any command shows up. Outside git, or when git
+is missing or too slow (1.5 s), no snapshot exists and only edits made with
+Kiro's edit tools are seen; a shell edit is invisible, and the verdict carries a
+note saying so. A session in that state can say `NO_CHANGES` while files changed,
+so the wording is "Tell-Tale saw no file change", never "no file was changed".
 
 ## Stop guard
 

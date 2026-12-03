@@ -169,7 +169,7 @@
   - **Requirements:** REQ-14 (AC 78-82)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 26. Wording
+- [x] 26. Wording
   - Tests first: the `NO_CHANGES` summary; `CHANGE_TRACKING_LIMITED` fires when no event carries a snapshot and not otherwise, is a note and never changes the label; update `product.md` and design.md (the known limit now applies only outside git).
   - **Requirements:** REQ-15 (AC 83-84)
   - **Done when:** `go test ./...` passes.
