@@ -1,8 +1,8 @@
 // Verdict block. `verdictModel`, `findingTarget`, `findingMarks` and `pageTitle` are pure
 // (no DOM) and unit-tested; `mount` and `render` build the DOM with textContent only.
 import { formatTimestamp, durationWords } from './format.js';
-import { field } from './steps.js';
 import { stepperModel } from './story.js';
+import { testOutcome, isEditChange, isCommandChange, isChange } from './outcome.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
@@ -68,25 +68,26 @@ export function stampWord(label) {
 }
 
 const stepsOf = (session) => (Array.isArray(session?.steps) ? session.steps : []);
-const exitOf = (step) => field(step, 'exit_code');
-const isApplied = (step) => step.kind === 'edit' && field(step, 'applied') === true;
 
 /**
- * Last applied edit followed by the last test run when that run passed:
- * `{ edit: { index, number }, test: { index, number } }`, else null.
+ * The last change (an applied edit or a command change) and the last test run, when that
+ * run passed and is not before the change:
+ * `{ edit: { index, number }, test: { index, number }, same }`, else null. `same` is true
+ * when one step is both the change and the passing test run.
  */
 export function verifiedLine(session) {
   const steps = stepsOf(session);
   let edit = -1;
   let test = -1;
   steps.forEach((st, i) => {
-    if (isApplied(st)) edit = i;
+    if (isChange(st)) edit = i;
     if (st.kind === 'test_run') test = i;
   });
-  if (edit === -1 || test <= edit || exitOf(steps[test]) !== 0) return null;
+  if (edit === -1 || test < edit || testOutcome(steps[test]) !== 'passed') return null;
   return {
     edit: { index: edit, number: steps[edit].stepNumber },
     test: { index: test, number: steps[test].stepNumber },
+    same: edit === test,
   };
 }
 
@@ -99,12 +100,11 @@ export function factsModel(session) {
   const id = typeof exp.session.session_id === 'string' && exp.session.session_id !== '' ? exp.session.session_id : null;
   const cwd = typeof exp.session.cwd === 'string' && exp.session.cwd !== '' ? exp.session.cwd : null;
   const tests = steps.filter((st) => st.kind === 'test_run');
-  const passed = tests.filter((st) => exitOf(st) === 0).length;
-  const failed = tests.filter((st) => exitOf(st) !== null && exitOf(st) !== 0).length;
+  const passed = tests.filter((st) => testOutcome(st) === 'passed').length;
+  const failed = tests.filter((st) => testOutcome(st) === 'failed').length;
   const unknown = tests.length - passed - failed;
-  const edits = steps.filter((st) => st.kind === 'edit');
-  const applied = edits.filter((st) => field(st, 'applied') === true).length;
-  const cancelled = edits.filter((st) => field(st, 'applied') === false).length;
+  const byTool = steps.filter(isEditChange).length;
+  const byCommand = steps.filter(isCommandChange).length;
   const fact = (key, label, value, title = null, copy = null) => ({ key, label, value, title, copy });
   return [
     fact('project', 'project', lastSegment(cwd), cwd),
@@ -113,7 +113,7 @@ export function factsModel(session) {
     fact('duration', 'duration', durationWords(exp.session.first_seen, exp.session.last_seen)),
     fact('steps', 'steps', String(steps.length)),
     fact('tests', 'test runs', `${tests.length} (${passed} passed, ${failed} failed)${unknown > 0 ? `, ${unknown} unknown` : ''}`),
-    fact('edits', 'edits', `${edits.length} (${applied} applied, ${cancelled} cancelled)`),
+    fact('changes', 'changes', `${byTool + byCommand} (${byTool} by edit tool, ${byCommand} by command)`),
   ];
 }
 
@@ -191,7 +191,9 @@ export function verdictModel(session, activeFindingIndex) {
     unsanitized: exp.sanitized === false,
     noFindingsLine: findings.length > 0 ? null : {
       text: verified
-        ? `No findings. The last change (step ${verified.edit.number}) was followed by a passing test run (step ${verified.test.number}).`
+        ? verified.same
+          ? `No findings. The last change (step ${verified.edit.number}) also ran the tests, and they passed.`
+          : `No findings. The last change (step ${verified.edit.number}) was followed by a passing test run (step ${verified.test.number}).`
         : 'No findings.',
       links: verified,
     },
@@ -324,6 +326,14 @@ function noFindingsNode(line) {
     return p;
   }
   const { edit, test } = line.links;
+  if (line.links.same) {
+    p.append(
+      'No findings. The last change (',
+      button('step-link', `step ${edit.number}`, () => handlers.onStoryStep(edit.index)),
+      ') also ran the tests, and they passed.',
+    );
+    return p;
+  }
   p.append(
     'No findings. The last change (',
     button('step-link', `step ${edit.number}`, () => handlers.onStoryStep(edit.index)),

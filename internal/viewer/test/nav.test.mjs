@@ -6,6 +6,8 @@ import { target, controls, CONTROLS } from '../js/nav.js';
 import { foldSteps } from '../js/steps.js';
 import { announcement } from '../js/evidence.js';
 import { actionFor, KEY_LEGEND } from '../js/keyboard.js';
+import { isEditStop } from '../js/outcome.js';
+import { mulberry32, int, pick } from './rng.mjs';
 
 const kinds = ['prompt', 'edit', 'test_run', 'command', 'edit', 'test_run', 'stop'];
 const steps = kinds.map((kind, i) => ({ kind, stepNumber: i + 1 }));
@@ -87,4 +89,35 @@ test('announcement names step number, type and outcome', () => {
   const step = { stepNumber: 3, kind: 'test_run', seqs: [6, 7], pre: null, post: { seq: 7, exit_code: 1, test_outcome: 'failed' }, event: null, unpaired: null };
   assert.equal(announcement(step), 'Step 3, test run, failed, exit code 1');
   assert.equal(announcement(null), '');
+});
+
+// Feature: viewer-design, Property 14: A change is a change
+test('"Next edit" stops on a command that changed the code', () => {
+  const list = [
+    { kind: 'prompt', stepNumber: 1 },
+    { kind: 'command', stepNumber: 2, post: { counts_as_change: false } },
+    { kind: 'command', stepNumber: 3, post: { counts_as_change: true } },
+    { kind: 'test_run', stepNumber: 4, post: { counts_as_change: true, test_outcome: 'passed' } },
+    { kind: 'edit', stepNumber: 5, post: { applied: false } },
+  ];
+  assert.equal(target('edit', list, null), 2);
+  assert.equal(target('edit', list, 2), 3);
+  assert.equal(target('edit', list, 3), 4, 'a cancelled edit still stops, as before');
+  assert.equal(target('edit', list, 4), null);
+  assert.equal(target('testRun', list, null), 3);
+});
+
+test('Property 14: "Next edit" stops exactly on edits and command changes (seeded)', () => {
+  for (let seed = 1; seed <= 200; seed++) {
+    const rng = mulberry32(seed);
+    const list = Array.from({ length: int(rng, 0, 20) }, (_, n) => {
+      const kind = pick(rng, ['edit', 'command', 'test_run', 'read', 'prompt']);
+      return { kind, stepNumber: n + 1, post: { applied: pick(rng, [true, false]), counts_as_change: pick(rng, [true, false]) } };
+    });
+    const sel = list.length === 0 || rng() < 0.2 ? null : int(rng, 0, list.length - 1);
+    let want = null;
+    for (let i = (sel ?? -1) + 1; i < list.length; i++) if (isEditStop(list[i])) { want = i; break; }
+    assert.equal(target('edit', list, sel), want, `seed ${seed}`);
+    assert.equal(controls(list, sel).find((c) => c.action === 'edit').disabled, want === null, `seed ${seed}`);
+  }
 });

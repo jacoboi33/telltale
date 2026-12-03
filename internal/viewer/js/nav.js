@@ -1,6 +1,7 @@
 // Pure step navigation. Every function takes the steps array and the current
 // selection (an index or null) and returns the index to select, or null when the
 // move has nowhere to go. A null result is what disables the matching control.
+import { isEditStop } from './outcome.js';
 
 export const CONTROLS = [
   { action: 'first', label: 'First' },
@@ -11,9 +12,9 @@ export const CONTROLS = [
   { action: 'edit', label: 'Next edit' },
 ];
 
-function nextOfKind(steps, selection, kind) {
+function nextWhere(steps, selection, test) {
   for (let i = (selection ?? -1) + 1; i < steps.length; i++) {
-    if (steps[i].kind === kind) return i;
+    if (test(steps[i])) return i;
   }
   return null;
 }
@@ -32,9 +33,9 @@ export function target(action, steps, selection) {
       return i <= last ? i : null;
     }
     case 'testRun':
-      return nextOfKind(steps, selection, 'test_run');
+      return nextWhere(steps, selection, (st) => st.kind === 'test_run');
     case 'edit':
-      return nextOfKind(steps, selection, 'edit');
+      return nextWhere(steps, selection, isEditStop);
     default:
       return null;
   }

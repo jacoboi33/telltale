@@ -1,7 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import { foldSteps } from '../js/steps.js';
 import {
   relativePath,
@@ -18,7 +16,9 @@ import {
 } from '../js/rows.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
+import { sample as loadSample, fixture, sessionOf } from './fixtures.mjs';
+
+const sample = loadSample();
 const { steps } = foldSteps(sample.events, sample.pairings);
 const DIR = '/work/toy-go';
 const rows = steps.map((s) => rowViewModel(s, DIR));
@@ -87,7 +87,7 @@ test('firstLine and firstSentence', () => {
   assert.equal(firstSentence(null), '');
 });
 
-const event = (over) => ({ seq: 1, hook_event_name: 'PostToolUse', kind: 'command', exit_code: null, applied: false, is_cached: false, command: null, path: null, prompt: null, message: null, ...over });
+const event = (over) => ({ seq: 1, hook_event_name: 'PostToolUse', kind: 'command', exit_code: null, test_outcome: null, counts_as_change: false, changed_files: null, applied: false, is_cached: false, command: null, path: null, prompt: null, message: null, ...over });
 const step = (kind, parts = {}, extra = {}) => ({ kind, stepNumber: 1, seqs: [1], pre: parts.pre ?? null, post: parts.post ?? null, event: parts.event ?? null, unpaired: null, ...extra });
 
 test('guard step: first sentence of the message', () => {
@@ -113,18 +113,79 @@ test('command chips: exit unavailable, exit N, no result recorded, cached', () =
   const open = step('command', { pre: event({ hook_event_name: 'PreToolUse', command: 'ls' }) }, { unpaired: 'pre' });
   assert.deepEqual(chipsFor(open), [{ text: 'no result recorded', tone: 'muted', unavailable: false }]);
   assert.deepEqual(unavailableFields(open), []);
-  const cached = step('test_run', { post: event({ kind: 'test_run', command: 'go test', exit_code: 0, is_cached: true }) });
+  const cached = step('test_run', { post: event({ kind: 'test_run', command: 'go test', exit_code: 0, test_outcome: 'passed', is_cached: true }) });
   assert.deepEqual(chipsFor(cached).map((c) => c.text), ['passed', 'cached']);
   const cancelled = step('edit', { post: event({ kind: 'edit', path: '/a', applied: false }) });
   assert.deepEqual(chipsFor(cancelled).map((c) => [c.text, c.tone]), [['cancelled', 'muted']]);
+});
+
+const run = (over, parts = {}) => step('test_run', { post: event({ kind: 'test_run', command: 'go test ./...', ...over }), ...parts });
+const chips = (st) => chipsFor(st).map((c) => [c.text, c.tone, c.unavailable]);
+
+test('test run chips follow test_outcome and never the exit code', () => {
+  assert.deepEqual(chips(run({ test_outcome: 'passed', exit_code: 0 })), [['passed', 'ok', false]]);
+  assert.deepEqual(chips(run({ test_outcome: 'failed', exit_code: 1 })), [['failed (exit 1)', 'bad', false]]);
+  assert.deepEqual(chips(run({ test_outcome: 'failed', exit_code: null })), [['failed', 'bad', false]]);
+  assert.deepEqual(chips(run({ test_outcome: null, exit_code: 0 })), [['result unavailable', 'muted', true]]);
+  assert.deepEqual(chips(run({ test_outcome: null, exit_code: 1 })), [['result unavailable', 'muted', true]]);
+  assert.deepEqual(chips(run({})), [['result unavailable', 'muted', true]]);
+});
+
+test('a masked failure reads "failed", not "failed (exit 0)"', () => {
+  assert.deepEqual(chips(run({ test_outcome: 'failed', exit_code: 0 })), [['failed', 'bad', false]]);
+});
+
+test('a test run with no result event shows only "no result recorded"', () => {
+  const open = step('test_run', { pre: event({ hook_event_name: 'PreToolUse', kind: 'test_run' }) }, { unpaired: 'pre' });
+  assert.deepEqual(chips(open), [['no result recorded', 'muted', false]]);
+  assert.deepEqual(unavailableFields(open), ['command']);
+});
+
+test('a command change adds a second chip with the number of files', () => {
+  assert.deepEqual(chips(run({ test_outcome: 'passed', exit_code: 0, counts_as_change: true, changed_files: ['a.go'] })), [['passed', 'ok', false], ['changed 1 file', 'edit', false]]);
+  assert.deepEqual(chips(run({ test_outcome: 'failed', exit_code: 1, counts_as_change: true, changed_files: ['a.go', 'b.go'] })), [['failed (exit 1)', 'bad', false], ['changed 2 files', 'edit', false]]);
+  const cmd = step('command', { post: event({ command: 'gofmt -w .', exit_code: 0, counts_as_change: true, changed_files: ['a.go', 'b.go', 'c.go'] }) });
+  assert.deepEqual(chips(cmd), [['exit 0', 'ok', false], ['changed 3 files', 'edit', false]]);
+  const cached = run({ test_outcome: 'passed', exit_code: 0, is_cached: true, counts_as_change: true, changed_files: ['a.go'] });
+  assert.deepEqual(chipsFor(cached).map((c) => c.text), ['passed', 'changed 1 file', 'cached']);
+});
+
+test('a command change with no file list says so and counts as an unavailable field', () => {
+  const st = step('command', { post: event({ command: 'go generate ./...', exit_code: 0, counts_as_change: true, changed_files: null }) });
+  assert.deepEqual(chips(st), [['exit 0', 'ok', false], ['changed files unavailable', 'muted', true]]);
+  assert.deepEqual(unavailableFields(st), ['changed_files']);
+  assert.equal(isExpected(st, 'changed_files'), true);
+  const empty = step('command', { post: event({ command: 'x', exit_code: 0, counts_as_change: true, changed_files: [] }) });
+  assert.deepEqual(unavailableFields(empty), ['changed_files']);
+  const plain = step('command', { post: event({ command: 'ls', exit_code: 0 }) });
+  assert.equal(isExpected(plain, 'changed_files'), false);
+  assert.deepEqual(unavailableFields(plain), []);
+});
+
+test('an edit made with an edit tool has no change chip', () => {
+  const applied = step('edit', { post: event({ kind: 'edit', path: '/a', applied: true, counts_as_change: true, changed_files: ['a'] }) });
+  assert.deepEqual(chipsFor(applied).map((c) => c.text), ['applied']);
+});
+
+test('fixture rows: change-by-command and masked-failure', () => {
+  const rowsOf = (name) => sessionOf(fixture(name)).steps.map((st) => rowViewModel(st, '/work/toy-go'));
+  const c = rowsOf('change-by-command');
+  assert.deepEqual(c[2].chips.map((x) => x.text), ['failed (exit 1)']);
+  assert.deepEqual(c[3].chips.map((x) => x.text), ['passed', 'changed 1 file']);
+  assert.equal(c[3].primary.prefix, 'cd ... && ');
+  const m = rowsOf('masked-failure');
+  assert.deepEqual(m[2].chips.map((x) => x.text), ['exit 0', 'changed 2 files']);
+  assert.deepEqual(m[3].chips.map((x) => x.text), ['failed']);
+  assert.deepEqual(m[4].chips.map((x) => x.text), ['result unavailable']);
 });
 
 test('isExpected', () => {
   const post = step('test_run', { post: event({ kind: 'test_run' }) });
   const pre = step('test_run', { pre: event({ kind: 'test_run' }) }, { unpaired: 'pre' });
   assert.equal(isExpected(post, 'command'), true);
-  assert.equal(isExpected(post, 'exit_code'), true);
-  assert.equal(isExpected(pre, 'exit_code'), false);
+  assert.equal(isExpected(post, 'test_outcome'), true);
+  assert.equal(isExpected(pre, 'test_outcome'), false);
+  assert.equal(isExpected(post, 'exit_code'), false, 'a test run is judged by its outcome, not its exit code');
   assert.equal(isExpected(pre, 'command'), true);
   assert.equal(isExpected(post, 'path'), false);
   assert.equal(isExpected(step('prompt', { event: event({}) }), 'prompt'), false);
@@ -142,19 +203,22 @@ test('namedFindings returns indexes of findings whose rule_id is in the message'
 // Feature: viewer-design, Property 8: Unavailable only where Kiro could have sent a value
 test('Property 8: unavailable only where Kiro could have sent a value', () => {
   const kinds = ['prompt', 'session_start', 'stop', 'session_end', 'other', 'command', 'test_run', 'edit', 'read', 'guard'];
-  const expectedFor = { command: ['command', 'exit_code'], test_run: ['command', 'exit_code'], edit: ['path'], read: ['path'], guard: ['message'] };
+  const expectedFor = { command: ['command', 'exit_code'], test_run: ['command', 'test_outcome'], edit: ['path'], read: ['path'], guard: ['message'] };
   for (let seed = 1; seed <= 200; seed++) {
     const rng = mulberry32(seed);
     const kind = pick(rng, kinds);
     const maybe = (v) => (rng() < 0.5 ? null : v);
-    const body = { kind, command: maybe('cd /x && make'), path: maybe('/work/toy-go/a.go'), message: maybe('Stop. Now.'), prompt: maybe('hi'), exit_code: maybe(int(rng, 0, 3)), applied: rng() < 0.5, is_cached: rng() < 0.3 };
+    const body = { kind, command: maybe('cd /x && make'), path: maybe('/work/toy-go/a.go'), message: maybe('Stop. Now.'), prompt: maybe('hi'), exit_code: maybe(int(rng, 0, 3)), test_outcome: maybe(pick(rng, ['passed', 'failed'])), counts_as_change: rng() < 0.4, changed_files: maybe(pick(rng, [['a.go'], []])), applied: rng() < 0.5, is_cached: rng() < 0.3 };
     const shape = pick(rng, ['pair', 'pre', 'post', 'lone']);
     let s;
     if (shape === 'pair') s = step(kind, { pre: event({ ...body, hook_event_name: 'PreToolUse' }), post: event(body) }, { seqs: [1, 2] });
     else if (shape === 'pre') s = step(kind, { pre: event({ ...body, hook_event_name: 'PreToolUse' }) }, { unpaired: 'pre' });
     else if (shape === 'post') s = step(kind, { post: event(body) }, { unpaired: 'post' });
     else s = step(kind, { event: event(body) });
-    const want = (expectedFor[kind] ?? []).filter((n) => (n !== 'exit_code' || s.post) && (n === 'exit_code' ? body.exit_code : body[n]) === null);
+    const want = (expectedFor[kind] ?? []).filter((n) => (!['exit_code', 'test_outcome'].includes(n) || s.post) && body[n] === null);
+    // A command or test run the recorder counted as a change, with no file listed, lacks its file list.
+    const changeWithoutFiles = ['command', 'test_run'].includes(kind) && s.post && body.counts_as_change && (body.changed_files === null || body.changed_files.length === 0);
+    if (changeWithoutFiles) want.push('changed_files');
     // a pre-only exit_code is never expected; a pair reads the post event first, then the pre
     const got = unavailableFields(s);
     assert.deepEqual(got, want, `seed ${seed} kind ${kind} ${shape}`);

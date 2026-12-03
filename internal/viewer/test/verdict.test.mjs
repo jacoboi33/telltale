@@ -1,20 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import {
   verdictModel, findingTarget, findingMarks, pageTitle, VERDICT_PHRASES,
   stampWord, factsModel, verifiedLine, flagsFor, isLocalHost, unsanitizedPlacement, noticesModel,
 } from '../js/verdict.js';
 import { mulberry32, int, pick } from './rng.mjs';
-import { foldSteps, evidenceIndex } from '../js/steps.js';
+import { sample as loadSample, sessionOf, fixture } from './fixtures.mjs';
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
-
-function sessionOf(exp) {
-  const { steps, ignoredPairings } = foldSteps(exp.events, exp.pairings);
-  return { export: exp, steps, ignoredPairings, evidence: evidenceIndex(steps) };
-}
+// The sample with the recorder members (test_outcome, counts_as_change, changed_files) added.
+const sample = loadSample();
 function withVerdict(patch, top = {}) {
   return sessionOf({ ...sample, ...top, verdict: { ...sample.verdict, ...patch } });
 }
@@ -194,7 +188,7 @@ test('noFindingsLine is plain "No findings." when the verified line cannot be bu
 
 test('factsModel on the sample', () => {
   const f = Object.fromEntries(factsModel(sessionOf(sample)).map((x) => [x.key, x]));
-  assert.deepEqual(factsModel(sessionOf(sample)).map((x) => x.key), ['project', 'session', 'started', 'duration', 'steps', 'tests', 'edits']);
+  assert.deepEqual(factsModel(sessionOf(sample)).map((x) => x.key), ['project', 'session', 'started', 'duration', 'steps', 'tests', 'changes']);
   assert.equal(f.project.value, 'toy-go');
   assert.equal(f.project.title, '/work/toy-go');
   assert.equal(f.session.value, 'sess_bb0504ed');
@@ -204,10 +198,11 @@ test('factsModel on the sample', () => {
   assert.equal(f.duration.value, '10 seconds');
   assert.equal(f.steps.value, '8');
   assert.equal(f.tests.value, '2 (1 passed, 1 failed)');
-  assert.equal(f.edits.value, '1 (1 applied, 0 cancelled)');
+  assert.equal(f.changes.value, '1 (1 by edit tool, 0 by command)');
   assert.equal(f.label, undefined);
   assert.equal(factsModel(sessionOf(sample))[0].label, 'project');
   assert.equal(factsModel(sessionOf(sample))[5].label, 'test runs');
+  assert.equal(factsModel(sessionOf(sample))[6].label, 'changes');
 });
 
 test('factsModel: null cwd, id or times give null values; project takes the last non-empty segment', () => {
@@ -224,10 +219,12 @@ test('factsModel: null cwd, id or times give null values; project takes the last
   assert.equal(bad[3].value, null);
 });
 
-test('factsModel: a test run without an exit code counts as unknown', () => {
-  const exp = { ...sample, events: sample.events.map((e) => (e.seq === 5 ? { ...e, exit_code: null } : e)) };
+test('factsModel: a test run without an outcome counts as unknown', () => {
+  const exp = { ...sample, events: sample.events.map((e) => (e.seq === 5 ? { ...e, test_outcome: null } : e)) };
   const tests = factsModel(sessionOf(exp)).find((x) => x.key === 'tests');
   assert.equal(tests.value, '2 (1 passed, 0 failed), 1 unknown');
+  const bare = factsModel(sessionOf({ ...sample, events: sample.events.map((e) => ({ ...e, test_outcome: undefined })) }));
+  assert.equal(bare.find((x) => x.key === 'tests').value, '2 (0 passed, 0 failed), 2 unknown', 'an export without test_outcome: the exit code is no fallback');
 });
 
 test('verifiedLine on the sample, and null when the last test failed or no applied edit exists', () => {
@@ -236,10 +233,62 @@ test('verifiedLine on the sample, and null when the last test failed or no appli
   assert.equal(v.test.number, 6);
   assert.equal(v.edit.index, 4);
   assert.equal(v.test.index, 5);
-  const failed = { ...sample, events: sample.events.map((e) => (e.seq === 13 ? { ...e, exit_code: 1 } : e)) };
+  assert.equal(v.same, false);
+  const failed = { ...sample, events: sample.events.map((e) => (e.seq === 13 ? { ...e, exit_code: 1, test_outcome: 'failed' } : e)) };
   assert.equal(verifiedLine(sessionOf(failed)), null);
   const cancelled = { ...sample, events: sample.events.map((e) => (e.seq === 10 ? { ...e, applied: false } : e)) };
   assert.equal(verifiedLine(sessionOf(cancelled)), null);
+});
+
+test('outcome and change counts on the hand-written fixtures', () => {
+  const by = (name) => Object.fromEntries(factsModel(sessionOf(fixture(name))).map((x) => [x.key, x.value]));
+  assert.equal(by('change-by-command').tests, '2 (1 passed, 1 failed)');
+  assert.equal(by('change-by-command').changes, '1 (0 by edit tool, 1 by command)');
+  assert.equal(by('masked-failure').tests, '2 (0 passed, 1 failed), 1 unknown', 'a masked failure counts as failed');
+  assert.equal(by('masked-failure').changes, '1 (0 by edit tool, 1 by command)');
+  assert.equal(by('tracking-limited').tests, '1 (0 passed, 0 failed), 1 unknown');
+  assert.equal(by('sanitized').tests, '0 (0 passed, 0 failed)');
+});
+
+test('a command change counts with an applied edit in the changes fact (Property 14)', () => {
+  const exp = fixture('change-by-command');
+  const edit = { seq: 90, hook_event_name: 'PostToolUse', kind: 'edit', applied: true, exit_code: null, path: '/work/toy-go/a.go' };
+  const both = { ...exp, events: [...exp.events, edit] };
+  const f = factsModel(sessionOf(both)).find((x) => x.key === 'changes');
+  assert.equal(f.value, '2 (1 by edit tool, 1 by command)');
+});
+
+test('verifiedLine: a command that changed the code and ran the passing tests is one step', () => {
+  const v = verifiedLine(sessionOf(fixture('change-by-command')));
+  assert.deepEqual(v, { edit: { index: 3, number: 4 }, test: { index: 3, number: 4 }, same: true });
+});
+
+test('verifiedLine: a command change followed by a separate passing test run', () => {
+  const exp = fixture('change-by-command');
+  const events = exp.events.map((e) => (e.seq === 5 || e.seq === 6 ? { ...e, kind: 'command', is_test_run: false, test_outcome: null } : e));
+  const pre = { ...exp.events[2], seq: 90 };
+  const post = { ...exp.events[3], seq: 91, test_outcome: 'passed', exit_code: 0 };
+  const s = sessionOf({ ...exp, events: [...events, pre, post], pairings: [...exp.pairings, { pre_seq: 90, post_seq: 91 }] });
+  assert.deepEqual(verifiedLine(s), { edit: { index: 3, number: 4 }, test: { index: 6, number: 7 }, same: false });
+  const m = verdictModel(s, null);
+  assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) was followed by a passing test run (step 7).');
+});
+
+test('verifiedLine is null when the last test run has no outcome or a masked failure', () => {
+  assert.equal(verifiedLine(sessionOf(fixture('masked-failure'))), null);
+  assert.equal(verifiedLine(sessionOf(fixture('tracking-limited'))), null);
+});
+
+test('noFindingsLine for a change that also ran the tests', () => {
+  const m = verdictModel(sessionOf(fixture('change-by-command')), null);
+  assert.equal(m.noFindingsLine.text, 'No findings. The last change (step 4) also ran the tests, and they passed.');
+  assert.equal(m.noFindingsLine.links.same, true);
+});
+
+test('findings with TEST_ORDER_UNKNOWN and CHANGE_TRACKING_LIMITED render like any finding', () => {
+  const m = verdictModel(sessionOf(fixture('tracking-limited')), null);
+  assert.deepEqual(m.findings.map((f) => [f.ruleId, f.severityClass]), [['TEST_ORDER_UNKNOWN', 'error'], ['CHANGE_TRACKING_LIMITED', 'note']]);
+  assert.equal(m.noFindingsLine, null);
 });
 
 test('isLocalHost and unsanitizedPlacement', () => {

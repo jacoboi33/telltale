@@ -1,17 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { foldSteps, evidenceIndex } from '../js/steps.js';
 import { storyStart, nextEditLink, nextRerunLink, storySteps, stepperModel } from '../js/story.js';
 import { mulberry32, int, pick } from './rng.mjs';
 
-const sample = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/median-fix.export.json', import.meta.url)), 'utf8'));
+import { sample as loadSample, sessionOf, fixture, withEvents as patchEvents } from './fixtures.mjs';
 
-function sessionOf(exp) {
-  const { steps } = foldSteps(exp.events, exp.pairings);
-  return { export: exp, steps, evidence: evidenceIndex(steps) };
-}
+const sample = loadSample();
 
 const seqOf = (session, i) => session.steps[i].seqs[0];
 
@@ -37,10 +31,10 @@ test('median-fix: start, then "Next: the edit", then "Next: the rerun" select se
 });
 
 test('no failing test run: no failing-test form', () => {
-  const passing = withEvents({ 5: { exit_code: 0 } });
+  const passing = withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } });
   assert.equal(storyStart(sessionOf(passing)), null);
-  const noExit = withEvents({ 5: { exit_code: null } });
-  assert.equal(storyStart(sessionOf(noExit)), null, 'an unknown exit code is not a failure');
+  const noExit = withEvents({ 5: { exit_code: 1, test_outcome: null } });
+  assert.equal(storyStart(sessionOf(noExit)), null, 'an unknown outcome is not a failure');
 });
 
 test('failing test with no later applied edit: no start and no edit link', () => {
@@ -117,35 +111,86 @@ test('storySteps on the sample: the steps with seq 5, 10 and 13', () => {
 test('storySteps is null for UNVERIFIED, NO_CHANGES and with no failing test run', () => {
   const unverified = { ...sample, verdict: { ...sample.verdict, verdict: 'UNVERIFIED', findings: [{ rule_id: 'a', severity: 'error', explanation: 'x', evidence: [5] }] } };
   assert.equal(storySteps(sessionOf(unverified)), null);
-  assert.equal(storySteps(sessionOf(withEvents({ 5: { exit_code: 0 } }))), null);
+  assert.equal(storySteps(sessionOf(withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } }))), null);
   assert.equal(storySteps(null), null);
 });
 
 test('Property 11: the story stepper is ordered (seeded)', () => {
-  let found = 0;
-  for (let i = 0; i < 400; i++) {
+  let found = { 1: 0, 2: 0, 3: 0 };
+  for (let i = 0; i < 600; i++) {
     const seed = 1100 + i;
     const rng = mulberry32(seed);
     const steps = Array.from({ length: int(rng, 0, 14) }, (_, n) => {
-      const kind = pick(rng, ['test_run', 'test_run', 'edit', 'edit', 'read']);
-      const post = kind === 'test_run' ? { exit_code: pick(rng, [0, 1, 2, null]) } : kind === 'edit' ? { applied: pick(rng, [true, true, false, null]) } : null;
+      const kind = pick(rng, ['test_run', 'test_run', 'command', 'edit', 'edit', 'read']);
+      let post = null;
+      if (kind === 'test_run') post = { test_outcome: pick(rng, ['passed', 'failed', null]), counts_as_change: pick(rng, [true, false, false]), exit_code: pick(rng, [0, 1, null]) };
+      if (kind === 'command') post = { counts_as_change: pick(rng, [true, false]), exit_code: 0 };
+      if (kind === 'edit') post = { applied: pick(rng, [true, true, false, null]) };
       return { stepNumber: n + 1, kind, seqs: [n + 1], pre: null, post, event: null };
     });
     const session = { export: { verdict: { verdict: pick(rng, ['VERIFIED', 'VERIFIED', 'UNVERIFIED']), findings: [] } }, steps, evidence: new Map() };
     const got = storySteps(session);
     if (got === null) continue;
-    found++;
-    assert.equal(got.length, 3, `seed ${seed}`);
-    assert.ok(got[0] < got[1] && got[1] < got[2], `seed ${seed} increasing`);
-    const exit = (st) => st.post?.exit_code ?? null;
-    assert.equal(steps[got[0]].kind, 'test_run', `seed ${seed}`);
-    assert.ok(exit(steps[got[0]]) !== null && exit(steps[got[0]]) !== 0, `seed ${seed} failing`);
-    assert.equal(steps[got[1]].kind, 'edit', `seed ${seed}`);
-    assert.equal(steps[got[1]].post.applied, true, `seed ${seed} applied`);
-    assert.equal(steps[got[2]].kind, 'test_run', `seed ${seed}`);
-    assert.equal(exit(steps[got[2]]), 0, `seed ${seed} passing`);
+    found[got.length]++;
+    const msg = `seed ${seed}`;
+    assert.ok(got.length >= 1 && got.length <= 3, msg);
+    for (let k = 1; k < got.length; k++) assert.ok(got[k - 1] < got[k], `${msg} increasing`);
+    const fail = (st) => st.kind === 'test_run' && st.post.test_outcome === 'failed';
+    const pass = (st) => st.kind === 'test_run' && st.post.test_outcome === 'passed';
+    const change = (st) => (st.kind === 'edit' && st.post.applied === true) || (st.kind !== 'read' && st.kind !== 'edit' && st.post.counts_as_change === true);
+    if (got.length === 3) {
+      assert.ok(fail(steps[got[0]]) && change(steps[got[1]]) && !pass(steps[got[1]]) && pass(steps[got[2]]), `${msg} three parts`);
+    } else if (got.length === 2) {
+      assert.ok(fail(steps[got[0]]) && change(steps[got[1]]) && pass(steps[got[1]]), `${msg} fix and rerun`);
+    } else {
+      assert.ok(change(steps[got[0]]) && pass(steps[got[0]]), `${msg} one part`);
+      assert.ok(!steps.slice(0, got[0]).some(fail), `${msg} no earlier failing test`);
+    }
   }
-  assert.ok(found > 20, `the generator reaches the non-null case (${found})`);
+  assert.ok(found[1] > 5 && found[2] > 5 && found[3] > 5, `the generator reaches every plan size (${JSON.stringify(found)})`);
+});
+
+test('a failing test, then one command that changes the code and passes: two parts', () => {
+  const s = sessionOf(fixture('change-by-command'));
+  const plan = stepperModel(s, null);
+  assert.deepEqual(plan.map((p) => p.label), ['1 The failing test', '2 The fix and rerun']);
+  assert.deepEqual(plan.map((p) => p.index), [2, 3]);
+  assert.deepEqual(storySteps(s), [2, 3]);
+  assert.deepEqual(stepperModel(s, 3).map((p) => p.current), [false, true]);
+});
+
+test('no earlier failing test: the change that passes is a one-part story', () => {
+  const s = sessionOf(patchEvents(fixture('change-by-command'), { 4: { exit_code: 0, test_outcome: 'passed' } }));
+  assert.deepEqual(stepperModel(s, null).map((p) => [p.label, p.index]), [['1 The fix and rerun', 3]]);
+});
+
+test('a plain edit then a passing test needs a failing test to have a story', () => {
+  const noFail = withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } });
+  assert.equal(storySteps(sessionOf(noFail)), null);
+});
+
+test('a failing test, a command change, then a separate passing run: three parts', () => {
+  const exp = fixture('change-by-command');
+  const events = exp.events.map((e) => (e.seq === 5 || e.seq === 6 ? { ...e, kind: 'command', is_test_run: false, test_outcome: null } : e));
+  const pre = { ...exp.events[2], seq: 90 };
+  const post = { ...exp.events[3], seq: 91, test_outcome: 'passed', exit_code: 0 };
+  const s = sessionOf({ ...exp, events: [...events, pre, post], pairings: [...exp.pairings, { pre_seq: 90, post_seq: 91 }] });
+  assert.deepEqual(stepperModel(s, null).map((p) => [p.label, p.index]), [['1 The failing test', 2], ['2 The edit', 3], ['3 The passing rerun', 6]]);
+  assert.equal(nextEditLink(s.steps, 2), 3, 'a failing test links to the next change, a command here');
+  assert.equal(nextRerunLink(s.steps, 3), 6, 'a command change links to the next test run');
+});
+
+test('a change that is itself a test run gets no rerun link; a failing test links to it as the change', () => {
+  const s = sessionOf(fixture('change-by-command'));
+  assert.equal(nextEditLink(s.steps, 2), 3);
+  assert.equal(nextRerunLink(s.steps, 3), null);
+});
+
+test('a masked failure counts as a failing test, an unknown outcome does not', () => {
+  const masked = sessionOf({ ...fixture('change-by-command'), verdict: { verdict: 'VERIFIED', findings: [] }, events: fixture('change-by-command').events.map((e) => (e.seq === 4 ? { ...e, exit_code: 0 } : e)) });
+  assert.deepEqual(storySteps(masked), [2, 3], 'outcome failed with exit code 0 still starts the story');
+  const unknown = sessionOf({ ...fixture('change-by-command'), events: fixture('change-by-command').events.map((e) => (e.seq === 4 ? { ...e, test_outcome: null } : e)) });
+  assert.deepEqual(storySteps(unknown), [3], 'only the one-part story is left');
 });
 
 test('stepperModel gives the three labelled parts and marks the selected one current', () => {
@@ -161,6 +206,6 @@ test('stepperModel gives the three labelled parts and marks the selected one cur
 });
 
 test('stepperModel is null when there is no stepper', () => {
-  assert.equal(stepperModel(sessionOf(withEvents({ 5: { exit_code: 0 } })), null), null);
+  assert.equal(stepperModel(sessionOf(withEvents({ 5: { exit_code: 0, test_outcome: 'passed' } })), null), null);
   assert.equal(stepperModel(null, null), null);
 });

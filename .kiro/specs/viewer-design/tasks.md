@@ -119,7 +119,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - **Validates: Properties 13 (shape, glyph, name) and 16**
   - _Requirements: 11.1, 11.2, 11.3, 11.4, 11.6, 11.8, 12.6, 12.7_
 
-- [ ] 11. Rows, facts, verdict line, story and navigation on outcomes and changes (pure)
+- [x] 11. Rows, facts, verdict line, story and navigation on outcomes and changes (pure)
   - Extend tests first: `rows.test.mjs` (chips for passed, failed, masked, null outcome, `changed 1 file`, `changed N files`, `changed files unavailable`, `unavailableFields` with `test_outcome`, the guard title; Property 8 updated), `verdict.test.mjs` (`changes` fact, outcome counts, `verifiedLine` with `same`), `story.test.mjs` (the three plans, the one-part plan, `nextEditLink`, `nextRerunLink`, Property 11 updated), `nav.test.mjs` (**Property 14**: `e` stops on Command_Changes).
   - Edit `rows.js`, `verdict.js`, `story.js` and `nav.js` to use `outcome.js`. `verdict.js` render shows the combined "also ran the tests" line.
   - **Validates: Properties 13 and 14**

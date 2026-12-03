@@ -1,6 +1,7 @@
 // Pure: row text, outcome chips and the unavailable rule for one Step (design.md,
 // "The unavailable rule" and "Row text and chips"). No DOM.
 import { field } from './steps.js';
+import { testOutcome, isCommandChange, changedFiles, changeCount } from './outcome.js';
 
 const TAGS = {
   prompt: 'PROMPT',
@@ -30,7 +31,7 @@ const KIND_LABELS = {
 // Fields Kiro (or Tell-Tale) could have sent, by kind. Kinds not listed have none.
 const EXPECTED = {
   command: ['command', 'exit_code'],
-  test_run: ['command', 'exit_code'],
+  test_run: ['command', 'test_outcome'],
   edit: ['path'],
   read: ['path'],
   guard: ['message'],
@@ -71,13 +72,18 @@ export function firstSentence(text) {
   return m ? line.slice(0, m.index + 1) : line;
 }
 
+// A result (`exit_code`, `test_outcome`) is expected only once the step has a result event.
+// The file list is expected of a command the recorder counted as a change.
 export function isExpected(step, name) {
+  if (name === 'changed_files') return isCommandChange(step);
   if (!(EXPECTED[step.kind] ?? []).includes(name)) return false;
-  return name === 'exit_code' ? Boolean(step.post) : true;
+  return name === 'exit_code' || name === 'test_outcome' ? Boolean(step.post) : true;
 }
 
 export function unavailableFields(step) {
-  return (EXPECTED[step.kind] ?? []).filter((name) => isExpected(step, name) && field(step, name) === null);
+  const names = (EXPECTED[step.kind] ?? []).filter((name) => isExpected(step, name) && field(step, name) === null);
+  if (isExpected(step, 'changed_files') && (changedFiles(step) ?? []).length === 0) names.push('changed_files');
+  return names;
 }
 
 export function primaryText(step, projectDir) {
@@ -111,21 +117,33 @@ export function primaryText(step, projectDir) {
 
 const chip = (text, tone, unavailable = false) => ({ text, tone, unavailable });
 
+function outcomeChip(step, exit) {
+  const outcome = testOutcome(step);
+  if (outcome === 'passed') return chip('passed', 'ok');
+  if (outcome === 'failed') return chip(typeof exit === 'number' && exit !== 0 ? `failed (exit ${exit})` : 'failed', 'bad');
+  return step.post ? chip('result unavailable', 'muted', true) : null;
+}
+
+// The outcome chip, then the change chip, then the rest.
 export function chipsFor(step) {
   if (step.unpaired === 'pre') return [chip('no result recorded', 'muted')];
   const chips = [];
   const exit = field(step, 'exit_code');
-  if (step.kind === 'test_run' || step.kind === 'command') {
-    if (exit !== null) {
-      if (step.kind === 'test_run') chips.push(exit === 0 ? chip('passed', 'ok') : chip(`failed (exit ${exit})`, 'bad'));
-      else chips.push(chip(`exit ${exit}`, exit === 0 ? 'ok' : 'bad'));
-    } else if (step.post) {
-      chips.push(chip('exit unavailable', 'muted', true));
-    }
-    if (step.kind === 'test_run' && field(step, 'is_cached') === true) chips.push(chip('cached', 'neutral'));
+  if (step.kind === 'test_run') {
+    const c = outcomeChip(step, exit);
+    if (c) chips.push(c);
+  } else if (step.kind === 'command') {
+    if (exit !== null) chips.push(chip(`exit ${exit}`, exit === 0 ? 'ok' : 'bad'));
+    else if (step.post) chips.push(chip('exit unavailable', 'muted', true));
   } else if (step.kind === 'edit') {
     chips.push(field(step, 'applied') === true ? chip('applied', 'edit') : chip('cancelled', 'muted'));
   }
+  if (isCommandChange(step)) {
+    const files = changedFiles(step);
+    const known = files !== null && files.length > 0;
+    chips.push(chip(changeCount(files), known ? 'edit' : 'muted', !known));
+  }
+  if (step.kind === 'test_run' && field(step, 'is_cached') === true) chips.push(chip('cached', 'neutral'));
   if (step.unpaired === 'post') chips.push(chip('no start recorded', 'muted'));
   return chips;
 }
