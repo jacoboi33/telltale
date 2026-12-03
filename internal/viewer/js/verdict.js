@@ -165,6 +165,29 @@ export function noticesModel(session, hostname) {
   return { warning: placement === 'top' ? NOT_SANITIZED : null, footer };
 }
 
+function evidenceEntry(session, seq) {
+  const stepIndex = session.evidence.get(seq);
+  if (stepIndex === undefined) return { seq, stepIndex: null, stepNumber: null, label: NOT_IN_EXPORT, missing: NOT_IN_EXPORT };
+  const stepNumber = stepsOf(session)[stepIndex]?.stepNumber ?? stepIndex + 1;
+  return { seq, stepIndex, stepNumber, label: `step ${stepNumber}`, missing: null };
+}
+
+/**
+ * What a finding card shows as evidence: one entry per distinct step, in the order of the
+ * cited seqs, and one entry for all the seqs that are in no step. A person reads step numbers.
+ */
+function evidenceLinks(session, seqs) {
+  const seen = new Set();
+  const links = [];
+  for (const seq of seqs) {
+    const { stepIndex, stepNumber, label, missing } = evidenceEntry(session, seq);
+    if (seen.has(label)) continue;
+    seen.add(label);
+    links.push({ stepIndex, stepNumber, label, missing });
+  }
+  return links;
+}
+
 export function verdictModel(session, activeFindingIndex) {
   const exp = session.export;
   const label = exp.verdict.verdict;
@@ -176,12 +199,8 @@ export function verdictModel(session, activeFindingIndex) {
     explanation: f.explanation,
     active: activeFindingIndex === i,
     severityClass: SEVERITY_CLASSES.includes(f.severity) ? f.severity : 'unknown',
-    evidence: evidenceOf(f).map((seq) => {
-      const stepIndex = session.evidence.get(seq);
-      return stepIndex === undefined
-        ? { seq, stepIndex: null, missing: NOT_IN_EXPORT }
-        : { seq, stepIndex, missing: null };
-    }),
+    evidence: evidenceOf(f).map((seq) => evidenceEntry(session, seq)),
+    evidenceLinks: evidenceLinks(session, evidenceOf(f)),
   }));
   const verified = label === 'VERIFIED' ? verifiedLine(session) : null;
   return {
@@ -288,10 +307,8 @@ function factNode(f) {
 }
 
 function evidenceNode(findingNumber, ev) {
-  if (ev.stepIndex === null) {
-    return h('span', 'evidence-missing', `seq ${ev.seq}: ${ev.missing}`);
-  }
-  return button('evidence-link', `seq ${ev.seq}`, () => handlers.onEvidence(findingNumber, ev.stepIndex));
+  if (ev.stepIndex === null) return h('span', 'evidence-missing', ev.missing);
+  return button('evidence-link', ev.label, () => handlers.onEvidence(findingNumber, ev.stepIndex));
 }
 
 function findingItem(f) {
@@ -304,9 +321,9 @@ function findingItem(f) {
     h('span', `chip chip--severity chip--${f.severityClass}`, f.severity ?? 'unavailable'),
   );
   li.append(head, h('p', 'finding-explanation', f.explanation ?? 'unavailable'));
-  if (f.evidence.length > 0) {
+  if (f.evidenceLinks.length > 0) {
     const ev = h('p', 'finding-evidence', 'Evidence: ');
-    f.evidence.forEach((e, i) => {
+    f.evidenceLinks.forEach((e, i) => {
       if (i > 0) ev.append(', ');
       ev.append(evidenceNode(f.number, e));
     });

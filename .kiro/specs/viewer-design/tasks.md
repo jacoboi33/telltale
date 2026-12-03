@@ -125,7 +125,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - **Validates: Properties 13 and 14**
   - _Requirements: 11.1, 11.3, 11.4, 11.7, 11.9, 12.1, 12.2, 12.3, 12.4, 12.8, 12.9_
 
-- [ ] 12. Step numbers for people
+- [x] 12. Step numbers for people
   - Extend `verdict.test.mjs` first: evidence entries carry `stepNumber` and `label`; a finding that cites seqs 5 and 6 of one Step shows one link; a seq in no Step is `event not in this export`; **Property 18**.
   - Edit `verdict.js` (model and `evidenceNode`) to show "Evidence: step N". Search every DOM module for `seq`, `title` and `aria-label` and confirm that only Record_Details shows a seq; add a static test in `safety.test.mjs` that fails when a DOM module other than `detail.js` builds visible text with `seq`.
   - _Requirements: 13.1, 13.2, 13.3, 13.4_

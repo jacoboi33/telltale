@@ -57,6 +57,15 @@ test('the checker accepts the allowed forms', () => {
   for (const text of ok) assert.deepEqual(violations(text), [], text);
 });
 
+// A person reads step numbers. A seq in a string that is shown is a bug; `detail.js` may name
+// one inside the "Record details" disclosure, which is the only place for it.
+const SEQ_TEXT = /['"`][^'"`\n]*\bseq\s*(?:\$\{|\d|:)/;
+
+test('the seq check flags a shown seq and accepts a plain code use', () => {
+  for (const bad of ['`seq ${n}`', "'seq 5'", '"seq: " + n', '`Evidence: seq ${q}`']) assert.match(bad, SEQ_TEXT, bad);
+  for (const ok of ['const seq = 5;', 'e.seq === 5', 'map.get(seq)', "`step ${n}`", 'seqs.includes(5)', 'const x = { seq, stepIndex };']) assert.doesNotMatch(ok, SEQ_TEXT, ok);
+});
+
 const jsDir = path('js/');
 const files = [
   ...readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => `js/${f}`),
@@ -90,3 +99,11 @@ test('docs/viewer-checklist.md covers every required area', () => {
   ];
   for (const re of topics) assert.match(doc, re);
 });
+
+// `validate.js` is excluded: its error messages describe a broken file by its own records
+// ("events[1] has seq 1 after seq 2"), and Requirement 10.8 keeps those messages as they were.
+for (const f of files.filter((x) => x.startsWith('js/') && x !== 'js/detail.js' && x !== 'js/validate.js')) {
+  test(`${f} shows no seq number`, () => {
+    assert.doesNotMatch(readFileSync(path(f), 'utf8'), SEQ_TEXT);
+  });
+}

@@ -236,8 +236,8 @@
         "severity": "error",
         "explanation": "A test run has no recorded result, so it is not known whether it came after the last change.",
         "evidence": [
-          6,
-          7
+          5,
+          6
         ]
       },
       {
@@ -245,8 +245,8 @@
         "severity": "note",
         "explanation": "A command changed files that Tell-Tale could not list.",
         "evidence": [
-          4,
-          5
+          3,
+          4
         ]
       }
     ]

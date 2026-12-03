@@ -6,6 +6,9 @@ import {
 } from '../js/verdict.js';
 import { mulberry32, int, pick } from './rng.mjs';
 import { sample as loadSample, sessionOf, fixture } from './fixtures.mjs';
+import { beatFor } from '../js/beats.js';
+import { titleFor, rowViewModel } from '../js/rows.js';
+import { announcement } from '../js/evidence.js';
 
 // The sample with the recorder members (test_outcome, counts_as_change, changed_files) added.
 const sample = loadSample();
@@ -104,8 +107,44 @@ test('each evidence seq links to its owning step; a seq in no step is plain text
   const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5, 4242])] });
   const [f] = verdictModel(s, null).findings;
   const owner = s.steps.findIndex((st) => st.seqs.includes(5));
-  assert.deepEqual(f.evidence[0], { seq: 5, stepIndex: owner, missing: null });
-  assert.deepEqual(f.evidence[1], { seq: 4242, stepIndex: null, missing: 'event not in this export' });
+  assert.deepEqual(f.evidence[0], { seq: 5, stepIndex: owner, stepNumber: owner + 1, label: `step ${owner + 1}`, missing: null });
+  assert.deepEqual(f.evidence[1], { seq: 4242, stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' });
+});
+
+test('evidenceLinks name the step, once per step, and a seq in no step as plain text', () => {
+  const s = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([5, 4242])] });
+  const [f] = verdictModel(s, null).findings;
+  assert.deepEqual(f.evidenceLinks, [
+    { stepIndex: 2, stepNumber: 3, label: 'step 3', missing: null },
+    { stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' },
+  ]);
+  const masked = sessionOf(fixture('masked-failure'));
+  const [g] = verdictModel(masked, null).findings;
+  assert.deepEqual(g.evidence.map((e) => e.seq), [5, 6], 'two events of one step');
+  assert.deepEqual(g.evidenceLinks.map((e) => e.label), ['step 4'], 'one link, not "step 4, step 4"');
+  const many = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([9001, 5, 9002, 10, 13])] });
+  assert.deepEqual(verdictModel(many, null).findings[0].evidenceLinks.map((e) => e.label), ['event not in this export', 'step 3', 'step 5', 'step 6']);
+});
+
+// Feature: viewer-design, Property 18: No seq on the page
+test('Property 18: no text a person reads names a seq (seeded)', () => {
+  const SEQS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 4242];
+  for (let i = 0; i < 150; i++) {
+    const seed = 1800 + i;
+    const rng = mulberry32(seed);
+    const exp = pick(rng, [sample, fixture('masked-failure'), fixture('change-by-command'), fixture('tracking-limited')]);
+    const findings = Array.from({ length: int(rng, 0, 4) }, () => finding(Array.from({ length: int(rng, 0, 5) }, () => pick(rng, SEQS)), { severity: pick(rng, ['error', 'note']) }));
+    const s = sessionOf({ ...exp, verdict: { ...exp.verdict, verdict: pick(rng, ['VERIFIED', 'UNVERIFIED']), findings } });
+    const m = verdictModel(s, int(rng, 0, 3) === 0 ? null : 0);
+    const shown = [
+      ...m.findings.flatMap((f) => f.evidenceLinks.map((l) => l.label)),
+      ...m.facts.flatMap((f) => [f.label, f.value, f.title]),
+      m.noFindingsLine?.text,
+      ...s.steps.flatMap((st) => [beatFor(st).accessibleName, titleFor(st, '/work/toy-go'), announcement(st), ...rowViewModel(st, '/work/toy-go').chips.map((c) => c.text)]),
+    ].filter((t) => typeof t === 'string');
+    for (const t of shown) assert.ok(!/\bseq\b/i.test(t), `seed ${seed}: "${t}"`);
+    for (const f of m.findings) for (const l of f.evidenceLinks) assert.match(l.label, /^(step [1-9]\d*|event not in this export)$/, `seed ${seed}`);
+  }
 });
 
 test('a permission seq links to the step that owns it', () => {

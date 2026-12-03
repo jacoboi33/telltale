@@ -299,8 +299,8 @@
         "severity": "error",
         "explanation": "The last test run failed: its output shows failing tests although the exit code was 0.",
         "evidence": [
-          6,
-          7
+          5,
+          6
         ]
       }
     ]
