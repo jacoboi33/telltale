@@ -164,7 +164,7 @@
   - **Requirements:** REQ-13 (AC 75-77)
   - **Done when:** `go test ./...` passes.
 
-- [ ] 25. Order inside one command
+- [x] 25. Order inside one command
   - Tests first: the segment splitter (single and double quotes, backslash, the three operators and newline, pipes stay, `||` against `|`, empty segments dropped, unbalanced quote); a command that changed files and ran tests as its last segment is covered and can be `VERIFIED`; as a non-last segment it gives `TEST_ORDER_UNKNOWN` and `UNVERIFIED`; a later passing test run resolves it; a command that is only a test run and changed files does not count as a change, unless a snapshot gap precedes it.
   - **Requirements:** REQ-14 (AC 78-82)
   - **Done when:** `go test ./...` passes.

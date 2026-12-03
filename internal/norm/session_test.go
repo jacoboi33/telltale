@@ -1,6 +1,7 @@
 package norm
 
 import (
+	"encoding/json"
 	"fmt"
 	"reflect"
 	"testing"
@@ -23,7 +24,8 @@ func sev(seq int, hook string, tool, input, response, tree *string) store.Event 
 }
 
 func bashPost(seq int, cmd, tree string) store.Event {
-	return sev(seq, "PostToolUse", sp("execute_bash"), sp(`{"command":"`+cmd+`"}`), sp("Output:\n\n\nExit Code: 0"), treePtr(tree))
+	input, _ := json.Marshal(map[string]string{"command": cmd})
+	return sev(seq, "PostToolUse", sp("execute_bash"), sp(string(input)), sp("Output:\n\n\nExit Code: 0"), treePtr(tree))
 }
 
 func treePtr(s string) *string {
@@ -194,5 +196,79 @@ func TestClassifySessionSortsBySeqAndKeepsInputOrder(t *testing.T) {
 func TestIsChange(t *testing.T) {
 	if !IsChange(NormEvent{Applied: true}) || !IsChange(NormEvent{CountsAsChange: true}) || IsChange(NormEvent{}) {
 		t.Error("IsChange is Applied || CountsAsChange")
+	}
+}
+
+// changeKinds classifies a session of: a clean snapshot, then one command whose
+// snapshot shows mathx/median.go changed.
+func changeKinds(cmd string) NormEvent {
+	out := session(
+		sev(1, "SessionStart", nil, nil, nil, sp(cleanTree)),
+		bashPost(2, cmd, modTree(333)),
+	)
+	return out[1]
+}
+
+func TestClassifySessionOrderInsideOneCommand(t *testing.T) {
+	tests := []struct {
+		name         string
+		cmd          string
+		counts       bool
+		orderUnknown bool
+	}{
+		{"sed then tests: tests last", "sed -i x f && go test ./...", true, false},
+		{"sed, tests and a pipe: the pipe stays in the segment", "sed -i x f && go test ./... 2>&1 | tail -5", true, false},
+		{"tests then sed: tests not last", "go test ./... && sed -i x f", true, true},
+		{"tests, sed, tests: the last test segment is last", "go test ./... ; sed -i x f ; go test ./...", true, false},
+		{"tests then cat", "go test ./... 2>&1 | head -30; cat f", true, true},
+		{"sed, tests, then echo", "sed -i x f && go test ./... && echo done", true, true},
+		{"newline separates commands", "sed -i x f\ngo test ./...", true, false},
+		{"newline, tests first", "go test ./...\nsed -i x f", true, true},
+		{"cd and tests", "cd mathx && go test ./...", true, false},
+		{"not a test run at all", "sed -i x f", true, false},
+		{"only a test run: artefacts", "go test -coverprofile=c.out ./...", false, false},
+		{"only a test run with a pipe: artefacts", "go test ./... 2>&1 | tail -5", false, false},
+		{"make test alone: artefacts", "make test", false, false},
+	}
+	for _, tc := range tests {
+		n := changeKinds(tc.cmd)
+		if n.CountsAsChange != tc.counts || n.OrderUnknown != tc.orderUnknown {
+			t.Errorf("%s: %q CountsAsChange=%v OrderUnknown=%v, want %v %v", tc.name, tc.cmd, n.CountsAsChange, n.OrderUnknown, tc.counts, tc.orderUnknown)
+		}
+		if len(n.ChangedFiles) != 1 {
+			t.Errorf("%s: changed_files still lists what differs, got %v", tc.name, n.ChangedFiles)
+		}
+	}
+}
+
+// After a gap of events with no snapshot, a test run that changed files cannot be shown to
+// have only left artefacts, so the files count as a change.
+func TestClassifySessionTestRunAfterASnapshotGapCountsAsAChange(t *testing.T) {
+	out := session(
+		sev(1, "SessionStart", nil, nil, nil, sp(cleanTree)),
+		bashPost(2, "sed -i x f", ""), // snapshot lost
+		bashPost(3, "go test ./...", modTree(333)),
+	)
+	if !out[2].CountsAsChange {
+		t.Errorf("after a gap: %+v", out[2])
+	}
+	// Events that take no snapshot are not a gap.
+	out = session(
+		sev(1, "SessionStart", nil, nil, nil, sp(cleanTree)),
+		sev(2, "PreToolUse", sp("execute_bash"), sp(`{"command":"go test ./..."}`), nil, nil),
+		sev(3, "PermissionRequest", sp("execute_bash"), sp(`{"command":"go test ./..."}`), nil, nil),
+		bashPost(4, "go test ./...", modTree(333)),
+	)
+	if out[3].CountsAsChange {
+		t.Errorf("Pre and Permission events are not a gap: %+v", out[3])
+	}
+}
+
+func TestSegmentsOfUnknownCommandCountAsChange(t *testing.T) {
+	// A command with no command string cannot be shown to be a test run.
+	in := sev(2, "PostToolUse", sp("execute_bash"), sp(`{}`), sp("x"), sp(modTree(1)))
+	out := session(sev(1, "SessionStart", nil, nil, nil, sp(cleanTree)), in)
+	if !out[1].CountsAsChange || out[1].OrderUnknown {
+		t.Errorf("%+v", out[1])
 	}
 }

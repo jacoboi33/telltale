@@ -57,13 +57,56 @@ func ClassifySession(events []store.Event) []NormEvent {
 			sort.Strings(paths)
 			n.ChangedFiles = paths
 			if n.HookEventName == "PostToolUse" && n.Classification == ClassCommand {
-				fresh := withoutEdited(paths, out[prevAt+1:i])
-				n.CountsAsChange = len(fresh) > 0
+				if fresh := withoutEdited(paths, out[prevAt+1:i]); len(fresh) > 0 {
+					classifyCommandChange(n, noGap(out[prevAt+1:i]))
+				}
 			}
 		}
 		prev, prevAt = cur, i
 	}
 	return out
+}
+
+// noGap reports whether every event that takes a snapshot between two
+// snapshots is absent, so the later snapshot follows the earlier one directly.
+func noGap(between []NormEvent) bool {
+	for _, e := range between {
+		if TakesSnapshot(e.HookEventName) {
+			return false
+		}
+	}
+	return true
+}
+
+// classifyCommandChange decides how a command whose snapshot shows changed
+// files counts, from its segments (SplitSegments):
+//
+//   - not a test run: a change;
+//   - only a test run (one segment): its files are test artefacts, such as
+//     coverage files and caches, and are not a change, provided its snapshot
+//     directly follows the previous one (otherwise nothing shows the files
+//     came from the test, and they count);
+//   - several segments with the test run last: a change, and the tests ran
+//     after it, so they cover it;
+//   - several segments with the test run earlier: a change, and OrderUnknown.
+func classifyCommandChange(n *NormEvent, adjacent bool) {
+	if !n.IsTestRun || n.Command == nil {
+		n.CountsAsChange = true
+		return
+	}
+	segs := SplitSegments(*n.Command)
+	if len(segs) <= 1 {
+		n.CountsAsChange = !adjacent
+		return
+	}
+	n.CountsAsChange = true
+	last := -1
+	for i, s := range segs {
+		if IsTestRun(s, DefaultTestPatterns) {
+			last = i
+		}
+	}
+	n.OrderUnknown = last != len(segs)-1
 }
 
 // withoutEdited drops the paths that an applied edit in between touched, so a

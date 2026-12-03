@@ -806,11 +806,13 @@ For a `PostToolUse` command that `ClassifySession` found to have changed files:
 | several | last segment | `CountsAsChange` true; the test run covers it (same `seq`) |
 | several | an earlier segment | `CountsAsChange` true and `OrderUnknown` true |
 
-In `rules`, every event has a position: `2*seq` for tests and for changes, and `2*seq+1` for an `OrderUnknown` change, so the change sorts after its own test run and before any later event. `EDIT_AFTER_LAST_TEST`, `TEST_RESULT_UNAVAILABLE` and `VERIFIED` compare positions. `EDIT_AFTER_LAST_TEST` ignores `OrderUnknown` changes, which `TEST_ORDER_UNKNOWN` reports. `TEST_ORDER_UNKNOWN` fires for the last `OrderUnknown` change when no test run follows it, so a later test run resolves it: that run is judged on its own result. Its evidence is the command's `seq`. A session with a change in a command whose test was not last, and no test run anywhere else, gets `TEST_ORDER_UNKNOWN` and not `NO_TEST_RUN`, because a test did run.
+In `rules`, a test run sits at `2*seq` (`testPos`) and a change at `2*seq` too (`changePos`), except an `OrderUnknown` change, which sits at `2*seq+1`: it sorts after its own test run and before any later event, so that run does not cover it. `EDIT_AFTER_LAST_TEST` and `TEST_RESULT_UNAVAILABLE` compare these positions. `EDIT_AFTER_LAST_TEST` skips `OrderUnknown` changes, which `TEST_ORDER_UNKNOWN` reports. `TEST_ORDER_UNKNOWN` fires for the last `OrderUnknown` change when no test run follows its command, so a later test run resolves it and is judged on its own result; its evidence is the command's `seq`. A session whose only test run is the one in the `OrderUnknown` command gets `TEST_ORDER_UNKNOWN` and not `NO_TEST_RUN`, because a test did run. If that command's tests also failed, `LAST_TEST_FAILED` fires as well.
+
+The `VERIFIED` summary names the last test run: `norm.TestSegment` returns the last segment of its command that matches a test pattern, cut to 80 characters (79 and an ellipsis). For `sed ... && go test ./... 2>&1` that is `go test ./... 2>&1`; a pipe stays in the segment.
 
 ### 26. Wording (task 26)
 
-`NO_CHANGES` reads "Tell-Tale saw no file change in this session." `VERIFIED` names the run: "The last change was followed by a passing test run: <segment> (step N)." The segment is the last segment of the command that matches a test pattern, shortened to 80 characters. `CHANGE_TRACKING_LIMITED` (note, empty evidence) is added last when no event of the session has `HasTree`. Because a note never changes a label, the P5, P6, P9 and P11 properties hold unchanged.
+`NO_CHANGES` reads "Tell-Tale saw no file change in this session." `VERIFIED` names the run, as task 25 describes: "The last change was followed by a passing test run: <segment> (step N)." `CHANGE_TRACKING_LIMITED` (note, empty evidence) is added last when no event of the session has `HasTree`. Because a note never changes a label, the P5, P6, P9 and P11 properties hold unchanged.
 
 The old known limit, that shell edits are not seen, now applies only outside a git work tree, or when every capture of the session failed. The note says so in the verdict.
 

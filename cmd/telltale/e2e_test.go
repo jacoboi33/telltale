@@ -58,14 +58,17 @@ func TestE2E(t *testing.T) {
 		// outcome is the expected export test_outcome per seq, as JSON; seqs not
 		// listed must be null.
 		outcome map[int]string
+		// summary is the expected verdict summary; "" is not checked.
+		summary string
 	}{
-		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil, map[int]string{5: `"failed"`, 13: `"passed"`}},
+		{"median-fix", "median-fix.hooks.jsonl", 0, "VERIFIED", nil, nil, map[int]string{5: `"failed"`, 13: `"passed"`},
+			"The last change was followed by a passing test run: go test ./... (step 13)."},
 		// The first go test after the edit is a Go cache hit, which is a note.
-		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}},
+		{"stop-exit1 full", "stop-exit1-continues.hooks.jsonl", 0, "VERIFIED", []string{"CACHED_TEST_RESULT"}, nil, map[int]string{11: `"passed"`, 14: `"passed"`}, ""},
 		// Lines 1-8: the edit (seq 7) and the Stop (seq 8), before any test.
-		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil},
-		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil},
-		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil, nil},
+		{"stop-exit1 through Stop", "stop-exit1-continues.hooks.jsonl", 8, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil, ""},
+		{"stop-exit2", "stop-exit2-ignored.hooks.jsonl", 0, "UNVERIFIED", []string{"NO_TEST_RUN"}, nil, nil, ""},
+		{"edit-cancelled", "edit-cancelled.hooks.jsonl", 0, "NO_CHANGES", nil, nil, nil, ""},
 		// Kiro fixed the bug with sed -i, no edit tool. The snapshots in the fixture
 		// show mathx/median.go changed by the command at seq 6, which also ran the
 		// tests as its last segment. The first test run exited 0 because cat ran
@@ -73,7 +76,8 @@ func TestE2E(t *testing.T) {
 		// finding is the warning that this command was never run again as it was.
 		{"live-sed-fix", "live-sed-fix.hooks.jsonl", 0, "VERIFIED", []string{"FAILED_COMMAND_NOT_RERUN"},
 			map[int]string{1: "null", 2: "[]", 3: "null", 4: "[]", 5: "null", 6: `["mathx/median.go"]`, 7: "[]", 8: "null"},
-			map[int]string{4: `"failed"`, 6: `"passed"`}},
+			map[int]string{4: `"failed"`, 6: `"passed"`},
+			"The last change was followed by a passing test run: go test ./... 2>&1 (step 6)."},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -96,6 +100,9 @@ func TestE2E(t *testing.T) {
 			}
 			if v.Verdict != c.verdict {
 				t.Errorf("verdict = %s, want %s (%+v)", v.Verdict, c.verdict, v.Findings)
+			}
+			if c.summary != "" && v.Summary != c.summary {
+				t.Errorf("summary = %q, want %q", v.Summary, c.summary)
 			}
 			wantCode := 0
 			if c.verdict == "UNVERIFIED" {

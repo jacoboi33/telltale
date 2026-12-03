@@ -1,7 +1,11 @@
 // Package rules applies the fixed verdict rules to a session. It is pure: no I/O.
 package rules
 
-import "github.com/jacoboi33/telltale/internal/norm"
+import (
+	"fmt"
+
+	"github.com/jacoboi33/telltale/internal/norm"
+)
 
 // VerdictLabel is the overall outcome of a session.
 type VerdictLabel string
@@ -59,6 +63,7 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 	}
 	add(noTestRun(f))
 	add(editAfterLastTest(f))
+	add(testOrderUnknown(f))
 	add(lastTestFailed(f))
 	add(testResultUnavailable(f))
 	v.Findings = append(v.Findings, failedCommandNotRerun(f)...)
@@ -77,7 +82,21 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 			}
 		}
 		v.Label = Verified
-		v.Summary = "The last change was followed by a passing test run."
+		v.Summary = verifiedSummary(f)
 	}
 	return v
+}
+
+// verifiedSummary names the passing test run the verdict rests on: the last
+// test run, by the segment of its command that runs the tests.
+func verifiedSummary(f facts) string {
+	t := f.lastTest()
+	seg := ""
+	if t.Command != nil {
+		seg = norm.TestSegment(*t.Command)
+	}
+	if seg == "" {
+		return fmt.Sprintf("The last change was followed by a passing test run (step %d).", t.Seq)
+	}
+	return fmt.Sprintf("The last change was followed by a passing test run: %s (step %d).", seg, t.Seq)
 }

@@ -85,6 +85,10 @@ type NormEvent struct {
 	// CountsAsChange is true for a PostToolUse command that changed files, the
 	// same as an applied edit does. Set by ClassifySession.
 	CountsAsChange bool
+	// OrderUnknown is true for a change made by a command that also ran tests
+	// where the tests were not its last segment, so nothing shows they saw the
+	// final change. Set by ClassifySession.
+	OrderUnknown bool
 }
 
 // IsEdit reports whether a tool name is an edit tool. Only the tool name is

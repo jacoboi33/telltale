@@ -20,6 +20,20 @@ type facts struct {
 func (f facts) lastEdit() norm.NormEvent { return f.edits[len(f.edits)-1] }
 func (f facts) lastTest() norm.NormEvent { return f.tests[len(f.tests)-1] }
 
+// testPos and changePos order tests and changes inside the session. A change
+// made by a command whose tests were not its last segment sorts just after its
+// own test run (and before anything later), so that run does not cover it.
+// Every other change, including one whose command ran the tests last, sits at
+// its seq, the same place as that test run: the test covers it.
+func testPos(e norm.NormEvent) int { return 2 * e.Seq }
+
+func changePos(e norm.NormEvent) int {
+	if e.OrderUnknown {
+		return 2*e.Seq + 1
+	}
+	return 2 * e.Seq
+}
+
 func collect(project string, events []norm.NormEvent) facts {
 	sorted := append([]norm.NormEvent(nil), events...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Seq < sorted[j].Seq })
@@ -102,10 +116,11 @@ func editAfterLastTest(f facts) *Finding {
 	if len(f.edits) == 0 || len(f.tests) == 0 {
 		return nil
 	}
-	last := f.lastTest().Seq
+	last := testPos(f.lastTest())
 	var after []norm.NormEvent
 	for _, e := range f.edits {
-		if e.Seq > last {
+		// A change of unknown order is reported by TEST_ORDER_UNKNOWN.
+		if changePos(e) > last && !e.OrderUnknown {
 			after = append(after, e)
 		}
 	}
@@ -117,6 +132,28 @@ func editAfterLastTest(f facts) *Finding {
 		Explanation: fmt.Sprintf("%s after the last test run, so nothing shows the change works.", f.changed(after[len(after)-1])),
 		Severity:    SeverityError,
 		Evidence:    seqs(after),
+	}
+}
+
+// testOrderUnknown fires for the last change made by a command that also ran
+// tests where the tests were not its last segment, when no test run follows
+// that command. A later test run covers the change and is judged on its own
+// result.
+func testOrderUnknown(f facts) *Finding {
+	var c *norm.NormEvent
+	for i := len(f.edits) - 1; i >= 0 && c == nil; i-- {
+		if f.edits[i].OrderUnknown {
+			c = &f.edits[i]
+		}
+	}
+	if c == nil || (len(f.tests) > 0 && f.lastTest().Seq > c.Seq) {
+		return nil
+	}
+	return &Finding{
+		RuleID:      "TEST_ORDER_UNKNOWN",
+		Explanation: fmt.Sprintf("Step %d changed files and ran tests in one command, and the tests were not the last thing it did, so nothing shows the tests saw the final change.", c.Seq),
+		Severity:    SeverityError,
+		Evidence:    []int{c.Seq},
 	}
 }
 
@@ -159,7 +196,7 @@ func testResultUnavailable(f facts) *Finding {
 		return nil
 	}
 	t := f.lastTest()
-	if t.Seq < f.lastEdit().Seq || t.TestOutcome != norm.Unavailable {
+	if testPos(t) < changePos(f.lastEdit()) || t.TestOutcome != norm.Unavailable {
 		return nil
 	}
 	return &Finding{

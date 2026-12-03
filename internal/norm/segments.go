@@ -96,3 +96,19 @@ func PipeStages(segment string) []string {
 	}
 	return append(stages, strings.TrimSpace(cur.String()))
 }
+
+// TestSegment returns the last segment of command that matches a test pattern,
+// shortened to 80 characters, for showing a person which test run it was. It
+// is "" when no segment matches.
+func TestSegment(command string) string {
+	var found string
+	for _, s := range SplitSegments(command) {
+		if IsTestRun(s, DefaultTestPatterns) {
+			found = s
+		}
+	}
+	if r := []rune(found); len(r) > 80 {
+		return string(r[:79]) + "…"
+	}
+	return found
+}

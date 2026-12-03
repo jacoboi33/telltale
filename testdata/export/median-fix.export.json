@@ -337,7 +337,7 @@
   "verdict": {
     "verdict": "VERIFIED",
     "session_id": "sess_bb0504ed-2ad3-411d-8b1f-5a0d25ba9221",
-    "summary": "The last change was followed by a passing test run.",
+    "summary": "The last change was followed by a passing test run: go test ./... (step 13).",
     "findings": []
   }
 }

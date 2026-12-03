@@ -148,7 +148,7 @@ func TestSeverities(t *testing.T) {
 
 func TestSummaries(t *testing.T) {
 	v := RunVerdict("s", []norm.NormEvent{edit(1), passTest(2)}, nil)
-	if v.Summary != "The last change was followed by a passing test run." {
+	if v.Summary != "The last change was followed by a passing test run: go test ./... (step 2)." {
 		t.Errorf("verified summary = %q", v.Summary)
 	}
 	v = RunVerdict("s", nil, nil)
