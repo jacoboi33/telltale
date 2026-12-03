@@ -450,7 +450,7 @@ function othersNode(m) {
   return wrap;
 }
 
-function noFindingsNode(line) {
+export function noFindingsNode(line) {
   const p = h('p', 'no-findings');
   if (line.links === null) {
     p.textContent = line.text;

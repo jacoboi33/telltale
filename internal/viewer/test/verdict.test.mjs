@@ -538,3 +538,58 @@ test('the guard fact says how often the guard spoke, and only when it did', () =
 test('the test run fact keeps its counts for a long session', () => {
   assert.match(factsModel(sessionOf(sample)).find((f) => f.key === 'tests').value, /^\d+ \(\d+ passed, \d+ failed\)(, \d+ unknown)?$/);
 });
+
+// ---- The "No findings" line reads as a sentence (viewer-design task 35) ----
+import { readFileSync } from 'node:fs';
+import { noFindingsNode } from '../js/verdict.js';
+
+// A fake DOM that keeps strings and elements as children, like a real one, and reads
+// textContent as the children's text in order.
+function fakeDocument() {
+  const make = (tag) => ({
+    tag, className: '', children: [], attrs: {},
+    set textContent(v) { this.children = [String(v)]; },
+    get textContent() { return this.children.map((c) => (typeof c === 'string' ? c : c.textContent)).join(''); },
+    append(...nodes) { this.children.push(...nodes); },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    addEventListener() {},
+  });
+  return { createElement: make };
+}
+
+function lineText(exp) {
+  globalThis.document = fakeDocument();
+  const m = verdictModel(sessionOf(exp), null);
+  if (m.noFindingsLine === null) return null;
+  const node = noFindingsNode(m.noFindingsLine);
+  return { text: node.textContent, links: node.children.filter((c) => typeof c !== 'string') };
+}
+const sampleFile = (n) => JSON.parse(readFileSync(new URL(`../sample/${n}.export.json`, import.meta.url), 'utf8'));
+
+test('the "No findings" line has no space inside the parentheses or before the full stop', () => {
+  for (const name of ['proven', 'caught']) {
+    const { text } = lineText(sampleFile(name));
+    assert.doesNotMatch(text, /\( |\s\)|\s\./, `${name}: ${text}`);
+    assert.match(text, /^No findings\. The (last )?change \(step \d+\)/);
+  }
+  assert.equal(lineText(sampleFile('proven')).text, 'No findings. The last change (step 4) also ran the tests, and they passed.');
+  assert.equal(lineText(sampleFile('caught')).text, 'No findings. The change (step 4) was caught: Tell-Tale spoke at step 6, and the tests passed at step 7.');
+  assert.equal(lineText(sampleFile('untested')), null, 'the session with a finding has no such line');
+});
+
+test('the "No findings" line of a change that ran its own tests ends "they passed." with no stray space', () => {
+  const { text } = lineText(fixture('change-by-command'));
+  assert.doesNotMatch(text, /\( |\s\)|\s\./);
+  assert.match(text, /\(step \d+\) also ran the tests, and they passed\.$/);
+});
+
+test('the "No findings" line is made of text nodes and links, with no padding between them', () => {
+  const { links } = lineText(sampleFile('caught'));
+  assert.equal(links.length, 3);
+  for (const l of links) assert.match(l.textContent, /^step \d+$/);
+  const css = readFileSync(new URL('../styles.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = css.match(/(?:^|\})\s*\.step-link\s*\{([^}]*)\}/);
+  assert.ok(rule, 'a rule for .step-link alone');
+  assert.match(rule[1], /padding:\s*0\s*;/);
+  assert.doesNotMatch(rule[1], /padding:[^;]*var\(--s/);
+});

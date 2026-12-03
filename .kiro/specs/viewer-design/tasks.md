@@ -229,6 +229,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then write `boot.js`, `clearStartNote` in `errors.js`, the `id` in `index.html`, and update `docs/viewer-checklist.md`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 35. The "No findings" line without stray spaces (V8)
+  - Tests first: with a small fake DOM, the text content of the line for the `proven` and `caught` samples and the `change-by-command` fixture has no "( ", no space before ")" or "."; the `untested` sample has a finding and so no line; `.step-link` has `padding: 0`.
+  - Then export `noFindingsNode` and set the padding.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -260,7 +265,8 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
     { "id": 16, "tasks": ["25", "26", "27", "28", "29", "30"], "description": "Fourth round (a long real session): 26 needs recorder-and-verdict task 40, 28 needs task 42" },
     { "id": 17, "tasks": ["31"], "description": "Release round (links into the viewer)" },
     { "id": 18, "tasks": ["32", "33"], "description": "32 needs 31; 33 needs 31" },
-    { "id": 19, "tasks": ["34"], "description": "Fix round: boot check" }
+    { "id": 19, "tasks": ["34"], "description": "Fix round: boot check" },
+    { "id": 20, "tasks": ["35"], "description": "Fix round: no-findings spacing" }
   ]
 }
 ```

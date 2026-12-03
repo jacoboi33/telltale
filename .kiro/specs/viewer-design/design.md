@@ -882,7 +882,6 @@ Chrome showed a header over a blank page when a module failed to load, because e
 
 `noticesModel` words the footer note for a person: a sanitized export says "Sanitized export: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized export from this machine." The top bar for an unsanitized export that is not on localhost keeps "This export is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
 
-
 ## Amendments (2026-12-03, fourth round: a long real session)
 
 Tasks 25-30. The recorded round-three session (111 steps, 107 shell commands of up to 115 lines) made a page 151,000 px tall: every evidence row, the verdict band and the detail title quoted the whole command, 25 finding cards were stacked, and on load the window jumped down to the selected step. The recorder now gives every command a `label` (recorder-and-verdict task 40) and every rule at most one finding (task 42). The heart monitor is not changed.
@@ -960,3 +959,7 @@ The 4-second timer of the third round (see the third round above) showed the not
 - With no error the timer is 15 seconds, and it still reads `data-telltale-started` only when it fires. A slow start is never reloaded.
 - At most one note is made. `app.js` calls `clearStartNote(document)` (in `errors.js`) right after it sets the attribute, so a note that appeared before a late start is taken away.
 - The content security policy is unchanged.
+
+### 35. The "No findings" line without stray spaces (task 35)
+
+The line was already built from text nodes and links (`noFindingsNode`), so its text content was right. The spaces in "( step 4 )" and "step 7 ." came from the stylesheet: `.step-link` carried `padding: 0 var(--s1)` (4 px a side), which put a gap on both sides of each link in the sentence. A step link now has `padding: 0`. The evidence links in finding cards keep their padding. `noFindingsNode` is exported so the test can read the text content of the three samples.

@@ -136,6 +136,8 @@ section:empty, #empty:empty { display: none; }
 .no-findings { color: var(--muted); }
 .step-link, .evidence-link, .finding-open, .finding-clear, .stepper-part, .copy-id { min-height: 32px; }
 .step-link, .evidence-link { min-height: 0; padding: 0 var(--s1); color: var(--note); border-color: transparent; text-decoration: underline; }
+/* A step link sits inside a sentence: no padding, so it reads "(step 4)" and "step 7." */
+.step-link { padding: 0; }
 .evidence-missing { color: var(--muted); font-style: italic; }
 
 .story-stepper { display: flex; flex-wrap: wrap; gap: var(--s1); list-style: none; padding: 0; }
