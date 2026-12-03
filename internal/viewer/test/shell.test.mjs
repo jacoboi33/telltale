@@ -55,6 +55,29 @@ test('sample is a byte copy of the Go fixture and index lists it', () => {
   assert.ok(idx[0].label.length > 0);
 });
 
+test('favicon link, wordmark, tagline and footer sentence', () => {
+  assert.match(html, /<link[^>]*rel="icon"[^>]*href="favicon\.svg"/);
+  assert.match(html, /<h1[^>]*>Tell-Tale<\/h1>/);
+  assert.match(html, /The agent said it was done\. Here(?:'|&#39;|&rsquo;|’)s what actually happened\./);
+  assert.match(html, /Recorded on this machine by Tell-Tale from Kiro hooks\. Replay is read-only: nothing here was run again\./);
+});
+
+test('new regions exist and the old drop area is gone', () => {
+  for (const id of ['band', 'dropveil', 'warning', 'empty', 'footer-note']) {
+    assert.match(html, new RegExp(`id="${id}"`), `${id} missing`);
+  }
+  assert.doesNotMatch(html, /drop-area/);
+  assert.doesNotMatch(read('styles.css'), /drop-area/);
+  assert.match(html, /<section[^>]*id="band"[^>]*\bhidden\b|<section[^>]*\bhidden\b[^>]*id="band"/);
+});
+
+test('favicon.svg is a small self-contained svg', () => {
+  const svg = read('favicon.svg');
+  assert.ok(svg.startsWith('<svg'));
+  assert.match(svg, /viewBox="0 0 32 32"/);
+  assert.doesNotMatch(svg, /<script|style=|href/i);
+});
+
 test('state module exports a fresh state with the design shape', async () => {
   const { createState } = await import('../js/state.js');
   const s = createState();

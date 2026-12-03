@@ -122,6 +122,7 @@ function render() {
   renderErrors(el('alert'), state.error ?? []);
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
   document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
+  el('band').hidden = !state.sessions[state.activeSessionIndex];
   verdict.render(state);
   trace.render(state);
   evidence.render(state);

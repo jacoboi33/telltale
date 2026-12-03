@@ -8,7 +8,7 @@ const read = (p) => readFileSync(fileURLToPath(new URL(p, root)), 'utf8');
 const css = read('styles.css');
 const html = read('index.html');
 const design = readFileSync(
-  fileURLToPath(new URL('../../.kiro/specs/heartbeat-viewer/design.md', root)),
+  fileURLToPath(new URL('../../.kiro/specs/viewer-design/design.md', root)),
   'utf8',
 );
 
@@ -17,7 +17,7 @@ const block = design.split('## Colour and type tokens')[1].match(/:root \{([\s\S
 const designTokens = new Map([...block.matchAll(/(--[a-z-]+):\s*(#[0-9a-f]{6});/g)].map((m) => [m[1], m[2]]));
 
 test('design table lists the expected tokens', () => {
-  assert.equal(designTokens.size, 14);
+  assert.equal(designTokens.size, 18);
 });
 
 test('every design token is defined in :root with the design value', () => {
@@ -75,7 +75,7 @@ test('unavailable is muted by token, not by opacity', () => {
 });
 
 test('verdict, severity and diff cues exist as styles', () => {
-  for (const sel of ['.verdict-head--verified', '.verdict-head--unverified', '.finding--active', '.diff-row--add', '.diff-row--remove', '.evidence-row--selected']) {
+  for (const sel of ['.stamp--verified', '.stamp--unverified', '.finding--active', '.diff-row--add', '.diff-row--remove', '.evidence-row--selected']) {
     assert.ok(css.includes(sel), `${sel} missing`);
   }
 });
