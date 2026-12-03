@@ -239,6 +239,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then add `shapeProblem` to `validate.js`, and `guarded` and `renderFailure` to `errors.js`, and use them in `app.js`.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 37. The latest choice wins when two loads finish out of order (V2)
+  - Tests first: two deferred loads resolved newest-first and oldest-first show only the later choice; a stale failure is dropped; a single load and the next one are both shown; a load that throws leaves the counter usable; `app.js` has one counter shared by the sample switch and the project session switch.
+  - Then add `createLatest` in `js/latest.js` and run both switches through it.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

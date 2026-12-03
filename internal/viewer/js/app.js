@@ -3,6 +3,7 @@
 import { createState } from './state.js';
 import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession, isStaticMode } from './loader.js';
 import { mergeSessions, switchSample } from './sessions.js';
+import { createLatest } from './latest.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
@@ -54,32 +55,38 @@ const chooseSession = guarded((index) => {
   render();
 }, showFailure);
 
+// A choice made over the network may be made twice quickly. Both switches share one counter: a
+// result that is not the newest choice's is dropped, so the older load cannot overwrite the newer.
+const latestChoice = createLatest();
+
 // The sample switch replaces the loaded sample, so the Session switch does not collect them.
 const chooseSample = guarded(async (file) => {
   const entry = state.samples.find((e) => e.file === file);
   if (!entry) return;
-  const r = await loadSample((u) => fetch(u), entry);
-  if (r.ok) {
-    addSessions([r.session], true);
-    setError([]);
-  } else {
-    setError([r.error]);
-  }
-  render();
+  await latestChoice(() => loadSample((u) => fetch(u), entry), (r) => {
+    if (r.ok) {
+      addSessions([r.session], true);
+      setError([]);
+    } else {
+      setError([r.error]);
+    }
+    render();
+  });
 }, showFailure);
 
 // The switch over the project's sessions. The page shows one server session at a time, so the
 // chosen one replaces the one before it. A failed load keeps what is on screen.
 const chooseProjectSession = guarded(async (id) => {
-  const r = await loadServerSession((u) => fetch(u), id);
-  if (r.ok) {
-    state.sessions = state.sessions.filter((s) => !s.fromServer);
-    addSessions([r.session]);
-    setError([]);
-  } else {
-    setError([r.error]);
-  }
-  render();
+  await latestChoice(() => loadServerSession((u) => fetch(u), id), (r) => {
+    if (r.ok) {
+      state.sessions = state.sessions.filter((s) => !s.fromServer);
+      addSessions([r.session]);
+      setError([]);
+    } else {
+      setError([r.error]);
+    }
+    render();
+  });
 }, showFailure);
 
 export function select(index) {
