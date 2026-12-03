@@ -292,6 +292,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then add `tour` and `withoutTour` to `js/link.js` and the card check to `actionFor`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 47. The sequencing, with the page handed in
+  - Tests first (`test/tourflow.test.mjs`, fake page and deferred promises): the first step loads the sample fresh and selects nothing; the story selects the step numbers the recording has; the last step says Finish; finishing remembers, cleans the address, hides the card, returns focus and reloads the sample once, and a finished tour ignores Next and Back; each step is announced once; Back and Restart; "Take the tour" while a tour runs starts from the first step; a missing sample, a failed plan, a sample that cannot be shown when its step comes, an event that cannot be selected and an action that throws each skip the step and the counter counts the rest, also going back; two starts in a row, in either order of finishing, paint one card and begin one tour; a start with a slow sample paints once; two quick Next presses land on the second step; ending while a step or the plan is still loading leaves no card and remembers nothing; End tour and quiet ends; ending twice; a tour after an ended tour; starting during the reload after Finish.
+  - Then write `js/tourflow.js` on `createLatest`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
