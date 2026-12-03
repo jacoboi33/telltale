@@ -20,7 +20,8 @@
     </div>
   </header>
   <main class="wrap">
-    <div id="status" role="status" aria-live="polite"></div>
+    <p id="loading" class="loading-line">Loading the session...</p>
+    <div id="status" role="status" aria-live="polite" class="visually-hidden"></div>
     <div id="announce" role="status" aria-live="polite" class="visually-hidden"></div>
     <div id="alert" role="alert"></div>
     <p id="source"></p>
@@ -42,6 +43,7 @@
     <p>Recorded on this machine by Tell-Tale from Kiro hooks. Replay is read-only: nothing here was run again.</p>
     <p id="footer-note" class="footer-note"></p>
   </footer>
+  <script defer src="js/boot.js"></script>
   <script type="module" src="js/app.js"></script>
 </body>
 </html>

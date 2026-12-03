@@ -138,6 +138,9 @@ function el(id) {
 }
 
 function render() {
+  // The first render ends the loading line (js/boot.js shows a failure note if this never runs).
+  const loading = document.getElementById('loading');
+  if (loading) loading.hidden = true;
   renderErrors(el('alert'), state.error ?? []);
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
   document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
@@ -168,6 +171,7 @@ async function openFiles(files) {
 }
 
 async function start() {
+  document.documentElement.setAttribute('data-telltale-started', '');
   verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId }, {
     warning: el('warning'),
     footerNote: el('footer-note'),

@@ -176,7 +176,7 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Edit `sessions.js` and `app.js` (`chooseSample` replaces instead of adding).
   - **Done when:** `node --test internal/viewer/` passes.
 
-- [ ] 22. Start guard for the page
+- [x] 22. Start guard for the page
   - Tests first: a classic `js/boot.js` loaded with `defer` and no module; after 4 seconds it writes "The viewer did not start. Reload the page." into the main area unless `<html data-telltale-started>` is set; `app.js` sets it at start; "Loading the session..." shows until the first render; CSP unchanged.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 

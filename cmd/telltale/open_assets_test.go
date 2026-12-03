@@ -26,6 +26,7 @@ func TestHandlerServesEveryFileThePageNeeds(t *testing.T) {
 		{"/", "text/html"},
 		{"/styles.css", "text/css"},
 		{"/js/app.js", "text/javascript"},
+		{"/js/boot.js", "text/javascript"},
 		{"/favicon.svg", "image/svg+xml"},
 		{"/sample/index.json", "application/json"},
 		{"/export.json", "application/json"},
