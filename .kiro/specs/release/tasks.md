@@ -4,9 +4,9 @@ Each task is test first and is done when `go test ./...` passes after the last e
 
 Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, because the README links use them. Then tasks 1 to 3.
 
-- [ ] 1. README test
+- [x] 1. README test
   - Write `cmd/telltale/release_test.go` first: tests of `readmeProblems` with a bad subcommand, a bad rule id and a clean text; the test of the real `README.md`.
-  - Then write `readmeProblems` and the source readers in the same file. The real-README test fails until task 3.
+  - Then write `readmeProblems` and the source readers in the same file, and a first `README.md` with the title and pitch only, so the real-README test passes. Task 3 writes the rest.
   - _Requirements: 5.1, 5.2, 5.3_
 
 - [ ] 2. Licence and workflows

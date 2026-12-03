@@ -1,0 +1,153 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/jacoboi33/telltale/internal/rules"
+)
+
+var (
+	// A subcommand in the README: in a code span, after a "$ " prompt, or at the start of a line.
+	readmeCommandRe = regexp.MustCompile("(?m)(?:^|`|\\$ )telltale ([a-z][a-z-]*)")
+	// An upper-case word with an underscore: a rule id, a verdict label or DEMO_URL.
+	readmeIDRe      = regexp.MustCompile(`\b[A-Z]+(?:_[A-Z]+)+\b`)
+	switchCaseRe    = regexp.MustCompile(`(?m)^\tcase "([a-z][a-z-]*)":`)
+	ruleIDLiteralRe = regexp.MustCompile(`RuleID:\s*"([A-Z_]+)"`)
+)
+
+// readmeProblems returns one message for every `telltale <subcommand>` that is not in
+// subcommands and every upper-case rule id that is not in ids. It checks nothing else.
+func readmeProblems(readme string, subcommands, ids map[string]bool) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, m := range readmeCommandRe.FindAllStringSubmatch(readme, -1) {
+		if !subcommands[m[1]] && !seen["c"+m[1]] {
+			seen["c"+m[1]] = true
+			out = append(out, "unknown subcommand: telltale "+m[1])
+		}
+	}
+	for _, id := range readmeIDRe.FindAllString(readme, -1) {
+		if !ids[id] && !seen["i"+id] {
+			seen["i"+id] = true
+			out = append(out, "unknown rule id: "+id)
+		}
+	}
+	sort.Strings(out)
+	return out
+}
+
+// binarySubcommands reads the subcommands out of main.go: the `case "name":` labels of run,
+// and version, which run handles before its switch. Reading the source avoids running record or open.
+func binarySubcommands(mainSrc string) map[string]bool {
+	subs := map[string]bool{}
+	if strings.Contains(mainSrc, `args[0] == "version"`) {
+		subs["version"] = true
+	}
+	for _, m := range switchCaseRe.FindAllStringSubmatch(mainSrc, -1) {
+		subs[m[1]] = true
+	}
+	return subs
+}
+
+// definedRuleIDs reads the rule ids that internal/rules defines, and adds the verdict labels
+// and DEMO_URL, which the README may also write in upper case.
+func definedRuleIDs(t *testing.T, dir string) map[string]bool {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("no Go files in %s: %v", dir, err)
+	}
+	ids := map[string]bool{}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, m := range ruleIDLiteralRe.FindAllStringSubmatch(string(b), -1) {
+			ids[m[1]] = true
+		}
+	}
+	return ids
+}
+
+func TestReadmeProblemsFindsAnUnknownSubcommand(t *testing.T) {
+	subs := map[string]bool{"init": true, "verdict": true}
+	got := readmeProblems("Run `telltale init`, then:\n\n    $ telltale frobnicate --now\n\ntelltale verdict\n", subs, nil)
+	want := []string{"unknown subcommand: telltale frobnicate"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestReadmeProblemsFindsAnUnknownRuleID(t *testing.T) {
+	ids := map[string]bool{"NO_TEST_RUN": true, "VERIFIED": true}
+	got := readmeProblems("| NO_TEST_RUN | error |\n| MADE_UP_RULE | error |\nVERIFIED, DEMO_URL", nil, ids)
+	want := []string{"unknown rule id: DEMO_URL", "unknown rule id: MADE_UP_RULE"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestReadmeProblemsIsQuietOnACleanText(t *testing.T) {
+	subs := map[string]bool{"init": true}
+	ids := map[string]bool{"NO_TEST_RUN": true}
+	text := "Tell-Tale records a session. See docs/img/x.png and docs/missing.md.\nThe command `telltale init` writes the hooks.\n`NO_TEST_RUN` fires when no test ran.\n"
+	got := readmeProblems(text, subs, ids)
+	if len(got) != 0 {
+		t.Fatalf("got %q", got)
+	}
+}
+
+func TestBinarySubcommandsAreReadFromMain(t *testing.T) {
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := binarySubcommands(string(src))
+	for _, name := range []string{"record", "stop-guard", "verdict", "export", "init", "sessions", "site", "open", "version"} {
+		if !got[name] {
+			t.Errorf("subcommand %q not found in main.go", name)
+		}
+	}
+	if got["frobnicate"] {
+		t.Error("found a subcommand that does not exist")
+	}
+}
+
+func TestDefinedRuleIDsAreReadFromRules(t *testing.T) {
+	got := definedRuleIDs(t, filepath.Join("..", "..", "internal", "rules"))
+	for _, id := range []string{"NO_TEST_RUN", "EDIT_AFTER_LAST_TEST", "LAST_TEST_FAILED", "CHANGE_TRACKING_LIMITED"} {
+		if !got[id] {
+			t.Errorf("rule id %q not found", id)
+		}
+	}
+}
+
+// TestReadmeNamesOnlyRealCommandsAndRules fails when README.md names a `telltale <subcommand>` the
+// binary does not have, or an upper-case rule id internal/rules does not define.
+func TestReadmeNamesOnlyRealCommandsAndRules(t *testing.T) {
+	readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, err := os.ReadFile("main.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids := definedRuleIDs(t, filepath.Join("..", "..", "internal", "rules"))
+	for _, l := range []rules.VerdictLabel{rules.Verified, rules.Unverified, rules.NoChanges} {
+		ids[string(l)] = true
+	}
+	ids["DEMO_URL"] = true
+	for _, p := range readmeProblems(string(readme), binarySubcommands(string(src)), ids) {
+		t.Error(p)
+	}
+}
