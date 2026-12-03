@@ -5,6 +5,9 @@
 import { validateText } from './validate.js';
 import { sampleIndex } from './link.js';
 
+// A file the viewer will read. A larger one is refused before it is read.
+export const MAX_FILE_BYTES = 50 * 1024 * 1024;
+
 const EXPORT_URL = '/export.json';
 const SESSIONS_URL = '/sessions.json';
 const SAMPLE_INDEX_URL = 'sample/index.json';
@@ -170,6 +173,17 @@ export async function loadFiles(files, readText = readFileText) {
   const sessions = [];
   const errors = [];
   for (const file of files) {
+    if (typeof file.size === 'number' && file.size > MAX_FILE_BYTES) {
+      const mb = (file.size / (1024 * 1024)).toFixed(1);
+      errors.push({
+        ok: false,
+        kind: 'too_large',
+        message: 'This file is too large to open',
+        detail: `${file.name} is ${mb} MB. The viewer opens files up to ${MAX_FILE_BYTES / (1024 * 1024)} MB`,
+        fileName: file.name,
+      });
+      continue;
+    }
     let text;
     try {
       text = await readText(file);

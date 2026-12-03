@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { loadInitial, loadFiles, loadSample, loadProjectSessions, isStaticMode } from '../js/loader.js';
+import { loadInitial, loadFiles, loadSample, loadProjectSessions, isStaticMode, MAX_FILE_BYTES } from '../js/loader.js';
 
 const read = (p) => readFileSync(fileURLToPath(new URL(`../${p}`, import.meta.url)), 'utf8');
 const sampleText = read('test/fixtures/legacy-median-fix.export.json');
@@ -336,4 +336,43 @@ test('a linked sample name opens that sample, an unknown name opens the first', 
   assert.equal(unknown.error, null);
   const asked = calls.filter((u) => u !== '/export.json');
   assert.ok(asked.every((u) => u === 'sample/index.json' || /^sample\/(proven|caught)\.export\.json$/.test(u)), asked.join(' '));
+});
+
+// V3: a file past 50 MB is refused before it is read.
+test('the limit is 50 MB', () => {
+  assert.equal(MAX_FILE_BYTES, 50 * 1024 * 1024);
+});
+
+test('a file over the limit is refused with a plain message and is never read', async () => {
+  let reads = 0;
+  const big = { name: 'huge.json', size: MAX_FILE_BYTES + 1, text: sampleText };
+  const r = await loadFiles([big], async (f) => {
+    reads++;
+    return f.text;
+  });
+  assert.equal(reads, 0);
+  assert.equal(r.sessions.length, 0);
+  assert.equal(r.errors.length, 1);
+  assert.equal(r.errors[0].kind, 'too_large');
+  assert.equal(r.errors[0].message, 'This file is too large to open');
+  assert.match(r.errors[0].detail, /huge\.json is 50\.0 MB/);
+  assert.match(r.errors[0].detail, /up to 50 MB/);
+  assert.equal(r.errors[0].fileName, 'huge.json');
+});
+
+test('a file at the limit, or one that reports no size, is read', async () => {
+  for (const size of [MAX_FILE_BYTES, 10, undefined]) {
+    const r = await loadFiles([{ name: 'ok.json', size, text: sampleText }], async (f) => f.text);
+    assert.equal(r.sessions.length, 1, String(size));
+  }
+});
+
+test('a large file does not stop the others', async () => {
+  const files = [
+    { name: 'huge.json', size: MAX_FILE_BYTES * 3, text: '' },
+    { name: 'ok.json', size: 100, text: sampleText },
+  ];
+  const r = await loadFiles(files, async (f) => f.text);
+  assert.deepEqual(r.sessions.map((s) => s.fileName), ['ok.json']);
+  assert.deepEqual(r.errors.map((e) => e.fileName), ['huge.json']);
 });

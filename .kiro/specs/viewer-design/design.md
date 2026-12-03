@@ -973,3 +973,7 @@ The line was already built from text nodes and links (`noFindingsNode`), so its 
 ### 37. Latest choice wins (task 37)
 
 Choosing a sample, or a project session, twice quickly could show the older choice when its load finished last. `createLatest()` numbers each choice; a result is applied only if its number is still the newest, and an older result (success or failure) is dropped. One counter serves both switches, because each replaces the session on screen. A file opened from disk is not a choice between loads and is not counted.
+
+### 38. File size limit (task 38)
+
+`loadFiles` read a dropped or picked file whatever its size, and a very large file would freeze the tab. A file whose `size` is over 50 MB (52,428,800 bytes) now gives the error "This file is too large to open" with the file name, its size and the limit, and the reader is never called. A file that reports no size is read. The samples and `/export.json` come from the viewer's own server and are not limited.

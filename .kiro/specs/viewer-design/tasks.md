@@ -244,6 +244,11 @@ Tasks 10 to 17 follow Requirements 11 to 17 and the design section "Amendments, 
   - Then add `createLatest` in `js/latest.js` and run both switches through it.
   - **Done when:** `node --test internal/viewer/` passes.
 
+- [x] 38. Refuse a file over 50 MB before reading it (V3)
+  - Tests first: a file of 50 MB plus one byte gives a `too_large` error naming the file and the size and is never read; a file of exactly 50 MB, or one that reports no size, is read; a large file does not stop the others.
+  - Then check `file.size` in `loadFiles`.
+  - **Done when:** `node --test internal/viewer/` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
