@@ -58,6 +58,43 @@ func Open(dbPath string) (*Store, error) {
 	return &Store{db: db}, nil
 }
 
+// ErrNoSchema is what OpenReadOnly returns for a file that has no tables yet: the recorder creates
+// the file a moment before it creates the tables, so a reader can find it like that. It means
+// "nothing recorded yet", not a broken database.
+var ErrNoSchema = errors.New("database has no tables yet")
+
+// OpenReadOnly opens an existing database for reading only. It is for the page that polls every
+// two seconds: it takes no write lock, runs no migration, creates nothing (not the file, not the
+// folder) and cannot write, so it never queues with `telltale record`. In WAL mode a reader and a
+// writer do not block each other. The reads it supports are the ones that need no column added after
+// version 1 (GetSessions, GetSessionStates). A missing file is the error from os.Stat; a file with no
+// tables is ErrNoSchema.
+func OpenReadOnly(dbPath string) (*Store, error) {
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	q := url.Values{}
+	q.Add("mode", "ro")
+	q.Add("_pragma", "busy_timeout(5000)")
+	dsn := (&url.URL{Scheme: "file", Path: dbPath, RawQuery: q.Encode()}).String()
+	db, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	db.SetMaxOpenConns(1)
+	var tables int
+	err = db.QueryRowContext(bg, `SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('sessions', 'events')`).Scan(&tables)
+	if err != nil {
+		db.Close()
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+	if tables < 2 {
+		db.Close()
+		return nil, ErrNoSchema
+	}
+	return &Store{db: db}, nil
+}
+
 // Close releases the database.
 func (s *Store) Close() error { return s.db.Close() }
 

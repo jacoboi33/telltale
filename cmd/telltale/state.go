@@ -19,10 +19,11 @@ type stateSession struct {
 
 // stateOf reads the project's state with one query. A project with no database is an empty state
 // and stays untouched: opening the store would create it. A database that cannot be reached or
-// read is an error, not an empty state.
+// read is an error, not an empty state. The page asks every two seconds, so the store is opened for
+// reading only: a poll takes no write lock and never queues with `telltale record`.
 func stateOf(projectDir string) (openState, error) {
 	state := openState{Sessions: []stateSession{}}
-	st, path, err := openProject(projectDir)
+	st, path, err := openProjectReadOnly(projectDir)
 	if _, none := isNothingRecorded(err); none {
 		return state, nil
 	}

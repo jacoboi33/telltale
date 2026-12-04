@@ -403,6 +403,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Then add `locateDB` (the one place that decides "no database": only `fs.ErrNotExist` is nothing recorded), `unreadable` (the one wording of "cannot read <path>: <err>") and `isNothingRecorded` (one way to ask, replacing the sentinel with its custom `Is`); `openProject` uses them; `listSessions` and `stateOf` no longer stat again and treat a nothing-recorded error as empty.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 70. `/state.json` takes no write lock (PERF-1)
+  - Checked first: `stateOf` called `openProject`, so `store.Open` ran `migrate` inside `BEGIN IMMEDIATE` on every poll (every 2 s per open page), a write transaction that competes with `telltale record`. Confirmed with a test that holds the write lock: the old open waits past 3 s.
+  - Tests first: `internal/store/readonly_test.go` (`OpenReadOnly` reads what the writer recorded and sees later events; a poll made while the writer holds `BEGIN IMMEDIATE` is not blocked; a record made while a read transaction is open is not blocked and the reader keeps its snapshot; nothing is created for a missing file; a version 1 database is read without migrating it; writes fail; a file with no tables is `ErrNoSchema`; junk is another error) and `cmd/telltale/state_test.go` (the handler answers while a record holds the write lock; it does not run the migration; a file with no tables yet is an empty state, not a 500, and is left alone; records go through between polls).
+  - Then add `store.OpenReadOnly` and `ErrNoSchema`, `openProjectReadOnly` in `session.go`, and use it in `stateOf`. `/sessions.json` and `/export.json` keep `openProject`.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

@@ -130,6 +130,24 @@ func openProject(projectDir string) (*store.Store, string, error) {
 	return st, path, nil
 }
 
+// openProjectReadOnly is openProject for the page that polls: it opens the database for reading, takes
+// no write lock and runs no migration (store.OpenReadOnly). A file with no tables yet is nothing
+// recorded, the same as no file.
+func openProjectReadOnly(projectDir string) (*store.Store, string, error) {
+	path, err := locateDB(projectDir)
+	if err != nil {
+		return nil, path, err
+	}
+	st, err := store.OpenReadOnly(path)
+	if errors.Is(err, store.ErrNoSchema) {
+		return nil, path, nothingRecorded(projectDir)
+	}
+	if err != nil {
+		return nil, path, unreadable(path, err)
+	}
+	return st, path, nil
+}
+
 // loadSession reads one session from the project's database and normalises
 // it. An empty sessionID selects the most recent session.
 func loadSession(projectDir, sessionID string) (loadedSession, error) {

@@ -1,12 +1,17 @@
 package main
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	_ "modernc.org/sqlite"
 )
 
 type stateBody struct {
@@ -164,5 +169,101 @@ func TestAClientSeesAnEventRecordedWhileTheServerRuns(t *testing.T) {
 	}
 	if _, body := get(t, base+"/sessions.json"); !strings.Contains(body, `"s2"`) {
 		t.Errorf("/sessions.json does not list the new session: %q", body)
+	}
+}
+
+// A poll does not take the write lock (recorder-and-verdict task 70). Here a `record` is in the middle
+// of its transaction: the write lock is held. The poll answers at once, with what was committed.
+func TestAStatePollDoesNotWaitForARecordInProgress(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	db, err := sql.Open("sqlite", dbPath(s.root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	conn, err := db.Conn(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.ExecContext(context.Background(), `BEGIN IMMEDIATE`); err != nil {
+		t.Fatal(err)
+	}
+	defer conn.ExecContext(context.Background(), `ROLLBACK`)
+
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		newOpenHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("/state.json was still waiting after 3 s: a poll must not wait for the write lock")
+	}
+	var got stateBody
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || len(got.Sessions) != 1 || got.Sessions[0].Events != 1 {
+		t.Errorf("status %d body %q, want the committed session with 1 event", rec.Code, rec.Body.String())
+	}
+}
+
+// And the other way round: a record that arrives during a poll goes through.
+func TestARecordGoesThroughWhileTheServerIsPolled(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base, stop := startOpen(t, s.root, "--no-browser", "--port", "0")
+	defer stop()
+	for i := 0; i < 5; i++ {
+		before := readState(t, base)
+		s.edit()
+		after := readState(t, base)
+		if after.Sessions[0].Events != before.Sessions[0].Events+1 {
+			t.Fatalf("round %d: %d events before the record and %d after", i, before.Sessions[0].Events, after.Sessions[0].Events)
+		}
+	}
+}
+
+// The recorder creates the file a moment before the tables. A poll that lands there is not a fault.
+func TestAStatePollOfAFileWithNoTablesYetIsEmptyNotAnError(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Dir(dbPath(root)), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dbPath(root), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	newOpenHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+	var got stateBody
+	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Newest != nil || len(got.Sessions) != 0 {
+		t.Errorf("status %d body %q, want 200 and an empty state", rec.Code, rec.Body.String())
+	}
+	if info, err := os.Stat(dbPath(root)); err != nil || info.Size() != 0 {
+		t.Errorf("the poll changed the file: %v, size %d", err, info.Size())
+	}
+}
+
+// A poll reads a database from before the schema grew as it is: it neither upgrades it nor fails.
+func TestAStatePollDoesNotMigrateTheDatabase(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	raw, err := sql.Open("sqlite", dbPath(s.root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`UPDATE schema_version SET version = 0`); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	newOpenHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+	}
+	var version int
+	if err := raw.QueryRow(`SELECT MAX(version) FROM schema_version`).Scan(&version); err != nil || version != 0 {
+		t.Errorf("schema version = %d, %v: the poll ran the migration", version, err)
 	}
 }
