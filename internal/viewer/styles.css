@@ -161,8 +161,9 @@ section:empty, #empty:empty { display: none; }
 /* "To get this verified": inside the first error finding, under its evidence. */
 .next-step { margin-top: var(--s1); padding: var(--s1) var(--s2); border: 1px solid var(--control); border-radius: 4px; background: var(--panel); display: grid; gap: 4px; justify-items: start; }
 .next-title { color: var(--amber); font-size: 14px; }
-.next-missing, .next-prompt, .next-note { margin: 0; }
+.next-missing, .next-prompt, .next-cited, .next-note { margin: 0; }
 .next-prompt { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px var(--s1); border-left: 3px solid var(--amber); background: var(--panel-raised); max-width: 100%; user-select: all; }
+.next-cited { color: var(--muted); font-size: 13px; overflow-wrap: anywhere; max-width: 100%; }
 .next-copy { min-height: 32px; font-size: 13px; padding: 0 var(--s1); }
 .next-note { color: var(--muted); font-size: 13px; }
 

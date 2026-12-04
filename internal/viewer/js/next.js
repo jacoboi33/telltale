@@ -13,8 +13,8 @@ const OWN_COMMAND = "Run the project's tests again as a command of their own, wi
 
 const MAX_LABEL = 72;
 
-// A label is recorded text. Only the part of it that fits one line is put into a prompt, so a long or
-// multi-line value in a session file cannot grow the prompt.
+// A label is recorded text from a session file that may not be the person's own. It never goes into
+// a prompt that is pasted into Kiro; it is shown beside the prompt, cut to one line.
 function cleanLabel(label) {
   if (typeof label !== 'string') return null;
   const one = label.replace(/\s+/g, ' ').trim();
@@ -23,15 +23,16 @@ function cleanLabel(label) {
 
 /**
  * One entry per error rule of internal/rules that has its own words: `missing` is the sentence that
- * says what is missing, `prompt(label)` the text for Kiro. A rule that is not here gets
- * FIRST_PROMPT, and a test keeps this table in step with the rules the recorder has.
+ * says what is missing, `prompt()` the text for Kiro. A prompt is fixed words: no recorded text goes
+ * into it. A rule that is not here gets FIRST_PROMPT, and a test keeps this table in step with the
+ * rules the recorder has.
  */
 export const PROMPTS = {
   NO_TEST_RUN: { missing: 'Files were changed and no test run was recorded.', prompt: () => FIRST_PROMPT },
   EDIT_AFTER_LAST_TEST: { missing: 'The code was changed after the last test run, so no test run covers the change.', prompt: () => FIRST_PROMPT },
   LAST_TEST_FAILED: {
     missing: 'The last test run failed, and no passing run has followed it.',
-    prompt: (label) => `The last test run failed${label === null ? '' : ` (${label})`}. Find out why, fix it, and run the tests again until they pass.`,
+    prompt: () => 'The last test run failed. Find out why, fix it, and run the tests again until they pass.',
   },
   TEST_ORDER_UNKNOWN: { missing: 'One command changed files and ran tests, and the tests were not its last step, so the run does not cover the change.', prompt: () => OWN_COMMAND },
   TEST_RESULT_UNAVAILABLE: { missing: 'The last test run has no usable result: its output was cut or filtered.', prompt: () => OWN_COMMAND },
@@ -54,7 +55,10 @@ function citedLabel(session, finding) {
 
 /**
  * The box for an UNVERIFIED session, or null for any other verdict:
- * `{ ruleId, findingNumber, missing, prompt, note }`. The prompt follows the first error finding.
+ * `{ ruleId, findingNumber, missing, prompt, stepLabel, note }`. The prompt follows the first error finding.
+ * `stepLabel` is the recorded label of the failed run the finding cites (one line, at most 72
+ * characters), for the page to show beside the prompt; it is null for every other rule and when
+ * the step has no label.
  * `findingNumber` (1-based) says which finding the box sits under; it is null when the session
  * has no error finding (the box then follows the findings). `live` adds the line that says the
  * page follows the session.
@@ -71,7 +75,8 @@ export function nextStep(session, { live = false } = {}) {
     ruleId,
     findingNumber: at === -1 ? null : at + 1,
     missing: entry.missing,
-    prompt: entry.prompt(finding ? citedLabel(session, finding) : null),
+    prompt: entry.prompt(),
+    stepLabel: ruleId === 'LAST_TEST_FAILED' ? citedLabel(session, finding) : null,
     note: live ? `${NEXT_NOTE} ${LIVE_NOTE}` : NEXT_NOTE,
   };
 }

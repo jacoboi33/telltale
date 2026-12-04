@@ -396,6 +396,11 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
   - Then carry `shownId` in the outcomes of `js/follow.js`, make `applyOutcome` drop a reload or switch whose `shownId` is not the server session on screen, and add `js/choices.js` so `chooseSession` and `openFiles` cancel the check in flight (`latest.cancel()`) where they change the page.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 65. A recorded step label is not part of the prompt the person pastes into Kiro (F-6)
+  - Tests first: `next.test.mjs` (the prompt table: `LAST_TEST_FAILED` is "The last test run failed. Find out why, fix it, and run the tests again until they pass." whatever the label; a label with a second line and 100 characters never reaches the prompt; `stepLabel` is the cited step's label as one line of at most 72 characters, null with no label, a blank one or no evidence, and null for every other rule; the box shows "Failed run: <label>" in `.next-cited` after the prompt and outside `.next-prompt`, as text, with no line when there is none; Copy hands over the prompt only, and a failed copy selects the prompt only; `.next-cited` is in the stylesheet).
+  - Then drop the label from the prompt in `js/next.js`, add `stepLabel`, draw it in `nextStepNode` and style it, and change the design table and the line of `docs/viewer-checklist.md` section 12.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

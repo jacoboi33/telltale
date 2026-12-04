@@ -1157,12 +1157,12 @@ The rule is the rule id of the first finding whose severity is `error` (a warnin
 |---|---|---|
 | `NO_TEST_RUN` | Files were changed and no test run was recorded. | Run the project's tests now. If any fail, fix them and run the tests again until they pass. |
 | `EDIT_AFTER_LAST_TEST` | The code was changed after the last test run, so no test run covers the change. | the same |
-| `LAST_TEST_FAILED` | The last test run failed, and no passing run has followed it. | The last test run failed (<label>). Find out why, fix it, and run the tests again until they pass. |
+| `LAST_TEST_FAILED` | The last test run failed, and no passing run has followed it. | The last test run failed. Find out why, fix it, and run the tests again until they pass. |
 | `TEST_ORDER_UNKNOWN` | One command changed files and ran tests, and the tests were not its last step, so the run does not cover the change. | Run the project's tests again as a command of their own, without piping the output into another command, and show me the result. |
 | `TEST_RESULT_UNAVAILABLE` | The last test run has no usable result: its output was cut or filtered. | the same as `TEST_ORDER_UNKNOWN` |
 | any other error rule, or an UNVERIFIED verdict with no error finding | A test run that passes after the last change is missing. | the first prompt |
 
-`<label>` is the export's `label` of the step the finding cites first. It is recorded text and a session file can carry any text there, so before it goes into a prompt it is reduced to one line (runs of white space become one space) and cut at 72 characters, the length the recorder gives it. A label that is missing or only white space leaves the brackets out: "The last test run failed. Find out why, ...". The prompt is then text the person pastes into Kiro on purpose; nothing is sent anywhere by the page.
+The step label. The export's `label` of the step the `LAST_TEST_FAILED` finding cites first is recorded text, and a session file can carry any text there. It used to sit inside the prompt, so a crafted file could put instructions into text the person pastes into Kiro (second review, F-6). A prompt is now fixed words. `nextStep` gives the label as `stepLabel`, reduced to one line (runs of white space become one space) and cut at 72 characters, the length the recorder gives it, or null when the step has none or the rule is another one. The box shows it as text in `.next-cited` ("Failed run: <label>") right after the prompt, outside `.next-prompt`, so neither the copied text nor the text selected after a failed copy holds it. Nothing is sent anywhere by the page.
 
 Place. The box sits at the end of the first error finding's card (`.finding`), under its evidence line, so it reads as the answer to that finding. `verdictModel(session, active, { live })` puts it on `cards[i].next` for that card, and on `unplacedNext` (after the findings) when the session has no error finding. The band does not grow a second place for it.
 

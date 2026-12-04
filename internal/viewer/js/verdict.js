@@ -404,13 +404,15 @@ function showClampToggles(container) {
   }
 }
 
-/** The "To get this verified" box: the sentence, the prompt as text, Copy prompt, and what Tell-Tale does not do. */
+/** The "To get this verified" box: the sentence, the prompt as text, the failed run's label when there is one, Copy prompt, and what Tell-Tale does not do. */
 export function nextStepNode(next) {
   const box = h('div', 'next-step');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', NEXT_TITLE);
   const p = h('p', 'next-prompt mono-inline', next.prompt);
   box.append(h('strong', 'next-title', NEXT_TITLE), h('p', 'next-missing', next.missing), p);
+  // A recorded label is shown beside the prompt, never inside the text that is copied.
+  if (typeof next.stepLabel === 'string' && next.stepLabel !== '') box.append(h('p', 'next-cited mono-inline', `Failed run: ${next.stepLabel}`));
   if (hasClipboard()) {
     const b = button('next-copy', 'Copy prompt', () => handlers.onCopyPrompt(next.prompt, { button: b, target: p }));
     box.append(b);
