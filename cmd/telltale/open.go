@@ -60,8 +60,8 @@ func launchBrowser(url string) error {
 //	/export.json           the export of ?session=ID, else of the selected
 //	                       session (the most recent when selected is empty)
 //
-// When the project has no recording, /export.json fails and the viewer falls
-// back to its bundled samples.
+// When the project has no recording, /export.json answers 404 and /state.json answers an empty
+// state; the viewer then shows its "Nothing recorded yet" page and waits for the first event.
 func newOpenHandler(projectDir, selected string) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(viewer.Files))
@@ -87,7 +87,7 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 			id = q
 		}
 		cur, err := loadSession(projectDir, id)
-		if errors.Is(err, errNoSuchSession) {
+		if errors.Is(err, errNoSuchSession) || errors.Is(err, errNothingRecorded) {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
@@ -195,8 +195,16 @@ func listenForOpen(port int, explicit bool) (net.Listener, error) {
 	return nil, fmt.Errorf("ports %d to %d are all in use (other telltale open?). Try: telltale open --port 0", port, port+extraOpenPorts)
 }
 
+// waitsForFirstEvent reports whether err is "nothing recorded yet" in a folder where Tell-Tale is set
+// up and no session was asked for by name. `open` then serves an empty page that fills in when
+// Kiro runs. A folder that is not set up, a named session and any other error stay errors.
+func waitsForFirstEvent(err error, sessionID string) bool {
+	var nr *nothingRecordedError
+	return sessionID == "" && errors.As(err, &nr) && nr.setUp
+}
+
 // runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the
-// embedded viewer and the session's unsanitised export on 127.0.0.1 until ctx
+// embedded viewer and the project's unsanitised exports on 127.0.0.1 until ctx
 // is cancelled, and opens the default browser unless --no-browser is given.
 // Only GET and HEAD are accepted.
 func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, projectDir string) int {
@@ -208,13 +216,13 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 	if err := flags.Parse(args); err != nil {
 		return 1
 	}
-	l, err := loadSession(projectDir, *sessionID)
-	if err != nil {
+	if _, err := loadSession(projectDir, *sessionID); err != nil && !waitsForFirstEvent(err, *sessionID) {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
 	}
-	id := l.row.SessionID
-	mux := newOpenHandler(projectDir, id)
+	// Without --session the page follows the project: /export.json is the newest session at the time
+	// it is asked, so a session recorded after this started is the one a reload shows.
+	mux := newOpenHandler(projectDir, *sessionID)
 	portGiven := false
 	flags.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
 	ln, err := listenForOpen(*port, portGiven)

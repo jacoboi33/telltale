@@ -374,6 +374,11 @@ Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next 
   - Then add `GetSessionStates`, `cmd/telltale/state.go` and the route in `newOpenHandler`.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 66. `telltale open` waits for the first event (live, L2)
+  - Tests first: in a set-up folder with no database or an empty one, `open` serves the page, `/state.json` empty, `/sessions.json` `[]` and `/export.json` 404, prints only the URL, writes nothing to stderr, exits 0 when stopped and creates no database; an event recorded while it runs appears in state and export; a folder that is not set up and `--session ID` with nothing recorded keep their messages and exit 1; without `--session` `/export.json` follows the newest session, with it the named one. The `open` row of `emptystate_test.go` moves here.
+  - Then change `runOpen` (`waitsForFirstEvent`), serve the newest session without `--session`, answer 404 for nothing recorded, and update the table of task 61 in design.md.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

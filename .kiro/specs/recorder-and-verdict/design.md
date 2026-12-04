@@ -1064,11 +1064,13 @@ What each command prints when nothing is recorded (all messages on stderr; exit 
 |---|---|---|---|
 | `verdict`, `verdict --json` | empty | the message | 1 |
 | `export` (no `--out`, or `--out -`), `export --out FILE` | empty, and no file is written | the message | 1 |
-| `open` | empty, no server is started | the message | 1 |
+| `open`, folder not set up (no hook file) | empty, no server is started | `not set up in <dir>. Run: telltale init` | 1 |
+| `open`, folder set up, nothing recorded (task 66) | the URL, on one line; the server runs until stopped | empty (waiting is not an error) | 0 when stopped |
+| `open --session ID`, folder set up, nothing recorded | empty, no server is started | the `nothing recorded yet` message | 1 |
 | `sessions` | empty | the message | 0 |
 | `sessions --json` | `[]` | the message | 0 |
 
-So a script that reads stdout sees what it saw before; only stderr changed. `/export.json` of `telltale open` is not reachable in this state, because `open` does not start. `selectSession` returns `errNoSessions` and `loadSession` turns it into the project's message, so the stop guard (which has a session id) does not depend on a project folder.
+So a script that reads stdout sees what it saw before; only stderr changed. (Task 66 changes the `open` rows: `open` in a folder that is set up now starts instead of refusing, and `/export.json` is reachable, with a 404 until the first event.) `selectSession` returns `errNoSessions` and `loadSession` turns it into the project's message, so the stop guard (which has a session id) does not depend on a project folder.
 
 
 ### 62. README "Use it" (task 62)
@@ -1143,3 +1145,15 @@ The owner used Tell-Tale on a real project. The page said UNVERIFIED (correctly:
 - The events count is what the page compares. An event is only ever appended, so a count that grew means there is news; a session that is not in the previous answer is new.
 
 Tests: `internal/store/read_test.go` (`TestGetSessionStates`, `TestGetSessionStatesSeesANewEventOfTheSameSession`) and `cmd/telltale/state_test.go`: the newest id and the counts; only the newest few; no session classified; no database gives the empty state and creates nothing; the Host check (allowed names, foreign names get 403 and no data) and headers; and `TestAClientSeesAnEventRecordedWhileTheServerRuns`, which records through `telltale record` while an HTTP client reads `/state.json`, `/export.json` and `/sessions.json`, and shows the new event in each.
+
+### 66. `telltale open` before anything is recorded (task 66)
+
+`telltale open` used to exit with "nothing recorded yet ... then run this command again" in a folder where Tell-Tale is set up and Kiro had not run yet. The person had to start Kiro and then run `open`, so the page could not be the first thing on screen. It now serves the page and waits.
+
+- The refusal stays for a folder that is not set up (no `.kiro/hooks/telltale.json`): `telltale: not set up in <dir>. Run: telltale init`, exit 1, no server. The table of task 61 is updated above.
+- In a set-up folder with no database, or a database with no session, `runOpen` starts the server as usual: the URL on one line of stdout, the browser opened unless `--no-browser`, nothing on stderr, exit 0 when stopped. `waitsForFirstEvent` decides: the error is a `*nothingRecordedError` with `setUp` true and no `--session` was given. A named session cannot be waited for, so `--session ID` keeps the old message and exit 1. An unreadable database is still an error with its path.
+- Until the first event: `/state.json` is the empty state (task 65), `/sessions.json` is `[]`, `/export.json` is 404 (it was 500, which said "server fault"; "nothing recorded" is a 404 now, for every state of the project). None of them creates the database, so looking at an empty project leaves it empty.
+- Without `--session`, `/export.json` serves the newest session at the time it is asked. It used to serve the session that was newest when `open` started, so a reload after a newer session began showed the old one. With `--session ID` it serves that session, as before.
+- The first event (the recorder creates the database and the session) shows in the next `/state.json`, `/sessions.json` and `/export.json`; the page's reaction is viewer-design tasks 56 to 58.
+
+Tests (`cmd/telltale/openwait_test.go`): a set-up folder with no database and with an empty one serves `/`, an empty state, `[]` and a 404, prints only the URL, nothing on stderr, exits 0; serving creates no database; the first event recorded while `open` runs appears in state and export; `--session` with nothing recorded and a folder that is not set up keep their messages and exit 1; the following server serves the newest session and the `--session` one the named session. `emptystate_test.go` skips `open` in its "set up, nothing yet" case, which now belongs to this file.

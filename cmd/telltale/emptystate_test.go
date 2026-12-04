@@ -70,6 +70,9 @@ func TestNothingRecordedWithoutHookFileSaysNotSetUp(t *testing.T) {
 
 func TestNothingRecordedWithHookFileSaysNothingYet(t *testing.T) {
 	for _, c := range commandsNeedingRecordings() {
+		if c.name == "open" {
+			continue // a set-up project with nothing recorded is served, not refused: openwait_test.go
+		}
 		for _, withDB := range []bool{false, true} {
 			name := c.name
 			if withDB {
