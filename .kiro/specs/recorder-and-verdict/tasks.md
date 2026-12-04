@@ -421,6 +421,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Then add `serverError`, give `newOpenHandler` a log writer (`runOpen` passes its stderr; tests use `quietHandler`), and handle the JSON encoding failure the same way.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 73. One port scan; the busy-port message does not overpromise; the errno decides "in use" (ARCH-4, BUG-1, ARCH-5, TEST-3)
+  - Checked first: `firstFreePort` and the default loop of `listenForOpen` repeated one scan; the suggestion was bound and released, so "Try: telltale open --port M" could name a port that was taken in between; `addrInUse` did match `syscall.EADDRINUSE` first and the words second, and the words had no test; no test reached the branches where the bind error is not "in use", with or without `--port`. Also found: when the default scan reached the end of the range the message named `port+20`, which can be above 65535.
+  - Tests first (`portscan_test.go`, with a fake listen function and no real port): `scanPorts` returns the first port that binds and stops there, tries all 21 of a range and says `errNoFreePort`, stops at 65535, stops at an error that is not a busy port, and tries nothing for an empty range; `bindOpen` without a port takes the 21st port, gives the all-in-use message with the real last port, and fails at once on another error; with a port it binds it, or names a free one with "(it looked free a moment ago)" and releases it, or names `--port 0` (without those words) when none is free or the scan failed another way, and returns another bind error as it is; `addrInUse` for the errno, in a `net.OpError`, wrapped, the two word forms, permission denied, an unrelated error and nil; a really busy port is known by its errno. `open_test.go` expects the new message.
+  - Then add `scanPorts`, `errNoFreePort` and `bindOpen`, make `listenForOpen` call it, delete `firstFreePort`, comment why the words stay in `addrInUse`, and change the README sentence.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

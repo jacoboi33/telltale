@@ -153,8 +153,15 @@ var defaultOpenPort = 7999
 // extraOpenPorts is how many ports after the first are tried when it is busy.
 const extraOpenPorts = 20
 
-// addrInUse reports whether err says the port is taken.
+// addrInUse reports whether err says the port is taken. The errno is the answer: syscall.EADDRINUSE
+// is what bind returns on Linux and macOS. On Windows the same fault is WSAEADDRINUSE, a different
+// number that syscall.EADDRINUSE does not match, and the standard library has no portable name for
+// it, so the words of the system's message are the fallback there (and for any error that lost its
+// errno on the way). Both are tested.
 func addrInUse(err error) bool {
+	if err == nil {
+		return false
+	}
 	if errors.Is(err, syscall.EADDRINUSE) {
 		return true
 	}
@@ -166,43 +173,56 @@ func listenOn(port int) (net.Listener, error) {
 	return net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
 }
 
-// firstFreePort returns the first of the extraOpenPorts ports after port that is free, and false
-// when there is none. It binds and releases each candidate.
-func firstFreePort(port int) (int, bool) {
-	for p := port + 1; p <= port+extraOpenPorts && p <= 65535; p++ {
-		if ln, err := listenOn(p); err == nil {
-			ln.Close()
-			return p, true
+// errNoFreePort is what scanPorts returns when every port of the range is taken.
+var errNoFreePort = errors.New("no free port")
+
+// scanPorts is the one port scan. It tries the ports from first to last (at most 65535) in order
+// with listen and returns the first listener that binds, with its port. A port that is in use is
+// skipped; any other error stops the scan and is returned. When every port is taken it returns
+// errNoFreePort.
+func scanPorts(first, last int, listen func(port int) (net.Listener, error)) (net.Listener, int, error) {
+	for p := first; p <= last && p <= 65535; p++ {
+		ln, err := listen(p)
+		if err == nil {
+			return ln, p, nil
+		}
+		if !addrInUse(err) {
+			return nil, 0, err
 		}
 	}
-	return 0, false
+	return nil, 0, errNoFreePort
 }
 
-// listenForOpen binds the viewer's port. With an explicit port it binds that port or fails with a
-// message that names a free one. Without one it binds the first free port from the default up to
-// extraOpenPorts further, so that two projects can each run `telltale open`.
-func listenForOpen(port int, explicit bool) (net.Listener, error) {
+// bindOpen binds the viewer's port with listen. With an explicit port it binds that port or fails
+// with a message that suggests another. Without one it binds the first free port from the default up
+// to extraOpenPorts further, so that two projects can each run `telltale open`.
+//
+// The suggestion is a port that bound a moment ago and was let go again, so another program can take
+// it before the person types it; the message says so. When no port near is free, or the scan failed,
+// it suggests `--port 0`, which asks the system for a free one.
+func bindOpen(listen func(port int) (net.Listener, error), port int, explicit bool) (net.Listener, error) {
 	if explicit {
-		ln, err := listenOn(port)
+		ln, err := listen(port)
 		if err == nil || !addrInUse(err) {
 			return ln, err
 		}
 		try := "0"
-		if p, ok := firstFreePort(port); ok {
-			try = strconv.Itoa(p)
+		if probe, p, err := scanPorts(port+1, port+extraOpenPorts, listen); err == nil {
+			probe.Close()
+			try = strconv.Itoa(p) + " (it looked free a moment ago)"
 		}
 		return nil, fmt.Errorf("port %d is already in use (another telltale open?). Try: telltale open --port %s", port, try)
 	}
-	for p := port; p <= port+extraOpenPorts && p <= 65535; p++ {
-		ln, err := listenOn(p)
-		if err == nil {
-			return ln, nil
-		}
-		if !addrInUse(err) {
-			return nil, err
-		}
+	ln, _, err := scanPorts(port, port+extraOpenPorts, listen)
+	if errors.Is(err, errNoFreePort) {
+		return nil, fmt.Errorf("ports %d to %d are all in use (other telltale open?). Try: telltale open --port 0", port, min(port+extraOpenPorts, 65535))
 	}
-	return nil, fmt.Errorf("ports %d to %d are all in use (other telltale open?). Try: telltale open --port 0", port, port+extraOpenPorts)
+	return ln, err
+}
+
+// listenForOpen is bindOpen on the real network.
+func listenForOpen(port int, explicit bool) (net.Listener, error) {
+	return bindOpen(listenOn, port, explicit)
 }
 
 // waitsForFirstEvent reports whether err is "nothing recorded yet" in a folder where Tell-Tale is set

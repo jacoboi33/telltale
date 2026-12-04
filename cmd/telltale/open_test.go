@@ -262,7 +262,7 @@ func TestOpenWithPortInUseFailsAndNamesAFreePort(t *testing.T) {
 	base := holdPorts(t, 2) // base and base+1 busy; base+2 is the first free port
 	var out, errb bytes.Buffer
 	code := runOpen(context.Background(), []string{"--port", strconv.Itoa(base)}, &out, &errb, s.root)
-	want := "telltale: port " + strconv.Itoa(base) + " is already in use (another telltale open?). Try: telltale open --port " + strconv.Itoa(base+2) + "\n"
+	want := "telltale: port " + strconv.Itoa(base) + " is already in use (another telltale open?). Try: telltale open --port " + strconv.Itoa(base+2) + " (it looked free a moment ago)\n"
 	if code != 1 || out.Len() != 0 || errb.String() != want {
 		t.Fatalf("code=%d out=%q\n err=%q\nwant %q", code, out.String(), errb.String(), want)
 	}
