@@ -35,7 +35,7 @@ func TestReadmePrivacyListsWhatIsRedacted(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(b)
-	for _, want := range []string{"github_pat_", "xoxb-", "AKIA", "ASIA", "private key blocks", "user:password@", `"password": "x"`, "token: x", "pattern matching", "Read an export before you share it"} {
+	for _, want := range []string{"github_pat_", "xoxb-", "AKIA", "ASIA", "private key blocks", "user:password@", `"password": "x"`, "token: x", "pattern matching", "Read a session file before you share it"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("README does not mention %q", want)
 		}

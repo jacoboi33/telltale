@@ -32,21 +32,25 @@ Or clone the repository and run `make install`.
 
 ## Use it
 
-Run these in the project you work on with Kiro.
+Four steps, in this order. Run them in the project you work on with Kiro.
 
-**1. Set up the hooks.**
+Tell-Tale records from the moment you run `init`. It cannot import earlier sessions.
+
+**1. Set up the hooks.** This one needs no Kiro session.
 
 ```
 $ telltale init
 wrote .kiro/hooks/telltale.json and updated .gitignore
-view a session with: telltale open
+Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.
+Next:
+  1. Start Kiro here and ask for a change:   kiro-cli chat
+  2. See the verdict:                        telltale verdict
+  3. Replay the session in your browser:     telltale open
 ```
 
-This writes `.kiro/hooks/telltale.json` and adds `.telltale/` to `.gitignore`. It records five hook events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd) and sets the Stop hook to the stop guard. If `telltale` is not on your PATH, the hook file holds the binary's full path and `init` prints a third line saying so. If the hook file exists, `init` stops with an error; `--force` overwrites it.
+This writes `.kiro/hooks/telltale.json` and adds `.telltale/` to `.gitignore`. It records five hook events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd) and sets the Stop hook to the stop guard. If `telltale` is not on your PATH, the hook file holds the binary's full path and `init` prints a line saying so. If the hook file exists, `init` exits with 1, writes nothing, says Tell-Tale is already set up and prints the same next steps; `--force` rewrites the hook file. `telltale init --no-guard` records the Stop event but never speaks to the agent.
 
-`telltale init --no-guard` records the Stop event but never speaks to the agent.
-
-**2. Work in Kiro as usual.** Each hook event is stored in `.telltale/telltale.db` in the project. `telltale record` prints nothing.
+**2. Work in Kiro.** Start Kiro in that folder with `kiro-cli chat` and ask for a change. Each hook event is stored in `.telltale/telltale.db` in the project. `telltale record` prints nothing. Until a session has run, `telltale verdict`, `open`, `sessions` and `export` have nothing to show. They say so, and tell you what to do (`not set up in <dir>. Run: telltale init`, or `nothing recorded yet in <dir>`).
 
 **3. Ask for the verdict.**
 
@@ -57,7 +61,7 @@ mathx/median.go was edited and no test command was run, so nothing shows the cha
 [NO_TEST_RUN] mathx/median.go was edited and no test command was run, so nothing shows the change works. (step 4)
 ```
 
-That output comes from replaying one recorded Kiro session (`testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl`) into a scratch git project. The first line is the verdict, the second is the summary, and each finding follows with the steps it rests on. The exit code is 0 for VERIFIED and NO_CHANGES, 3 for UNVERIFIED, and 1 for an error such as no recording. `telltale verdict --json` prints one JSON object (`verdict`, `session_id`, `summary`, `findings`, `guard`) and uses the same exit codes. `--session ID` picks a session; the default is the newest.
+That output comes from replaying one recorded Kiro session (`testdata/kiro-3.8.1/stop-exit2-ignored.hooks.jsonl`) into a scratch git project. The first line is the verdict, the second is the summary, and each finding follows with the steps it rests on. The exit code is 0 for VERIFIED and NO_CHANGES, 3 for UNVERIFIED, and 1 for an error such as nothing recorded. `telltale verdict --json` prints one JSON object (`verdict`, `session_id`, `summary`, `findings`, `guard`) and uses the same exit codes. `--session ID` picks a session; the default is the newest.
 
 **4. Look at the session.**
 
@@ -68,24 +72,26 @@ http://127.0.0.1:7999
 
 This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C. `--port N` changes the port, `--no-browser` only prints the address, and `--session ID` picks a session.
 
-**5. List the sessions.**
+More commands:
+
+**List the sessions.**
 
 ```
 $ telltale sessions
-sess_5e7667f9-00cc-406a-9ba9-010ac00705cf  2026-12-04T01:01:37.665242Z  8 steps  UNVERIFIED
+sess_5e7667f9-00cc-406a-9ba9-010ac00705cf  2026-12-04T01:11:15.964204Z  5 steps  UNVERIFIED
 ```
 
-Each line is the session id, the time of its first event (UTC), the number of steps and the verdict, newest first. The steps are counted as the export counts them (a before/after pair is one step), so the number matches the one the viewer shows. `--json` prints an array; each entry has `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count` (events recorded), `steps`, `verdict` and `project_name`.
+Each line is the session id, the time of its first event (UTC), the number of steps and the verdict, newest first. A before/after pair is one step, so the number matches the one the viewer shows. `--json` prints an array; each entry has `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count` (events recorded), `steps`, `verdict` and `project_name`.
 
-**6. Export a session to share.**
+**Save a session as a file to share.**
 
 ```
 telltale export --sanitize --out file.json
 ```
 
-This writes one JSON file for the viewer and prints `telltale: N redactions made` on stderr. Open it in the viewer with the Open export button, or drop it on the page. Without `--out` the JSON goes to stdout.
+This writes one session file for the viewer and prints `telltale: N redactions made` on stderr. Open it in the viewer with the "Open a session file" button, or drop it on the page. Without `--out` the JSON goes to stdout.
 
-**7. Publish the viewer as a static site.**
+**Publish the viewer as a static site.**
 
 ```
 telltale site --out dir
@@ -93,7 +99,7 @@ telltale site --out dir
 
 This writes the viewer and its three samples into `dir`. It refuses a directory that is not empty unless you add `--force`.
 
-**8. Print the version.**
+**Print the version.**
 
 ```
 $ telltale version
@@ -161,7 +167,7 @@ The guard tells the agent. It does not lock anything, and the agent can still de
 1. Kiro runs the hooks that `telltale init` wrote.
 2. Each hook runs `telltale record`, which reads one event from stdin and stores it in SQLite in `.telltale/`.
 3. `telltale verdict` and `telltale export` read the events and apply the rules.
-4. `telltale export` writes the events and verdict as one JSON file.
+4. `telltale export` writes the events and verdict as one session file (JSON).
 5. The static viewer reads that JSON and draws the session.
 
 Inside a git work tree, `record` also takes a snapshot of the tree (the output of `git status`, plus the size and modification time of each changed path) on session start, prompt, tool result and stop events. That is how a file changed by a shell command such as `sed -i` shows up. Git is given 1.5 seconds. Without a snapshot, only edit-tool edits are seen.
@@ -173,7 +179,7 @@ Whether a test run passed is read from its output as well as its exit code, beca
 - Tell-Tale runs on your machine. There is no account. The binary makes no network calls, and the viewer requests only files from the server it was loaded from. `telltale open` listens on 127.0.0.1 only.
 - Recordings are in `.telltale/` in the project. `telltale init` adds that directory to `.gitignore`.
 - The replay is read-only. It never runs a command it recorded.
-- `telltale export --sanitize` replaces your home directory with `$HOME` and the project directory with `$PROJECT`. It replaces secrets with `[REDACTED]`: strings that start with `ghp_`, `github_pat_`, `sk-` or `xox` and a Slack letter (`xoxb-`, `xoxp-`), AWS access key ids (`AKIA` or `ASIA` and 16 more characters), `Bearer` tokens, private key blocks, the `user:password@` part of a URL, values written as `"password": "x"` or `token: x` (also `secret`, `api_key`, with any prefix and any letter case, and in structured tool input), `password=`, `token=` and `key=` values, and any `NAME=value` with an upper-case name. The word "token" or "password" alone in a sentence is left as it is. It prints how many it replaced. This is pattern matching. Read an export before you share it.
+- `telltale export --sanitize` replaces your home directory with `$HOME` and the project directory with `$PROJECT`. It replaces secrets with `[REDACTED]`: strings that start with `ghp_`, `github_pat_`, `sk-` or `xox` and a Slack letter (`xoxb-`, `xoxp-`), AWS access key ids (`AKIA` or `ASIA` and 16 more characters), `Bearer` tokens, private key blocks, the `user:password@` part of a URL, values written as `"password": "x"` or `token: x` (also `secret`, `api_key`, with any prefix and any letter case, and in structured tool input), `password=`, `token=` and `key=` values, and any `NAME=value` with an upper-case name. The word "token" or "password" alone in a sentence is left as it is. It prints how many it replaced. This is pattern matching. Read a session file before you share it.
 - Recorded text is always shown as text, never as HTML.
 
 ## Limits, stated plainly

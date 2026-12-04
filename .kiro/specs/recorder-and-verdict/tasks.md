@@ -350,7 +350,7 @@
   - Then add `errNothingRecorded`, use it in `openProject` and `selectSession`, and print the message from `runSessions`.
   - **Done when:** `go test ./...` passes.
 
-- [ ] 62. README "Use it" in the order the product works (first run, R4)
+- [x] 62. README "Use it" in the order the product works (first run, R4)
   - Tests first: the README's "Use it" section names `telltale init`, then a Kiro session (`kiro-cli chat`), then `telltale verdict` and `telltale open`, in that order; it says once that Tell-Tale records from init onward and cannot import earlier sessions; the init output and the verdict output it shows are the real output of the binary run on this machine; it does not contain "Open export".
   - Then rewrite the section from a real run, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
   - **Done when:** `go test ./...` passes.

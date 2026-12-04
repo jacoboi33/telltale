@@ -1070,3 +1070,7 @@ What each command prints when nothing is recorded (all messages on stderr; exit 
 
 So a script that reads stdout sees what it saw before; only stderr changed. `/export.json` of `telltale open` is not reachable in this state, because `open` does not start. `selectSession` returns `errNoSessions` and `loadSession` turns it into the project's message, so the stop guard (which has a session id) does not depend on a project folder.
 
+
+### 62. README "Use it" (task 62)
+
+The section opens with "Four steps, in this order" and one sentence, said once: Tell-Tale records from the moment you run `init` and cannot import earlier sessions. The steps are `init` (no Kiro session needed), work in Kiro (`kiro-cli chat`), `verdict`, `open`; `sessions`, saving a file with `export`, `site` and `version` come after under "More commands". Step 2 says what the four commands print before a session has run. The outputs shown are from a real run of this commit's binary in a scratch git project: `init` prints exactly what `init.go` prints (a test compares them), `verdict` and `sessions` come from replaying `stop-exit2-ignored.hooks.jsonl` (the session shows 5 steps, not the 8 the earlier README showed, which came from another recording). The button is "Open a session file". `readme_test.go` checks the order, the single sentence, the init output and the absence of "Open export".
