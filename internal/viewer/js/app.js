@@ -5,7 +5,7 @@ import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSess
 import { mergeSessions, switchSample } from './sessions.js';
 import { createLatest } from './latest.js';
 import { createLivePage } from './livepage.js';
-import { selectionAfter, verdictAnnouncement, patchListing } from './live.js';
+import { applyOutcome } from './liveapply.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
@@ -221,39 +221,16 @@ function pageScroll() {
   return { x: scrollX, y: scrollY };
 }
 
-// What a check found. It is applied in one go, with no await between the check's last request and here,
-// so a session picked by hand cannot slip in between.
-function applyOutcome(outcome) {
-  const before = state.sessions[state.activeSessionIndex] ?? null;
+// What a check found. liveapply.js works out the new state; it is applied and drawn in one go, with no
+// await between the check's last request and here, so a session picked by hand cannot slip in between.
+function applyLiveOutcome(outcome) {
+  const result = applyOutcome(state, outcome);
+  if (result.dropped) return;
   const scroll = pageScroll();
-  const label = before?.export?.verdict?.verdict;
-  let shown = before;
-  if (outcome.kind === 'menu') {
-    state.projectSessions = outcome.list;
-  } else if (outcome.kind === 'reload') {
-    const next = prepareSession(outcome.session);
-    next.replaces = before;
-    const sameFinding = before.export.verdict.findings?.[state.activeFindingIndex]?.rule_id === next.export.verdict.findings?.[state.activeFindingIndex]?.rule_id;
-    state.selection = selectionAfter(before.steps, state.selection, next.steps);
-    if (!sameFinding) state.activeFindingIndex = null;
-    state.sessions[state.activeSessionIndex] = next;
-    state.projectSessions = outcome.list ?? patchListing(state.projectSessions, next);
-    shown = next;
-  } else if (outcome.kind === 'switch') {
-    const next = prepareSession(outcome.session);
-    state.sessions = state.sessions.filter((s) => !s.fromServer);
-    addSessions([next]);
-    state.waiting = false;
-    state.selection = next.steps.length > 0 ? next.steps.length - 1 : null; // following: stay on the newest step
-    state.activeFindingIndex = null;
-    if (outcome.list) state.projectSessions = outcome.list;
-    shown = next;
-  }
-  // The step the page follows to is not announced; a change of verdict is, once.
-  announced = state.selection;
+  Object.assign(state, result.state);
+  announced = result.announced;
   render();
-  const said = outcome.kind === 'menu' ? null : verdictAnnouncement(label, shown?.export?.verdict?.verdict);
-  if (said !== null) el('announce').textContent = said;
+  if (result.said !== null) el('announce').textContent = result.said;
   const now = pageScroll();
   if (now.x !== scroll.x || now.y !== scroll.y) window.scrollTo(scroll.x, scroll.y);
 }
@@ -334,7 +311,7 @@ async function start() {
       trace.render(state);
       picker.render(state);
     },
-    onOutcome: guarded(applyOutcome, showFailure),
+    onOutcome: guarded(applyLiveOutcome, showFailure),
   });
   document.addEventListener('visibilitychange', () => live.visibilityChanged());
   const link = parseLink(location.search, location.hash);

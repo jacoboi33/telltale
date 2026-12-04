@@ -25,17 +25,8 @@ test('the live page is built from the page\'s own mode, the one request counter 
   assert.match(app, /setTimer: \(fn, ms\) => setTimeout\(fn, ms\)/);
 });
 
-test('a reload keeps the page where it was: the scroll position is put back, the selection comes from selectionAfter', () => {
-  assert.match(app, /selectionAfter\(/);
+test('a check that changed the page puts the window back where it was', () => {
   assert.match(app, /window\.scrollTo\(/);
-  assert.match(app, /\.replaces = /);
-});
-
-test('only a change of verdict is announced; the step the page follows to is not', () => {
-  assert.match(app, /verdictAnnouncement\(/);
-  const apply = app.slice(app.indexOf('function applyOutcome'));
-  assert.ok(apply.indexOf('announced = state.selection') > 0, 'the selection is marked announced before the render');
-  assert.ok(apply.indexOf('announced = state.selection') < apply.indexOf('render()'));
 });
 
 test('a failed check shows no error box: the live mark is the only thing that changes', () => {

@@ -77,3 +77,15 @@ export function patchListing(list, session) {
     ? { ...e, verdict: session.export.verdict.verdict, steps: session.steps.length, event_count: session.export.events.length }
     : e));
 }
+
+/**
+ * True when the finding the person opened (`index`) is still the same one in the session that
+ * replaced it: both have a finding at that position and its rule is the same. Two missing lists, a
+ * finding with no rule id, or no opened finding are never "the same finding".
+ */
+export function sameFinding(before, next, index) {
+  if (!Number.isInteger(index) || index < 0) return false;
+  const was = before?.export?.verdict?.findings?.[index]?.rule_id;
+  const now = next?.export?.verdict?.findings?.[index]?.rule_id;
+  return typeof was === 'string' && was === now;
+}

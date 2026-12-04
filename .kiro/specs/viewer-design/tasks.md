@@ -386,6 +386,11 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
   - Then add `cancel` to `js/latest.js` and use it in `js/tourflow.js` instead of starting dummy loads, add `prepareSession` to `js/steps.js` and `tourSessionOf` to `js/tour.js`, and use both in `app.js` in place of its own `prepare` and the second `foldSteps` set-up.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 63. What a check found is applied by a pure module (F-2, F-3, F-5, F-8)
+  - Tests first: `liveapply.test.mjs` (a reload with the same first rule id keeps the opened finding and with a different one, or with no findings list, clears it; it puts the new session in the place of the one on screen with `replaces`, keeps the other sessions, follows the last step, brings the menu entry up to date or takes the given list, says the verdict only when it changed, prepares once, and does not change the state it was given; a reload with no session on screen changes nothing; a switch drops server sessions, keeps files, follows to the newest step, ends the waiting, prepares once; the first session of a waiting page; a menu outcome changes only the list; an unknown kind changes nothing; the selection a result ends on is the one counted as announced); `live.test.mjs` (`sameFinding`: same rule at the index is the same finding, two missing lists, a missing rule id and no opened finding are not).
+  - Then add `js/liveapply.js` (`applyOutcome(state, outcome)` returns `{ state, said, announced, dropped }`) and `sameFinding` in `js/live.js`, and let `app.js` apply the result, draw, say the sentence and put the window back. The source-text tests in `livewiring.test.mjs` that sliced `applyOutcome` out of `app.js` are deleted; the behaviour they named is tested above.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

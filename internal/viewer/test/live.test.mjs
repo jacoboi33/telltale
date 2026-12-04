@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  POLL_MS, MAX_DELAY_MS, delayAfter, shouldPoll, baseline, decide, selectionAfter, verdictAnnouncement, markFor, patchListing,
+  POLL_MS, MAX_DELAY_MS, delayAfter, shouldPoll, baseline, decide, selectionAfter, verdictAnnouncement, markFor, patchListing, sameFinding,
 } from '../js/live.js';
 
 const state = (newest, ...counts) => ({ newest, sessions: counts.map(([id, events]) => ({ id, events })) });
@@ -162,4 +162,35 @@ test('the Session menu entry of the session on screen follows what was just load
   assert.notEqual(patched, list);
   assert.equal(list[1].steps, 4, 'the old list is not changed');
   assert.deepEqual(patchListing(list, { ...session, export: { ...session.export, session: { session_id: 'zzz' } } }), list);
+});
+
+// ---- sameFinding: is the finding the person had open still there after a reload? ----
+
+const withFindings = (...ids) => ({ export: { verdict: { findings: ids.map((rule_id) => ({ rule_id })) } } });
+
+test('sameFinding is true when both sessions have a finding at the index with the same rule', () => {
+  assert.equal(sameFinding(withFindings('NO_TEST_RUN', 'X'), withFindings('NO_TEST_RUN'), 0), true);
+  assert.equal(sameFinding(withFindings('A', 'B'), withFindings('C', 'B'), 1), true);
+});
+
+test('sameFinding is false when the rule at the index differs, or the index is one the other list lacks', () => {
+  assert.equal(sameFinding(withFindings('NO_TEST_RUN'), withFindings('LAST_TEST_FAILED'), 0), false);
+  assert.equal(sameFinding(withFindings('A', 'B'), withFindings('A'), 1), false);
+  assert.equal(sameFinding(withFindings('A'), withFindings('A', 'B'), 1), false);
+});
+
+test('two missing findings lists are not the same finding', () => {
+  const none = { export: { verdict: {} } };
+  assert.equal(sameFinding(none, none, 0), false);
+  assert.equal(sameFinding(none, withFindings('A'), 0), false);
+  assert.equal(sameFinding(withFindings('A'), none, 0), false);
+  assert.equal(sameFinding({ export: {} }, { export: {} }, 0), false);
+  assert.equal(sameFinding(null, null, 0), false);
+  assert.equal(sameFinding(undefined, withFindings('A'), 0), false);
+});
+
+test('two findings with no rule id are not the same finding, and neither is no active finding', () => {
+  const blank = { export: { verdict: { findings: [{}] } } };
+  assert.equal(sameFinding(blank, blank, 0), false);
+  for (const index of [null, undefined, -1, 1.5, '0', NaN]) assert.equal(sameFinding(withFindings('A'), withFindings('A'), index), false, String(index));
 });
