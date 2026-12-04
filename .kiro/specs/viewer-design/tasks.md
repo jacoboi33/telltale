@@ -406,6 +406,27 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
   - Then use `WeakMap`s in `createCopier` and restore the label only while the button still reads "Copied".
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 67. Coverage of the new viewer modules, measured (F-1)
+  - Measured on 2026-12-03 with Node v20.11.1, from the workspace root, after tasks 62 to 66: `node --test --experimental-test-coverage internal/viewer/test/` (the directory form runs on Node 20; on Node 22 and later use `make test-viewer`, see the release spec). All files: 94.31% lines, 96.93% branches.
+
+    | module | lines | branches |
+    |---|---:|---:|
+    | `js/live.js` | 100.00 | 98.48 |
+    | `js/liveapply.js` | 100.00 | 100.00 |
+    | `js/choices.js` | 100.00 | 100.00 |
+    | `js/follow.js` | 100.00 | 93.55 |
+    | `js/livepage.js` | 100.00 | 96.55 |
+    | `js/poller.js` | 100.00 | 97.22 |
+    | `js/latest.js` | 100.00 | 100.00 |
+    | `js/next.js` | 100.00 | 91.89 |
+    | `js/copy.js` | 100.00 | 100.00 |
+    | `js/panels.js` | 100.00 | 100.00 |
+    | `js/tour.js` | 99.59 | 95.80 |
+    | `js/tourflow.js` | 96.15 | 94.92 |
+
+  - Every new module with logic is at 90% or more on both counts, so no test was added for coverage. Not measured as a gate: `app.js` and `tourview.js`, which no test loads (they are DOM wiring, checked by the scans in `tourpage.test.mjs` and `livewiring.test.mjs` and by `docs/viewer-checklist.md`), and the drawing modules `verdict.js` (67.71% lines), `detail.js` (37.12%), `evidence.js` (30.47%), `picker.js` (36.84%) and `trace.js` (82.10%), whose uncovered lines are DOM building that existed before the live work; the functions this review touched in them (`nextStepNode`, the copy buttons, the live mark) are covered through fake documents.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -455,7 +476,11 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
     { "id": 34, "tasks": ["58"], "description": "Needs 55 and 57" },
     { "id": 35, "tasks": ["59"], "description": "Needs 55 and 58" },
     { "id": 36, "tasks": ["60"], "description": "Cold run: the empty page shows no panels (independent)" },
-    { "id": 37, "tasks": ["61"], "description": "Cold run: Copy buttons (independent of 60)" }
+    { "id": 37, "tasks": ["61"], "description": "Cold run: Copy buttons (independent of 60)" },
+    { "id": 38, "tasks": ["62"], "description": "Second review: cancel and prepareSession (F-9)" },
+    { "id": 39, "tasks": ["63", "65", "66"], "description": "63 needs 62 (prepareSession); 65 and 66 are independent" },
+    { "id": 40, "tasks": ["64"], "description": "Needs 62 (cancel) and 63 (liveapply)" },
+    { "id": 41, "tasks": ["67"], "description": "Measures after 62 to 66" }
   ]
 }
 ```
