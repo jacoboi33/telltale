@@ -82,10 +82,18 @@ func ConvertVerdict(v rules.Verdict) Verdict {
 		})
 	}
 	if g := v.Guard; g != nil {
-		out.Guard = &Guard{SpokeAtStep: g.SpokeAtStep, Times: g.Times, ChangeStep: g.ChangeStep}
+		out.Guard = &Guard{SpokeAtStep: g.SpokeAtStep, LastSpokeStep: g.LastSpokeStep, Times: g.Times, ChangeStep: g.ChangeStep, Ended: g.Ended}
 		if g.AnsweredByStep != nil {
 			n := *g.AnsweredByStep
 			out.Guard.AnsweredByStep = &n
+		}
+		if g.TestedByStep != nil {
+			n := *g.TestedByStep
+			out.Guard.TestedByStep = &n
+		}
+		if g.TestResult != "" {
+			r := g.TestResult
+			out.Guard.TestResult = &r
 		}
 	}
 	return out

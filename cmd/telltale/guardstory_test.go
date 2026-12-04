@@ -77,3 +77,59 @@ func TestStopGuardMessageIgnoresEarlierGuardEvents(t *testing.T) {
 		t.Errorf("second = %q", second)
 	}
 }
+
+// The order of a real session, with invented names: a command-free change at step 19, Stop (20),
+// the guard speaks (21), the agent runs the tests (22) and they fail with exit code 0.
+// The summary must not say that Tell-Tale spoke about a failed test, or that the agent finished.
+func TestGuardSpokeThenTestsFailedIsNotAHappyEndingNorAFinish(t *testing.T) {
+	s := newSession(t)
+	for i := 0; i < 18; i++ {
+		s.record(post(t, s.sid, s.root, "read_file", map[string]any{"path": "web/page.html"}, "<file>x</file>"))
+	}
+	s.record(post(t, s.sid, s.root, "str_replace", map[string]any{"path": "web/theme.css", "oldStr": "a", "newStr": "b"}, "Replaced text in web/theme.css"))
+	s.expectWarning() // Stop (20), guard (21)
+	s.test("--- FAIL: TestRound (0.00s)\nFAIL\n\nExit Code: 0")
+
+	v := verdictJSON(t, s)
+	if v.VerdictLabel != "UNVERIFIED" || v.Guard == nil {
+		t.Fatalf("verdict %s, guard %+v", v.VerdictLabel, v.Guard)
+	}
+	want := "The last test run (step 22: go test ./...) failed: its output shows failing tests, although the command's exit code was 0. Tell-Tale spoke at step 21 and Kiro ran the tests (step 22): they failed."
+	if v.Summary != want {
+		t.Errorf("summary\n got %q\nwant %q", v.Summary, want)
+	}
+	for _, bad := range []string{"said so", "finished anyway"} {
+		if strings.Contains(v.Summary, bad) {
+			t.Errorf("summary claims %q: %s", bad, v.Summary)
+		}
+	}
+	g := v.Guard
+	if g.SpokeAtStep != 21 || g.ChangeStep != 19 || g.AnsweredByStep != nil || g.TestedByStep == nil || *g.TestedByStep != 22 || g.TestResult == nil || *g.TestResult != "failed" || g.Ended {
+		t.Errorf("guard block = %+v", g)
+	}
+
+	// The same text is in the plain output of `telltale verdict`.
+	_, out, _ := verdictCmd(t, s.root, "--session", s.sid)
+	if !strings.Contains(out, "Tell-Tale spoke at step 21 and Kiro ran the tests (step 22): they failed.") {
+		t.Errorf("verdict output = %s", out)
+	}
+
+	// The agent then stops with the failure standing: now it has finished, and the guard
+	// stays silent (same state of the code), but the sentence about the guard does not change.
+	s.expectSilent()
+	v = verdictJSON(t, s)
+	if v.Summary != want || v.Guard.Ended != true {
+		t.Errorf("after the Stop: ended=%v summary %q", v.Guard.Ended, v.Summary)
+	}
+}
+
+// Before the tests run, the session has not ended and the sentence says so.
+func TestGuardSpokeAndNothingElseYetSaysSessionHasNotEnded(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	s.expectWarning()
+	v := verdictJSON(t, s)
+	if !strings.HasSuffix(v.Summary, " Tell-Tale said so at step 3; the session has not ended.") {
+		t.Errorf("summary = %q", v.Summary)
+	}
+}

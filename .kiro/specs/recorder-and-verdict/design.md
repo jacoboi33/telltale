@@ -965,7 +965,7 @@ Every rule produces at most one finding (`FAILED_CHECK_NOT_RERUN` was the last t
 
 ### 43. A short summary and `telltale verdict` output (task 43)
 
-`rules.MaxSummary` is 200. Every summary is one sentence built from labels: the first error finding's sentence (the stop guard says the same), plus " Tell-Tale said so at step N; the agent finished anyway." only when the whole still fits; a verified summary names the label. A sentence that still exceeds 200 characters (a very long file name) is cut with "…". The error sentences carry at most one label of 72 characters and fit by construction; `TestSummaryIsShort` checks each with the longest label and a guard.
+`rules.MaxSummary` is 200. Every summary is one sentence built from labels: the first error finding's sentence (the stop guard says the same), plus the clause of the table in task 63 only when the whole still fits; a verified summary names the label. A sentence that still exceeds 200 characters (a very long file name) is cut with "…". The error sentences carry at most one label of 72 characters and fit by construction; `TestSummaryIsShort` checks each with the longest label and a guard.
 
 `telltale verdict` prints the verdict, the summary, then one line per finding: `[RULE_ID] sentence (steps 4, 7, 9 and 3 more)`, at most 160 characters. The sentence is cut with "…" before the steps, so the steps stay. `--json` is unchanged in shape; it carries the full sentences and all `evidence_steps`. On the recorded session the output went from 51 KB to 644 bytes. `telltale sessions` prints id, start, event count and verdict and quotes no command; the stop-guard message is "telltale: " + the first error sentence + " Run the tests before you finish.", about 230 characters for a long label.
 
@@ -1074,3 +1074,41 @@ So a script that reads stdout sees what it saw before; only stderr changed. `/ex
 ### 62. README "Use it" (task 62)
 
 The section opens with "Four steps, in this order" and one sentence, said once: Tell-Tale records from the moment you run `init` and cannot import earlier sessions. The steps are `init` (no Kiro session needed), work in Kiro (`kiro-cli chat`), `verdict`, `open`; `sessions`, saving a file with `export`, `site` and `version` come after under "More commands". Step 2 says what the four commands print before a session has run. The outputs shown are from a real run of this commit's binary in a scratch git project: `init` prints exactly what `init.go` prints (a test compares them), `verdict` and `sessions` come from replaying `stop-exit2-ignored.hooks.jsonl` (the session shows 5 steps, not the 8 the earlier README showed, which came from another recording). The button is "Open a session file". `readme_test.go` checks the order, the single sentence, the init output and the absence of "Open export".
+
+## Amendments (2026-12-03, a real project)
+
+The owner ran Tell-Tale on a project of his own and found two faults. Nothing here comes from that project: the regression fixtures use invented file names and commands.
+
+### 63. The sentence about the guard says what happened, in the order it happened (task 63)
+
+The session, in order: a change to a stylesheet (step 19), Stop (20), the guard spoke (21), Kiro ran `go test ./...` (22) and it failed with exit code 0 and failing output. `telltale verdict` said: "The last test run (step 22: go test ./...) failed: its output shows failing tests, although the command's exit code was 0. Tell-Tale said so at step 21; the agent finished anyway." Both halves of the last sentence were false. At step 21 the guard spoke about an untested change, since the test ran later. And the agent had not finished: it had done what it was told, and the session was still going.
+
+The clause was built in `RunVerdictIn` with a fixed text, " Tell-Tale said so at step N; the agent finished anyway.", for every UNVERIFIED session in which the guard had spoken. It is now `rules.guardClause`, which reads the recorded order. Let L be the guard's last message.
+
+| # | the guard spoke | a test run after L | its result | a Stop or session end after L | the clause appended to the finding's sentence |
+|---|---|---|---|---|---|
+| 1 | no | n/a | n/a | n/a | none |
+| 2 | yes | no, and no change after L | n/a | no | `Tell-Tale said so at step L; the session has not ended.` |
+| 3 | yes | no, and no change after L | n/a | yes | `Tell-Tale said so at step L; the agent finished anyway.` |
+| 4 | yes | no, but a change at step C after L | n/a | no | `Tell-Tale spoke at step L, before the change at step C; the session has not ended.` |
+| 5 | yes | no, but a change at step C after L | n/a | yes | `Tell-Tale spoke at step L, before the change at step C; the agent finished anyway.` |
+| 6 | yes | yes, the last one at step M | passed | either | `Tell-Tale spoke at step L and Kiro ran the tests (step M): they passed.` |
+| 7 | yes | yes, at step M | failed | either | `Tell-Tale spoke at step L and Kiro ran the tests (step M): they failed.` |
+| 8 | yes | yes, at step M | unknown | either | `Tell-Tale spoke at step L and Kiro ran the tests (step M): the result is not usable.` |
+| 9 | yes, and VERIFIED | yes, a passing run that covers the last change | passed | either | the summary of task 37: `Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step M).` |
+
+Rules behind the table:
+
+- "Tell-Tale said so" is used only when nothing was recorded after the guard's last message that could change what the finding says: no test run and no change. Row 2 and 3 include the guard speaking after a failed test run (guard after the failure, then nothing).
+- "the agent finished anyway" is used only when a Stop or SessionEnd event follows L and no test run follows L (row 3 and 5). The guard hook records the Stop that triggers it before its own message, so that Stop sits before L and does not count. A test run after L is never described as finishing.
+- "the session has not ended" is used when none of those follows. It states what the recording shows, not a guess about the process.
+- With a test run after L, the clause names the last test run after L and its result, and says nothing about finishing. A later change (row 6 with a change after M) is the finding's business: the finding says "edited after the last test run".
+- When the guard spoke more than once, "at step L" becomes "N times, last at step L" (`Tell-Tale said so 2 times, last at step 5`).
+- The clause is appended only when the whole summary still fits `MaxSummary` (200). Otherwise the summary is the finding's sentence alone (a test run with no usable result has a long sentence, so row 8 usually comes without its clause). Dropping the clause never makes the summary false; the `guard` member still carries the facts.
+- The stop-guard message is not affected: it is the first error finding's sentence.
+
+The `verdict.guard` member of the export gains four members, appended after the earlier four: `last_spoke_step` (step of L), `tested_by_step` (the last test run after L, whatever it showed, or `null`), `test_result` (`"passed"`, `"failed"`, `"unknown"` or `null`) and `ended` (row 3 and 5: a Stop or session end follows L). `answered_by_step` keeps its meaning: a passing run that answers the guard, and `null` for an UNVERIFIED session. So "the guard spoke, the tests ran, they failed" is `answered_by_step: null`, `test_result: "failed"`, `ended: false`. A reader that does not know the new members (the viewer before this task) reads an older export as before.
+
+The viewer (viewer-design task 54): the "caught at the door" badge and the caught sentence need `answered_by_step` not null and a VERIFIED verdict. A guard followed by a test run that did not answer it has a third stepper part, "3 The tests run", the same neutral label, and no badge.
+
+Tests: each row of the table is a case of `TestGuardClauseTable` (`internal/rules/guardclause_test.go`) except row 1 and 9, which are in `guard_test.go`. `TestGuardClauseNeverClaimsWhatDidNotHappen` checks the two claims against the recorded order. `internal/export/export_test.go` checks the new members. `cmd/telltale/guardstory_test.go` replays the order of the real session (18 reads, a change, Stop, guard, a failing run with exit code 0) through the recorder and checks `verdict`, `verdict --json` and the guard block, with and without a Stop at the end.

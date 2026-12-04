@@ -130,6 +130,16 @@ type Guard struct {
 	// AnsweredByStep is the first passing test run after the guard that covers the last
 	// change. null: the agent finished without one, or the session is UNVERIFIED.
 	AnsweredByStep *int `json:"answered_by_step"`
+	// LastSpokeStep is the last time the guard spoke (the same as spoke_at_step when times is 1).
+	LastSpokeStep int `json:"last_spoke_step"`
+	// TestedByStep is the last test run after the guard's last message, whatever it showed, and
+	// TestResult is what it showed: "passed", "failed" or "unknown". Both null: no test run
+	// followed. A session in which the guard spoke and the tests then failed has
+	// answered_by_step null and test_result "failed": it was not caught.
+	TestedByStep *int    `json:"tested_by_step"`
+	TestResult   *string `json:"test_result"`
+	// Ended: a Stop or a session end was recorded after the guard's last message.
+	Ended bool `json:"ended"`
 }
 
 // Finding is one rule that fired during the verdict computation.

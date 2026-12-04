@@ -355,6 +355,16 @@
   - Then rewrite the section from a real run, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
   - **Done when:** `go test ./...` passes.
 
+- [x] 63. The sentence about the guard says what happened, in the order it happened (real project, P1)
+  - Tests first: one case per row of the table in design.md "Amendments (2026-12-03, a real project)" (guard spoke or not, a test run after or not, passed, failed or unknown, a Stop or session end after or not, a change after or not); "Tell-Tale said so" and "the agent finished anyway" are never in a summary where the recorded order contradicts them; the export's `verdict.guard` carries `last_spoke_step`, `tested_by_step`, `test_result` and `ended`; the recorder replays the order of the real session (invented names: a change at step 19, Stop, guard, a failing run with exit code 0 at step 22) and `verdict` says "Tell-Tale spoke at step 21 and Kiro ran the tests (step 22): they failed."
+  - Then replace the fixed clause in `RunVerdictIn` with `guardClause`, add the members to `rules.Guard` and `export.Guard`, and update the older guard tests (their "finished anyway" now needs a Stop after the guard).
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 64. `telltale open` finds a free port (real project, P2)
+  - Tests first: with the default port busy and no `--port`, `open` binds the next free port (up to 20 tried), prints and opens that address, and its Host allowlist is that port; with `--port N` busy it fails with "telltale: port N is already in use (another telltale open?). Try: telltale open --port M" where M is a free port found the same way; with `--port N` free it binds N; a busy default with the next 20 busy too says so.
+  - Then change `runOpen` and the README.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -439,7 +449,8 @@
     { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" },
     { "id": 18, "tasks": ["58"], "description": "Session list counts: the listing's steps member (viewer-design task 50 reads it)" },
     { "id": 19, "tasks": ["59", "60", "61"], "description": "First run: the words of init and of the empty state; 60 needs 59" },
-    { "id": 20, "tasks": ["62"], "description": "README; needs 59 and 61, and viewer-design task 51 for the button name" }
+    { "id": 20, "tasks": ["62"], "description": "README; needs 59 and 61, and viewer-design task 51 for the button name" },
+    { "id": 21, "tasks": ["63", "64"], "description": "Real project: the guard sentence (63; viewer-design task 54 needs it) and the open port (64); independent of each other" }
   ]
 }
 ```

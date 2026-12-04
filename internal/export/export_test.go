@@ -505,15 +505,23 @@ func TestConvertVerdictGuardMember(t *testing.T) {
 	}
 	n := 7
 	v := export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Verified,
-		Guard: &rules.Guard{SpokeAtStep: 5, Times: 2, ChangeStep: 3, AnsweredByStep: &n}})
+		Guard: &rules.Guard{SpokeAtStep: 5, LastSpokeStep: 6, Times: 2, ChangeStep: 3, AnsweredByStep: &n, TestedByStep: &n, TestResult: "passed"}})
 	b, _ = json.Marshal(v.Guard)
-	if string(b) != `{"spoke_at_step":5,"times":2,"change_step":3,"answered_by_step":7}` {
+	if string(b) != `{"spoke_at_step":5,"times":2,"change_step":3,"answered_by_step":7,"last_spoke_step":6,"tested_by_step":7,"test_result":"passed","ended":false}` {
 		t.Errorf("guard = %s", b)
 	}
-	v = export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Unverified, Guard: &rules.Guard{SpokeAtStep: 5, Times: 1, ChangeStep: 3}})
+	v = export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Unverified, Guard: &rules.Guard{SpokeAtStep: 5, LastSpokeStep: 5, Times: 1, ChangeStep: 3}})
 	b, _ = json.Marshal(v.Guard)
-	if string(b) != `{"spoke_at_step":5,"times":1,"change_step":3,"answered_by_step":null}` {
+	if string(b) != `{"spoke_at_step":5,"times":1,"change_step":3,"answered_by_step":null,"last_spoke_step":5,"tested_by_step":null,"test_result":null,"ended":false}` {
 		t.Errorf("unanswered guard = %s", b)
+	}
+	// Spoke, the tests ran and failed, the session goes on: the block says so, and is not "answered".
+	m := 8
+	v = export.ConvertVerdict(rules.Verdict{SessionID: "s", Label: rules.Unverified,
+		Guard: &rules.Guard{SpokeAtStep: 5, LastSpokeStep: 5, Times: 1, ChangeStep: 3, TestedByStep: &m, TestResult: "failed"}})
+	b, _ = json.Marshal(v.Guard)
+	if string(b) != `{"spoke_at_step":5,"times":1,"change_step":3,"answered_by_step":null,"last_spoke_step":5,"tested_by_step":8,"test_result":"failed","ended":false}` {
+		t.Errorf("tested and failed guard = %s", b)
 	}
 }
 

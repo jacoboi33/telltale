@@ -95,7 +95,7 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 				v.Summary = clipSummary(x.Explanation)
 				v.Guard = guardStory(f, events, false)
 				if v.Guard != nil {
-					if s := v.Summary + fmt.Sprintf(" Tell-Tale said so at step %d; the agent finished anyway.", v.Guard.SpokeAtStep); utf8.RuneCountInString(s) <= MaxSummary {
+					if s := v.Summary + " " + guardClause(f, events, v.Guard); utf8.RuneCountInString(s) <= MaxSummary {
 						v.Summary = s
 					}
 				}
@@ -114,12 +114,20 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 // Guard is the story of a session in which `telltale stop-guard` spoke. All numbers are step
 // numbers (norm.Steps).
 type Guard struct {
-	SpokeAtStep int // the first time the guard spoke
-	Times       int // how many times it spoke
-	ChangeStep  int // the last change made before it first spoke
+	SpokeAtStep   int // the first time the guard spoke
+	LastSpokeStep int // the last time it spoke (equal to SpokeAtStep when it spoke once)
+	Times         int // how many times it spoke
+	ChangeStep    int // the last change made before it first spoke
 	// AnsweredByStep is the first passing test run after the guard that covers the last
-	// change of the session. nil: the agent finished without one, or the session is UNVERIFIED.
+	// change of the session. nil: no such run, or the session is UNVERIFIED.
 	AnsweredByStep *int
+	// TestedByStep is the last test run after the guard's last message, whatever it showed,
+	// and TestResult is what it showed: "passed", "failed" or "unknown". nil and "": no test
+	// run followed the guard.
+	TestedByStep *int
+	TestResult   string
+	// Ended: a Stop or a session end was recorded after the guard's last message.
+	Ended bool
 }
 
 // guardStory returns nil when the guard never spoke or the session has no change. A session
@@ -136,7 +144,26 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 	}
 	sort.SliceStable(guards, func(i, j int) bool { return guards[i].Seq < guards[j].Seq })
 	first := guards[0]
-	g := &Guard{SpokeAtStep: f.step(first.Seq), Times: len(guards), ChangeStep: f.step(f.lastEdit().Seq)}
+	last := guards[len(guards)-1]
+	g := &Guard{SpokeAtStep: f.step(first.Seq), LastSpokeStep: f.step(last.Seq), Times: len(guards), ChangeStep: f.step(f.lastEdit().Seq)}
+	for _, t := range f.tests {
+		if t.Seq > last.Seq {
+			g.TestedByStep = intPtr(f.step(t.Seq))
+			switch t.TestOutcome {
+			case norm.Passed:
+				g.TestResult = "passed"
+			case norm.Failed:
+				g.TestResult = "failed"
+			default:
+				g.TestResult = "unknown"
+			}
+		}
+	}
+	for _, e := range events {
+		if (e.Kind == norm.KindStop || e.Kind == norm.KindSessionEnd) && e.Seq > last.Seq {
+			g.Ended = true
+		}
+	}
 	for _, e := range f.edits {
 		if e.Seq < first.Seq {
 			g.ChangeStep = f.step(e.Seq)
@@ -152,6 +179,48 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 		}
 	}
 	return g
+}
+
+// guardClause is the sentence that says what followed the guard's message, in the order it
+// was recorded (design.md, "Amendments (2026-12-03, a real project)"):
+//
+//   - a test run followed the guard: "Tell-Tale spoke at step N and Kiro ran the tests (step M): ...",
+//     with the result of that run. Nothing is said about finishing.
+//   - no test run followed and the code did not change since: "Tell-Tale said so at step N;" and
+//     then "the agent finished anyway." when a Stop or session end followed, else
+//     "the session has not ended."
+//   - no test run followed but the code changed since: "Tell-Tale spoke at step N, before the
+//     change at step C;" and the same two endings.
+func guardClause(f facts, events []norm.NormEvent, g *Guard) string {
+	lastSeq := 0
+	for _, e := range events {
+		if e.Kind == norm.KindGuard && e.Seq > lastSeq {
+			lastSeq = e.Seq
+		}
+	}
+	spoke := func(verb string) string {
+		if g.Times == 1 {
+			return fmt.Sprintf("Tell-Tale %s at step %d", verb, g.LastSpokeStep)
+		}
+		return fmt.Sprintf("Tell-Tale %s %d times, last at step %d", verb, g.Times, g.LastSpokeStep)
+	}
+	if g.TestedByStep != nil {
+		result := map[string]string{"passed": "they passed", "failed": "they failed"}[g.TestResult]
+		if result == "" {
+			result = "the result is not usable"
+		}
+		return fmt.Sprintf("%s and Kiro ran the tests (step %d): %s.", spoke("spoke"), *g.TestedByStep, result)
+	}
+	ending := "the session has not ended."
+	if g.Ended {
+		ending = "the agent finished anyway."
+	}
+	for _, e := range f.edits {
+		if e.Seq > lastSeq {
+			return fmt.Sprintf("%s, before the change at step %d; %s", spoke("spoke"), f.step(e.Seq), ending)
+		}
+	}
+	return spoke("said so") + "; " + ending
 }
 
 // MaxSummary is the longest verdict summary, in characters.
