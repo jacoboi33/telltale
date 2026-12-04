@@ -252,8 +252,8 @@ export function verdictModel(session, activeFindingIndex) {
   const verified = label === 'VERIFIED' ? verifiedLine(session) : null;
   // The guard spoke and the agent then ran the tests: the band tells that story.
   const plan = guardPlan(session);
-  const caught = plan !== null && plan.indexes.length === 3;
-  const story = caught && label === 'VERIFIED' ? caughtLine(stepsOf(session), plan) : null;
+  const caught = plan !== null && plan.answered && label === 'VERIFIED';
+  const story = caught ? caughtLine(stepsOf(session), plan) : null;
   return {
     label,
     stampWord: stampWord(label),

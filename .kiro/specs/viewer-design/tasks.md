@@ -329,6 +329,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then update `docs/viewer-checklist.md`; `docs/demo-script.md` is read for the old button name and changed only if it has one.
   - **Done when:** `go test ./...` passes.
 
+- [x] 54. A guard that was followed by a failing test run is not "caught at the door" (real project, P1)
+  - Tests first: with `verdict.guard` `{answered_by_step: null, tested_by_step: 7, test_result: "failed"}` and an UNVERIFIED verdict, `verdictModel(...).caught` is false and nothing in the model says "caught"; the stepper has three parts ("3 The tests run"); an answered guard on an UNVERIFIED verdict is not caught either; a `tested_by_step` that names no step is ignored.
+  - Then add `answered` to `guardPlan`, take the third part from `tested_by_step` when `answered_by_step` is null, and let `caught` need `answered` and a VERIFIED verdict. The checklist says it.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -370,7 +375,8 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
     { "id": 26, "tasks": ["50"], "description": "Session list counts: needs recorder-and-verdict task 58" },
     { "id": 27, "tasks": ["51"], "description": "First run: the file is a session file" },
     { "id": 28, "tasks": ["52"], "description": "Needs 51 (it names the button)" },
-    { "id": 29, "tasks": ["53"], "description": "Needs 51 and 52" }
+    { "id": 29, "tasks": ["53"], "description": "Needs 51 and 52" },
+    { "id": 30, "tasks": ["54"], "description": "Real project: needs recorder-and-verdict task 63 (the guard members)" }
   ]
 }
 ```

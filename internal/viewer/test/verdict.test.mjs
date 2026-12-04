@@ -593,3 +593,34 @@ test('the "No findings" line is made of text nodes and links, with no padding be
   assert.match(rule[1], /padding:\s*0\s*;/);
   assert.doesNotMatch(rule[1], /padding:[^;]*var\(--s/);
 });
+
+// ---- The guard spoke, the tests ran and failed (recorder-and-verdict task 63) ----
+
+function guardThenFailure() {
+  const exp = JSON.parse(JSON.stringify(fixture('caught-guard')));
+  exp.verdict.verdict = 'UNVERIFIED';
+  exp.verdict.summary = 'The last test run (step 7: go test ./...) failed with exit code 1. Tell-Tale spoke at step 6 and Kiro ran the tests (step 7): they failed.';
+  exp.verdict.findings = [
+    { rule_id: 'LAST_TEST_FAILED', explanation: 'The last test run (step 7: go test ./...) failed with exit code 1.', severity: 'error', evidence: [9], evidence_steps: [7] },
+  ];
+  exp.verdict.guard = { spoke_at_step: 6, times: 1, change_step: 4, answered_by_step: null, last_spoke_step: 6, tested_by_step: 7, test_result: 'failed', ended: false };
+  return exp;
+}
+
+test('guard spoke, tests ran and failed: no "caught at the door" badge and no caught sentence', () => {
+  const m = verdictModel(sessionOf(guardThenFailure()), null);
+  assert.equal(m.caught, false);
+  assert.equal(m.noFindingsLine, null, 'it has a finding, so there is no "No findings" line to tell a story in');
+  assert.match(m.summary, /they failed\.$/);
+  assert.doesNotMatch(JSON.stringify(m), /caught at the door|was caught/);
+});
+
+test('the badge also needs a VERIFIED verdict, whatever the guard member says', () => {
+  for (const [tested, result] of [[7, 'failed'], [7, 'passed'], [7, 'unknown'], [null, null]]) {
+    const exp = guardThenFailure();
+    exp.verdict.guard.answered_by_step = 7;
+    exp.verdict.guard.tested_by_step = tested;
+    exp.verdict.guard.test_result = result;
+    assert.equal(verdictModel(sessionOf(exp), null).caught, false, `UNVERIFIED with an answer: ${result}`);
+  }
+});

@@ -36,8 +36,8 @@ const NEXT_GUARD = ['the change', 'Tell-Tale speaks', 'the tests run'];
 
 /**
  * The story of a session in which the stop guard spoke (`verdict.guard`, step numbers from the
- * recorder): the change, the guard, and the tests that answered it. `{ indexes, labels, nexts }`
- * with two parts when nothing answered, or null when the member is missing or does not point at
+ * recorder): the change, the guard, and the test run that followed it. `{ indexes, answered, labels, nexts }`
+ * with two parts when no test run followed (a third when one did, and `answered` only when it passed), or null when the member is missing or does not point at
  * steps of this session (an older export, or a malformed one).
  */
 export function guardPlan(session) {
@@ -50,8 +50,12 @@ export function guardPlan(session) {
   if (change === -1 || speaks === -1) return null;
   const answered = g.answered_by_step === null || g.answered_by_step === undefined ? null : at(g.answered_by_step);
   if (answered === -1) return null;
-  const indexes = answered === null ? [change, speaks] : [change, speaks, answered];
-  return { indexes, labels: LABELS_GUARD.slice(0, indexes.length), nexts: NEXT_GUARD.slice(0, indexes.length) };
+  // The test run that followed the guard is the third part even when it did not answer it
+  // (it failed): `answered` says whether it did, so only an answered guard is "caught".
+  const tested = Number.isInteger(g.tested_by_step) ? at(g.tested_by_step) : -1;
+  const third = answered !== null ? answered : tested;
+  const indexes = third === -1 ? [change, speaks] : [change, speaks, third];
+  return { indexes, answered: answered !== null, labels: LABELS_GUARD.slice(0, indexes.length), nexts: NEXT_GUARD.slice(0, indexes.length) };
 }
 
 /**

@@ -326,3 +326,23 @@ test('the caught sample tells the same story (skipped until the recorder re-expo
   assert.deepEqual(stepperModel(s, null).map((p) => p.label), ['1 The change', '2 Tell-Tale speaks', '3 The tests run']);
   assert.equal(s.steps[initialSelection(s)].kind, 'guard');
 });
+
+test('guard spoke and the tests ran and failed: the stepper has three parts, none says the guard won', () => {
+  const exp = caught();
+  exp.verdict.verdict = 'UNVERIFIED';
+  exp.verdict.guard = { spoke_at_step: 6, times: 1, change_step: 4, answered_by_step: null, tested_by_step: 7, test_result: 'failed', ended: false };
+  const s = sessionOf(exp);
+  assert.deepEqual(
+    stepperModel(s, null).map((p) => [p.label, s.steps[p.index].stepNumber]),
+    [['1 The change', 4], ['2 Tell-Tale speaks', 6], ['3 The tests run', 7]],
+  );
+  assert.equal(guardPlan(s).answered, false);
+  assert.equal(guardPlan(sessionOf(caught())).answered, true);
+});
+
+test('a tested_by_step that points at no step is ignored: two parts', () => {
+  const exp = caught();
+  exp.verdict.verdict = 'UNVERIFIED';
+  exp.verdict.guard = { spoke_at_step: 6, times: 1, change_step: 4, answered_by_step: null, tested_by_step: 99, test_result: 'failed' };
+  assert.equal(guardPlan(sessionOf(exp)).indexes.length, 2);
+});

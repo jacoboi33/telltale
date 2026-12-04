@@ -1132,3 +1132,13 @@ Size. In headless Chrome at 500 px wide the card's content is 402 px high before
 ### 53. Checklist and demo script (task 53)
 
 `docs/viewer-checklist.md` names the new button and strings (done with task 51, because `safety.test.mjs` reads the file), and now describes the last tour step and its size check at 500 by 700 px. `docs/demo-script.md` never names the button, so it is unchanged.
+
+## Amendments (2026-12-03, a real project)
+
+### 54. Caught means answered (task 54)
+
+`story.guardPlan` returned a third stepper part only when `answered_by_step` was set, and `verdictModel` called the session "caught" whenever there were three parts. The recorder only sets `answered_by_step` for a passing run in a VERIFIED session (recorder-and-verdict task 37), so that held. Task 63 adds `tested_by_step` and `test_result` for a test run that followed the guard and did not answer it. The viewer reads them like this:
+
+- the third part of the stepper is `answered_by_step`, else `tested_by_step` when it names a step of the session (same label, "3 The tests run", neutral about the result). `guardPlan` also returns `answered`, true only for `answered_by_step`.
+- `caught` (the badge "caught at the door" and the "No findings. The change (step N) was caught: ..." sentence) is `answered` and a VERIFIED verdict. A session where the guard spoke and the tests failed has findings, so it has no "No findings" line, no badge, and its summary is the recorder's sentence ("... Tell-Tale spoke at step 21 and Kiro ran the tests (step 22): they failed.").
+- An older export without the new members reads as before.
