@@ -29,8 +29,8 @@ export function createTourFlow(deps) {
   let loading = false; // a start is waiting for its plan
 
   const cancel = () => {
-    latestStart(async () => null, () => {});
-    latestMove(async () => null, () => {});
+    latestStart.cancel();
+    latestMove.cancel();
     loading = false;
   };
 

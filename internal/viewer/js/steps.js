@@ -210,3 +210,16 @@ export function evidenceIndex(steps) {
   steps.forEach((s, i) => s.seqs.forEach((q) => map.set(q, i)));
   return map;
 }
+
+/**
+ * Gives a loaded session what every view of it needs: its steps, the pairings that were ignored and
+ * the index from event number to step. The page and the guided tour both build sessions through here.
+ * It changes `session` and returns it.
+ */
+export function prepareSession(session) {
+  const { steps, ignoredPairings } = foldSteps(session.export.events, session.export.pairings);
+  session.steps = steps;
+  session.ignoredPairings = ignoredPairings;
+  session.evidence = evidenceIndex(steps);
+  return session;
+}

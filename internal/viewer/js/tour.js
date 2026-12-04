@@ -1,7 +1,7 @@
 // Pure: the guided tour. The step list is built from the two bundled recordings the tour tells its
 // story with, and a small state machine moves through it. No DOM, no fetch, no storage object of
 // its own (js/tourflow.js and js/tourview.js do the doing). Every text is a plain sentence.
-import { field } from './steps.js';
+import { field, prepareSession } from './steps.js';
 import { isEditChange, testOutcome } from './outcome.js';
 
 export const CAUGHT_FILE = 'caught.export.json';
@@ -24,6 +24,16 @@ export function tourSamples(samples) {
 export function canTour(samples) {
   const { caught, untested } = tourSamples(samples);
   return caught !== null || untested !== null;
+}
+
+/**
+ * What the tour needs of a loaded sample: its file, its export and its steps, made by the same
+ * `prepareSession` the page uses. Null when there is no entry or no session.
+ */
+export function tourSessionOf(entry, session) {
+  if (!entry || !session) return null;
+  prepareSession(session);
+  return { file: entry.file, export: session.export, steps: session.steps };
 }
 
 /** The invitation card: on the static demo, with a tour to offer, nothing answered and no ?tour=1. */

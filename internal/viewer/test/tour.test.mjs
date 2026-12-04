@@ -308,3 +308,24 @@ test('the machine does not change the value it is given', () => {
   nextStep(t); backStep(t); skipStep(t, 'forward'); endTour(t); restartTour(t);
   assert.equal(JSON.stringify(t), frozen);
 });
+
+// ---- tourSessionOf: tour sessions are prepared the way page sessions are ----
+import { tourSessionOf } from '../js/tour.js';
+import { prepareSession } from '../js/steps.js';
+
+test('tourSessionOf hands the tour the file, the export and the steps prepareSession makes', () => {
+  const exp = readSample('caught');
+  const loaded = { export: exp, fileName: 'caught.export.json', isSample: true };
+  const entry = { file: 'caught.export.json', label: 'Caught' };
+  const out = tourSessionOf(entry, loaded);
+  const expected = prepareSession({ export: readSample('caught') });
+  assert.deepEqual(Object.keys(out).sort(), ['export', 'file', 'steps']);
+  assert.equal(out.file, 'caught.export.json');
+  assert.equal(out.export, exp);
+  assert.deepEqual(out.steps, expected.steps);
+});
+
+test('tourSessionOf is null for a missing entry or a missing session', () => {
+  assert.equal(tourSessionOf(null, { export: readSample('caught') }), null);
+  assert.equal(tourSessionOf({ file: 'x' }, null), null);
+});

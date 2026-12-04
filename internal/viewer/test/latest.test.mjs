@@ -93,3 +93,34 @@ test('stamp and isStale: a choice makes an earlier stamp stale, and taking a sta
   await run(async () => 'y', () => {});
   assert.equal(run.isStale(during), true);
 });
+
+test('cancel drops a load that is still in flight, and the next choice shows', async () => {
+  const run = createLatest();
+  const a = deferred();
+  const shown = [];
+  const pending = run(() => a.promise, (r) => shown.push(r));
+  run.cancel();
+  a.resolve('A');
+  assert.equal(await pending, false);
+  assert.deepEqual(shown, [], 'nothing reaches the screen');
+  assert.equal(await run(async () => 'B', (r) => shown.push(r)), true);
+  assert.deepEqual(shown, ['B']);
+});
+
+test('cancel with nothing in flight changes nothing the next choice can see', async () => {
+  const run = createLatest();
+  run.cancel();
+  run.cancel();
+  const shown = [];
+  assert.equal(await run(async () => 1, (r) => shown.push(r)), true);
+  assert.deepEqual(shown, [1]);
+});
+
+test('a stamp taken before a cancel is stale after it, and one taken after is not', () => {
+  const run = createLatest();
+  const before = run.stamp();
+  assert.equal(run.isStale(before), false);
+  run.cancel();
+  assert.equal(run.isStale(before), true);
+  assert.equal(run.isStale(run.stamp()), false);
+});

@@ -16,5 +16,9 @@ export function createLatest() {
   // begins and drops its result if a choice was made since. Taking a stamp changes nothing.
   run.stamp = () => newest;
   run.isStale = (stamp) => stamp !== newest;
+  // Drops every load and check that is in flight, as a newer choice would, without starting one.
+  run.cancel = () => {
+    newest += 1;
+  };
   return run;
 }

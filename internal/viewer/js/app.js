@@ -15,10 +15,10 @@ import * as verdict from './verdict.js';
 import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
 import * as tourview from './tourview.js';
-import { CAUGHT_FILE, tourSamples, canTour } from './tour.js';
+import { CAUGHT_FILE, tourSamples, canTour, tourSessionOf } from './tour.js';
 import { target } from './nav.js';
 import { initialSelection } from './story.js';
-import { foldSteps, evidenceIndex } from './steps.js';
+import { prepareSession } from './steps.js';
 import { renderErrors, renderSourceNote, clearStartNote, guarded, renderFailure } from './errors.js';
 import { parseLink, stepIndex, sampleName, linkUpdate } from './link.js';
 
@@ -35,17 +35,9 @@ export function isLocalMode() {
 }
 
 // With `replaceSample` the one session is a sample that takes the place of the loaded sample.
-function prepare(s) {
-  const { steps, ignoredPairings } = foldSteps(s.export.events, s.export.pairings);
-  s.steps = steps;
-  s.ignoredPairings = ignoredPairings;
-  s.evidence = evidenceIndex(steps);
-  return s;
-}
-
 export function addSessions(sessions, replaceSample = false) {
   if (sessions.length === 0) return;
-  sessions.forEach(prepare);
+  sessions.forEach(prepareSession);
   const merged = replaceSample ? switchSample(state.sessions, sessions[0]) : mergeSessions(state.sessions, sessions);
   state.sessions = merged.sessions;
   setActiveSession(merged.activeIndex);
@@ -116,9 +108,7 @@ export function select(index) {
 async function loadTourSession(entry) {
   if (!entry) return null;
   const r = await loadSample((u) => fetch(u), entry);
-  if (!r.ok) return null;
-  const { events, pairings } = r.session.export;
-  return { file: entry.file, export: r.session.export, steps: foldSteps(events, pairings).steps };
+  return r.ok ? tourSessionOf(entry, r.session) : null;
 }
 
 const tourActions = {
@@ -241,7 +231,7 @@ function applyOutcome(outcome) {
   if (outcome.kind === 'menu') {
     state.projectSessions = outcome.list;
   } else if (outcome.kind === 'reload') {
-    const next = prepare(outcome.session);
+    const next = prepareSession(outcome.session);
     next.replaces = before;
     const sameFinding = before.export.verdict.findings?.[state.activeFindingIndex]?.rule_id === next.export.verdict.findings?.[state.activeFindingIndex]?.rule_id;
     state.selection = selectionAfter(before.steps, state.selection, next.steps);
@@ -250,7 +240,7 @@ function applyOutcome(outcome) {
     state.projectSessions = outcome.list ?? patchListing(state.projectSessions, next);
     shown = next;
   } else if (outcome.kind === 'switch') {
-    const next = prepare(outcome.session);
+    const next = prepareSession(outcome.session);
     state.sessions = state.sessions.filter((s) => !s.fromServer);
     addSessions([next]);
     state.waiting = false;

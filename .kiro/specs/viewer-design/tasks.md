@@ -377,6 +377,15 @@ Tasks 60 and 61 follow the design section "Amendments (2026-12-03, cold run)". S
   - Then add `js/copy.js` (`createCopier`), pass `{ button, target }` from both buttons in `verdict.js` and call the copier from `app.js`.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+## Amendments (2026-12-03, second review)
+
+Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023522Z-main.md` in the Swarm audit folder, items F-1 to F-9). Same scope rule: work stays inside `internal/viewer/`, `docs/` and `README.md`; each task writes its tests first and is one commit with a message that starts "kiro: viewer-design task N:". F-10 (the cost of rebuilding whole exports on each poll) cites files outside the diff and is not part of these tasks.
+
+- [x] 62. One explicit cancel, and one way to prepare a session (F-9)
+  - Tests first: `latest.test.mjs` (`cancel` drops a load that is in flight and the next choice still shows; `cancel` with nothing in flight changes nothing; a stamp taken before a cancel is stale and one taken after is not); `steps.test.mjs` (`prepareSession` gives a session its steps, ignored pairings and evidence index and returns the same object); `tour.test.mjs` (`tourSessionOf` hands the tour the file, the export and the steps `prepareSession` makes, and is null for a missing entry or session).
+  - Then add `cancel` to `js/latest.js` and use it in `js/tourflow.js` instead of starting dummy loads, add `prepareSession` to `js/steps.js` and `tourSessionOf` to `js/tour.js`, and use both in `app.js` in place of its own `prepare` and the second `foldSteps` set-up.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

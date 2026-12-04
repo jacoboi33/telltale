@@ -490,3 +490,18 @@ test('5,000 events with permissions fold in well under a second', () => {
   assert.equal(steps.reduce((n, s) => n + s.permissions.length, 0), 2 * permissions / 3);
   assert.ok(ms < 300, `folding took ${ms.toFixed(0)} ms`);
 });
+
+// ---- prepareSession: the one place a loaded session gets its steps ----
+import { prepareSession } from '../js/steps.js';
+
+test('prepareSession gives the session its steps, ignored pairings and evidence index, and returns the same object', () => {
+  const exp = JSON.parse(readFileSync(fileURLToPath(new URL('../sample/caught.export.json', import.meta.url)), 'utf8'));
+  const loaded = { export: exp, fileName: 'x.json' };
+  const out = prepareSession(loaded);
+  assert.equal(out, loaded);
+  const folded = foldSteps(exp.events, exp.pairings);
+  assert.deepEqual(loaded.steps, folded.steps);
+  assert.deepEqual(loaded.ignoredPairings, folded.ignoredPairings);
+  assert.deepEqual([...loaded.evidence], [...evidenceIndex(folded.steps)]);
+  assert.equal(loaded.fileName, 'x.json', 'what the loader set stays');
+});
