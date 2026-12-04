@@ -10,6 +10,7 @@ export const MAX_FILE_BYTES = 50 * 1024 * 1024;
 
 const EXPORT_URL = '/export.json';
 const SESSIONS_URL = '/sessions.json';
+const STATE_URL = '/state.json';
 const SAMPLE_INDEX_URL = 'sample/index.json';
 const SAFE_SAMPLE_FILE = /^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/;
 
@@ -82,6 +83,35 @@ async function readableSamples(fetchFn, warn) {
 }
 
 /**
+ * What `telltale open` answers at /state.json: `{ newest, sessions: [{ id, events }] }`, newest first,
+ * or null for anything else (a host answering with its own page, junk, a shape that is not the state).
+ * The newest id is the first listed session's, or null with no sessions.
+ */
+export function parseState(text) {
+  if (typeof text !== 'string') return null;
+  let v;
+  try {
+    v = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (v === null || typeof v !== 'object' || Array.isArray(v) || !Array.isArray(v.sessions)) return null;
+  const sessions = [];
+  for (const e of v.sessions) {
+    if (e === null || typeof e !== 'object' || typeof e.session_id !== 'string' || e.session_id === '') return null;
+    if (!Number.isInteger(e.events) || e.events < 0) return null;
+    sessions.push({ id: e.session_id, events: e.events });
+  }
+  if (v.newest !== (sessions.length > 0 ? sessions[0].id : null)) return null;
+  return { newest: v.newest, sessions };
+}
+
+/** The server's state, or null when there is no server behind the page, or it did not answer. */
+export async function loadState(fetchFn) {
+  return parseState(await fetchText(fetchFn, STATE_URL));
+}
+
+/**
  * True when the page is a static copy (`telltale site`): there is no server behind it, so
  * /export.json and /sessions.json are not requested. The copy says so with
  * <meta name="telltale-mode" content="static">; the page served by `telltale open` has none.
@@ -91,7 +121,8 @@ export function isStaticMode(doc) {
   return meta?.getAttribute('content') === 'static';
 }
 
-// Returns { localMode, sessions, error, none, samples }. `samples` is the list the
+// Returns { localMode, sessions, error, none, samples, waiting }. `waiting` is true for `telltale open`
+// with nothing recorded yet. `samples` is the list the
 // sample switch offers; it is empty in Local_Mode, where no sample is requested. `sample` is the
 // name from ?sample=; the sample it names is opened first, and an unknown name opens the first.
 export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => console.warn(m), { staticMode = false, sample = null } = {}) {
@@ -101,15 +132,21 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
     if (local !== null) {
       const r = validateText(local, 'export.json');
       if (r.ok) {
-        return { localMode: true, sessions: [toSession(r, 'export.json', false, null, null, true)], error: null, none: false, samples: [] };
+        return { localMode: true, sessions: [toSession(r, 'export.json', false, null, null, true)], error: null, none: false, samples: [], waiting: false };
       }
       if (r.kind === 'no_events') {
-        return { localMode: true, sessions: [], error: r, none: false, samples: [] };
+        return { localMode: true, sessions: [], error: r, none: false, samples: [], waiting: false };
       }
     }
 
+    // A server that has no export may still be `telltale open` with nothing recorded yet. It says so at
+    // /state.json, and the page then waits for the first event instead of showing a sample.
+    if (!staticMode && local === null && (await loadState(fetchFn)) !== null) {
+      return { localMode: true, sessions: [], error: null, none: false, samples: [], waiting: true };
+    }
+
     const readable = await readableSamples(fetchFn, warn);
-    if (readable.length === 0) return { localMode: false, sessions: [], error: null, none: true, samples: [] };
+    if (readable.length === 0) return { localMode: false, sessions: [], error: null, none: true, samples: [], waiting: false };
     const { entry, result } = readable[sampleIndex(readable.map((x) => x.entry), sample)];
     return {
       localMode: false,
@@ -117,6 +154,7 @@ export async function loadInitial(fetchFn, setStatus = () => {}, warn = (m) => c
       error: null,
       none: false,
       samples: readable.map((x) => x.entry),
+      waiting: false,
     };
   } finally {
     setStatus('');

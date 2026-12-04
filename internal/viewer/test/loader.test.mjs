@@ -49,7 +49,7 @@ test('a 404 on /export.json falls through to the first listed sample', async () 
   assert.equal(r.sessions[0].isSample, true);
   assert.equal(r.sessions[0].fileName, 'proven.export.json');
   // Every listed file is probed, so that a missing one can be skipped (Requirement 17.4).
-  assert.deepEqual(calls, ['/export.json', 'sample/index.json', 'sample/proven.export.json', 'sample/untested.export.json', 'sample/caught.export.json']);
+  assert.deepEqual(calls, ['/export.json', '/state.json', 'sample/index.json', 'sample/proven.export.json', 'sample/untested.export.json', 'sample/caught.export.json']);
 });
 
 test('an invalid /export.json falls through to the sample', async () => {
@@ -85,7 +85,7 @@ test('missing sample/index.json means no sample: there is no hard-coded fallback
   assert.deepEqual(r.sessions, []);
   assert.equal(r.none, true);
   assert.deepEqual(r.samples, []);
-  assert.deepEqual(calls, ['/export.json', 'sample/index.json']);
+  assert.deepEqual(calls, ['/export.json', '/state.json', 'sample/index.json']);
 });
 
 test('unparseable sample/index.json means no sample', async () => {
@@ -334,7 +334,7 @@ test('a linked sample name opens that sample, an unknown name opens the first', 
   const unknown = await loadInitial(fakeFetch(table), undefined, undefined, { sample: 'nope' });
   assert.equal(unknown.sessions[0].fileName, 'proven.export.json');
   assert.equal(unknown.error, null);
-  const asked = calls.filter((u) => u !== '/export.json');
+  const asked = calls.filter((u) => u !== '/export.json' && u !== '/state.json');
   assert.ok(asked.every((u) => u === 'sample/index.json' || /^sample\/(proven|caught)\.export\.json$/.test(u)), asked.join(' '));
 });
 

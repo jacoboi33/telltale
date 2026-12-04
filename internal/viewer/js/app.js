@@ -274,6 +274,7 @@ async function start() {
   }, undefined, { staticMode, sample: link.sample });
   state.loading = false;
   localMode = result.localMode;
+  state.waiting = result.waiting === true;
   state.samples = result.samples ?? [];
   if (localMode) state.projectSessions = await loadProjectSessions((u) => fetch(u), { staticMode });
   document.body.dataset.mode = localMode ? 'local' : 'static';

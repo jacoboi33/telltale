@@ -343,6 +343,11 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
   - Then add `js/next.js`, `nextStepNode` and the model members in `verdict.js`, `copyText` in `app.js`, `state.live` and the CSS.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 56. The empty page of `telltale open`: "Nothing recorded yet" (live, V2)
+  - Tests first: with `/export.json` 404 and an empty `/state.json` the loader returns `waiting: true`, local mode and no samples, and does not request a sample; a 404, a network error, a host's own HTML or JSON of another shape at `/state.json` still gives the first sample; a static copy asks for neither; a readable export does not ask for the state; `parseState` accepts the shape and refuses the rest; the page says "Nothing recorded yet. Start Kiro in this folder (kiro-cli chat) and ask for a change. This page shows the session as it happens." as text; "No session loaded" is unchanged.
+  - Then add `parseState`, `loadState` and the `waiting` result to `loader.js`, `WAITING` and `renderWaiting` to `errors.js`, `state.waiting`, and the picker's choice.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

@@ -5,6 +5,12 @@ export const NO_SESSION = {
   instructions: 'Run `telltale open` to see the sessions recorded in your project, or open a session file saved with `telltale export`',
 };
 
+// `telltale open` in a folder that is set up, before Kiro has recorded anything.
+export const WAITING = {
+  title: 'Nothing recorded yet',
+  instructions: 'Start Kiro in this folder (kiro-cli chat) and ask for a change. This page shows the session as it happens.',
+};
+
 // Plain text lines for one error object; pure so it can be tested.
 export function errorLines(err) {
   const lines = [err.message];
@@ -86,4 +92,14 @@ export function guarded(fn, onError) {
       return undefined;
     }
   };
+}
+
+// The empty page of `telltale open` before the first event.
+export function renderWaiting(root) {
+  root.replaceChildren();
+  const h = document.createElement('h2');
+  h.textContent = WAITING.title;
+  const p = document.createElement('p');
+  p.textContent = WAITING.instructions;
+  root.append(h, p);
 }

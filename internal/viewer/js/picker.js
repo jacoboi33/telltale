@@ -3,7 +3,7 @@
 // option does not rebuild the control and drop keyboard focus.
 // Files are read with the File API by the caller and never uploaded.
 import { sessionOptions, sampleChoice, showSessionSwitch, projectSessionChoice } from './sessions.js';
-import { renderNoSession } from './errors.js';
+import { renderNoSession, renderWaiting } from './errors.js';
 import { canTour } from './tour.js';
 
 let parts = null;
@@ -128,7 +128,7 @@ export function render(state) {
   const { notice, session, sample, project, tour } = parts;
   tour.hidden = !canTour(state.samples);
 
-  if (state.sessions.length === 0) renderNoSession(notice);
+  if (state.sessions.length === 0) state.waiting ? renderWaiting(notice) : renderNoSession(notice);
   else notice.replaceChildren();
 
   // Requirement 16.2: hidden unless more than one session is loaded.
