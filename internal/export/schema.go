@@ -127,18 +127,20 @@ type Guard struct {
 	SpokeAtStep int `json:"spoke_at_step"` // the first time the guard spoke
 	Times       int `json:"times"`         // how many times it spoke
 	ChangeStep  int `json:"change_step"`   // the last change made before it first spoke
-	// AnsweredByStep is the first passing test run after the guard that covers the last
-	// change. null: the agent finished without one, or the session is UNVERIFIED.
+	// AnsweredByStep is the guard's answer, when it passed: the first test run after the guard's
+	// last message and before the person's next prompt, in a VERIFIED session, covering the last
+	// change. null in every other case, so it is also the "caught at the door" flag.
 	AnsweredByStep *int `json:"answered_by_step"`
 	// LastSpokeStep is the last time the guard spoke (the same as spoke_at_step when times is 1).
 	LastSpokeStep int `json:"last_spoke_step"`
-	// TestedByStep is the last test run after the guard's last message, whatever it showed, and
-	// TestResult is what it showed: "passed", "failed" or "unknown". Both null: no test run
-	// followed. A session in which the guard spoke and the tests then failed has
+	// TestedByStep is the guard's answer whatever it showed (the same run as answered_by_step
+	// when that is set), and TestResult is what it showed: "passed", "failed" or "unknown". Both
+	// null: no test run followed before the person's next prompt. A guard whose answer failed has
 	// answered_by_step null and test_result "failed": it was not caught.
 	TestedByStep *int    `json:"tested_by_step"`
 	TestResult   *string `json:"test_result"`
-	// Ended: a Stop or a session end was recorded after the guard's last message.
+	// Ended: a Stop or a session end was recorded after the guard's last message and before the
+	// person's next prompt.
 	Ended bool `json:"ended"`
 }
 

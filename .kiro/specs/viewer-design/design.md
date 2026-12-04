@@ -1223,7 +1223,7 @@ Checked in headless Chrome 158 on this machine with a real `telltale open` and `
 
 ## Amendments (2026-12-03, cold run)
 
-A first-time user ran `telltale open` beside Kiro on a real project, from a fresh clone and the on-screen instructions only. It worked end to end (empty page, live beats, red stamp, Copy prompt pasted into the same session, green stamp without a reload) and found three faults. Two belong here; the third is recorder-and-verdict task 68 with its viewer check in task 62.
+A first-time user ran `telltale open` beside Kiro on a real project, from a fresh clone and the on-screen instructions only. It worked end to end (empty page, live beats, red stamp, Copy prompt pasted into the same session, green stamp without a reload) and found three faults. Two belong here; the third is recorder-and-verdict task 68, whose viewer check (no code change) is in `verdict.test.mjs`.
 
 ### 60. No panels before a session (task 60)
 

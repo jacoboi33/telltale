@@ -365,7 +365,7 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
 
 ## Amendments (2026-12-03, cold run)
 
-Tasks 60 to 62 follow the design section "Amendments (2026-12-03, cold run)". Same scope rule and same "done" as the amendment before: work stays inside `internal/viewer/`, `docs/` and `README.md`; each task writes its tests first and is one commit with a message that starts "kiro: viewer-design task N:".
+Tasks 60 and 61 follow the design section "Amendments (2026-12-03, cold run)". Same scope rule and same "done" as the amendment before: work stays inside `internal/viewer/`, `docs/` and `README.md`; each task writes its tests first and is one commit with a message that starts "kiro: viewer-design task N:".
 
 - [x] 60. No evidence and detail panels before a session (cold run, C1)
   - Tests first: `panels.test.mjs` (hidden with no session, while waiting, with an index that points at nothing; shown with a session; `syncPanels` sets and clears `hidden` on `#columns` and tolerates a page without it; `index.html` has `#columns`, `styles.css` has `.columns[hidden] { display: none; }`, `renderAll` calls `syncPanels`).

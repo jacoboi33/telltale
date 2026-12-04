@@ -384,6 +384,15 @@ Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next 
   - Then edit the README after running the binary as described, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
   - **Done when:** `go test ./...` passes.
 
+## Amendments (2026-12-03, cold run)
+
+Task 68 follows the design section "Amendments (2026-12-03, cold run)". It writes its tests first, is done when `gofmt -l .`, `go vet ./...` and `go test ./...` pass after its last edit (and `make test-viewer` and `bash scripts/smoke.sh` for the viewer check), and is one commit with a message that starts "kiro: recorder-and-verdict task 68:".
+
+- [x] 68. The guard's answer is the first run after it spoke, before a new prompt (cold run, C3)
+  - Tests first: the order of the cold run (step 9 change, Stop, guard 11, failing runs 12 and 13, session end, prompt 15, passes at 22 and 26) gives VERIFIED, no "caught at the door", `answered_by_step` null, `tested_by_step` 12 with `failed`, and the summary "The last change was followed by a passing test run: go test ./... (step 26). Tell-Tale spoke at step 11; the tests Kiro ran then failed."; no run before the prompt; a passing answer with a later last run; a passing answer that a later change left behind; every VERIFIED summary names the last test run; an UNVERIFIED session does not count a run after the prompt as the guard's; the replay through `record`, `stop-guard` and `verdict`; a viewer test that a VERIFIED export with a failed answer has no badge and a story of change, guard and the failed run. Row 10 is added to the table of "a real project".
+  - Then change `guardStory` (the window ends at the person's next prompt; `TestedByStep` is the first run in it; `AnsweredByStep` is that run when it passed in a VERIFIED session), add `verifiedGuardSummary`, update the comments of `rules.Guard` and `export.Guard`, and write what each `verdict.guard` member means in design.md.
+  - **Done when:** `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -472,7 +481,8 @@ Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next 
     { "id": 21, "tasks": ["63", "64"], "description": "Real project: the guard sentence (63; viewer-design task 54 needs it) and the open port (64); independent of each other" },
     { "id": 22, "tasks": ["65"], "description": "Live and next step: /state.json (viewer-design tasks 56 to 58 need it)" },
     { "id": 23, "tasks": ["66"], "description": "Needs 65: open waits for the first event" },
-    { "id": 24, "tasks": ["67"], "description": "README; needs 66 and viewer-design tasks 55 and 58" }
+    { "id": 24, "tasks": ["67"], "description": "README; needs 66 and viewer-design tasks 55 and 58" },
+    { "id": 25, "tasks": ["68"], "description": "Cold run: the guard's answer (independent; viewer-design task 54 reads the members)" }
   ]
 }
 ```

@@ -104,8 +104,8 @@ func RunVerdictIn(sessionID, project string, events []norm.NormEvent, pairings [
 		}
 		v.Label = Verified
 		v.Summary = clipSummary(verifiedSummary(f))
-		if v.Guard = guardStory(f, events, true); v.Guard != nil && v.Guard.AnsweredByStep != nil {
-			v.Summary = fmt.Sprintf("Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step %d).", *v.Guard.AnsweredByStep)
+		if v.Guard = guardStory(f, events, true); v.Guard != nil {
+			v.Summary = verifiedGuardSummary(f, v.Summary, v.Guard)
 		}
 	}
 	return v
@@ -118,15 +118,17 @@ type Guard struct {
 	LastSpokeStep int // the last time it spoke (equal to SpokeAtStep when it spoke once)
 	Times         int // how many times it spoke
 	ChangeStep    int // the last change made before it first spoke
-	// AnsweredByStep is the first passing test run after the guard that covers the last
-	// change of the session. nil: no such run, or the session is UNVERIFIED.
-	AnsweredByStep *int
-	// TestedByStep is the last test run after the guard's last message, whatever it showed,
-	// and TestResult is what it showed: "passed", "failed" or "unknown". nil and "": no test
-	// run followed the guard.
+	// The guard's answer is the first test run after its last message, before the person's next
+	// prompt (a later prompt starts a new request). TestedByStep is that run, whatever it
+	// showed, and TestResult is what it showed: "passed", "failed" or "unknown". nil and "": no
+	// test run answered it.
 	TestedByStep *int
 	TestResult   string
-	// Ended: a Stop or a session end was recorded after the guard's last message.
+	// AnsweredByStep is TestedByStep when the session is VERIFIED and the answer passed and
+	// covers the last change; else nil. Only then is the session "caught at the door".
+	AnsweredByStep *int
+	// Ended: a Stop or a session end was recorded after the guard's last message, before the
+	// person's next prompt.
 	Ended bool
 }
 
@@ -146,8 +148,16 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 	first := guards[0]
 	last := guards[len(guards)-1]
 	g := &Guard{SpokeAtStep: f.step(first.Seq), LastSpokeStep: f.step(last.Seq), Times: len(guards), ChangeStep: f.step(f.lastEdit().Seq)}
+	// What followed the guard's last message counts only until the person's next prompt: after
+	// it the session is a new request, and its test runs and its end are not the guard's story.
+	until := int(^uint(0) >> 1)
+	for _, e := range events {
+		if e.Kind == norm.KindPrompt && e.Seq > last.Seq && e.Seq < until {
+			until = e.Seq
+		}
+	}
 	for _, t := range f.tests {
-		if t.Seq > last.Seq {
+		if t.Seq > last.Seq && t.Seq < until {
 			g.TestedByStep = intPtr(f.step(t.Seq))
 			switch t.TestOutcome {
 			case norm.Passed:
@@ -157,10 +167,14 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 			default:
 				g.TestResult = "unknown"
 			}
+			if mayBeAnswered && t.TestOutcome == norm.Passed && testPos(t) >= changePos(f.lastEdit()) {
+				g.AnsweredByStep = g.TestedByStep
+			}
+			break
 		}
 	}
 	for _, e := range events {
-		if (e.Kind == norm.KindStop || e.Kind == norm.KindSessionEnd) && e.Seq > last.Seq {
+		if (e.Kind == norm.KindStop || e.Kind == norm.KindSessionEnd) && e.Seq > last.Seq && e.Seq < until {
 			g.Ended = true
 		}
 	}
@@ -169,16 +183,28 @@ func guardStory(f facts, events []norm.NormEvent, mayBeAnswered bool) *Guard {
 			g.ChangeStep = f.step(e.Seq)
 		}
 	}
-	if !mayBeAnswered {
-		return g
+	return g
+}
+
+// verifiedGuardSummary is the summary of a VERIFIED session in which the guard spoke. plain is
+// the summary without the guard and names the last test run. "Caught at the door" is said only
+// when the guard's answer passed (g.AnsweredByStep); if a later run is the last one, it is named.
+// When the answer failed, the plain summary gets a second sentence, if it fits.
+func verifiedGuardSummary(f facts, plain string, g *Guard) string {
+	last := f.step(f.lastTest().Seq)
+	if g.AnsweredByStep != nil {
+		s := fmt.Sprintf("Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step %d).", *g.AnsweredByStep)
+		if *g.AnsweredByStep != last {
+			s += fmt.Sprintf(" The last test run was step %d.", last)
+		}
+		return s
 	}
-	for _, t := range f.tests {
-		if t.Seq > first.Seq && t.TestOutcome == norm.Passed && testPos(t) >= changePos(f.lastEdit()) {
-			g.AnsweredByStep = intPtr(f.step(t.Seq))
-			break
+	if g.TestResult == "failed" {
+		if s := fmt.Sprintf("%s Tell-Tale spoke at step %d; the tests Kiro ran then failed.", plain, g.LastSpokeStep); utf8.RuneCountInString(s) <= MaxSummary {
+			return s
 		}
 	}
-	return g
+	return plain
 }
 
 // guardClause is the sentence that says what followed the guard's message, in the order it

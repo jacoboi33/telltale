@@ -1098,6 +1098,7 @@ The clause was built in `RunVerdictIn` with a fixed text, " Tell-Tale said so at
 | 7 | yes | yes, at step M | failed | either | `Tell-Tale spoke at step L and Kiro ran the tests (step M): they failed.` |
 | 8 | yes | yes, at step M | unknown | either | `Tell-Tale spoke at step L and Kiro ran the tests (step M): the result is not usable.` |
 | 9 | yes, and VERIFIED | yes, a passing run that covers the last change | passed | either | the summary of task 37: `Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step M).` |
+| 10 | yes, and VERIFIED | the first run after L failed (steps 12 and 13), the person asked again (15), a later run passed and is the last (step 26) | failed | yes (14) | the plain VERIFIED summary naming step 26, then `Tell-Tale spoke at step 11; the tests Kiro ran then failed.` (task 68; "caught at the door" is not said) |
 
 Rules behind the table:
 
@@ -1161,3 +1162,38 @@ Tests (`cmd/telltale/openwait_test.go`): a set-up folder with no database and wi
 ### 67. README (task 67)
 
 Step 4 of "Use it" says that `telltale open` can be left open beside Kiro and follows the session as it is recorded ("● LIVE", a check every 2 seconds), that run before Kiro has recorded anything it says "Nothing recorded yet" and fills in with the first event, and that an UNVERIFIED verdict shows a prompt to paste into Kiro with a Copy prompt button, with the sentence "Tell-Tale never runs anything itself." Step 2 no longer lists `open` among the commands that have nothing to show before a session. `readme_test.go` checks the phrases and that the README does not tell the reader to run `open` again after starting Kiro. The sentences were checked by running this commit's binary in a scratch project: `open` printed its address with nothing recorded, `/state.json` answered the empty state, and after replaying a recorded session with `telltale record` the page (headless Chrome) showed the session and "● LIVE" with no reload.
+
+## Amendments (2026-12-03, cold run)
+
+A first-time user ran `telltale open` beside Kiro on a real project from a fresh clone. It worked end to end and found three faults. The empty page and the Copy button are viewer-design tasks 60 and 61. The third is here.
+
+### 68. The guard's answer is the first run after it spoke, before a new prompt (task 68)
+
+The recorded order, with invented names: step 9 a command changes a file, 10 Stop, 11 the guard speaks, 12 and 13 test runs that fail, 14 session end, 15 a new prompt from the person (same session id, resumed), 22 a run passes, 23 and 25 fail, 26 passes (the last one), 28 Stop, 29 session end. The verdict was VERIFIED, which is right. The summary said "Kiro tried to finish with an untested change. Tell-Tale spoke up, and Kiro ran the tests: they passed (step 22).", the viewer showed the "caught at the door" badge, and `answered_by_step` was 22. All three were wrong: the guard's answer was steps 12 and 13, which failed; the session ended; the passing run came after the person asked again; and the last test run is 26.
+
+The old rule took the first passing run after the guard that covered the last change, however late and whoever asked for it. The rules now:
+
+- **The guard's answer** is the first test run after the guard's last message and before the person's next prompt (`UserPromptSubmit`). A prompt starts a new request: test runs after it, and a Stop or session end after it, are not the guard's story. A session with no later prompt has no limit.
+- **"Caught at the door"** (the summary sentence and the viewer's badge) only when that answer passed, the verdict is VERIFIED and the run covers the last change. When a later run is the last test run, the sentence is followed by " The last test run was step N."
+- When the answer failed and the session is VERIFIED anyway, the summary is the plain VERIFIED one (`The last change was followed by a passing test run: <label> (step N).`) followed, when it fits in 200 characters, by `Tell-Tale spoke at step L; the tests Kiro ran then failed.` An answer that is not usable, or no answer at all, adds nothing: the plain summary is true.
+- **A VERIFIED summary always names the last test run** (`facts.lastTest`), whatever the guard did.
+- The clause of an UNVERIFIED summary (rows 2 to 8) is built from the same window, so a test run after the person's next prompt no longer appears as "Kiro ran the tests" after the guard (`Tell-Tale said so at step L; the agent finished anyway.` when the session ended before the prompt).
+
+What each `verdict.guard` member means (steps are the numbers the viewer shows):
+
+| member | meaning |
+|---|---|
+| `spoke_at_step` | the first time the guard spoke |
+| `last_spoke_step` | the last time it spoke; the same as `spoke_at_step` when `times` is 1 |
+| `times` | how many times it spoke |
+| `change_step` | the last change made before the guard first spoke |
+| `tested_by_step` | the guard's answer: the first test run after `last_spoke_step`, before the person's next prompt, whatever it showed; `null` when there is none |
+| `test_result` | what that run showed: `"passed"`, `"failed"` or `"unknown"` (its output was cut or has no usable result); `null` with no answer |
+| `answered_by_step` | the same run as `tested_by_step`, only when the verdict is VERIFIED, the run passed and it covers the last change; `null` otherwise. It is the "caught at the door" flag and nothing else: it is not "the first passing run" and not "the last test run" |
+| `ended` | a Stop or a session end was recorded after `last_spoke_step` and before the person's next prompt |
+
+`tested_by_step` used to be the last test run after the guard and `answered_by_step` the first passing one; for the order above they were 13 and 22. Exports written before this task keep their old numbers and are read as they were written.
+
+Viewer check (viewer-design task 61's neighbour, no viewer code changed): the badge needs `answered_by_step` not null and a VERIFIED verdict, and the third stepper part is `answered_by_step` or else `tested_by_step`. For this order that is the change (9), the guard (11) and the failed answer (12), with no badge. `verdict.test.mjs` checks the model and the plan against an export of this shape.
+
+Tests: `internal/rules/guard_test.go` (`TestGuardAnswerIsTheFirstRunBeforeANewPrompt`: the order above, no run before the prompt, a passing answer with a later last run, a passing answer left behind by a later change, a failing answer then a pass, an UNVERIFIED session whose failing run is after the prompt; `TestVerifiedSummaryNamesTheLastTestRun`; `TestGuardMember` has the failing-run-first case changed from "answered" to "not answered"). `cmd/telltale/guardstory_test.go` replays the order through `record`, `stop-guard`, `verdict` and `verdict --json`. Row 10 of the table above is that case.

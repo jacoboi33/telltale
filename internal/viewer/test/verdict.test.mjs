@@ -7,6 +7,7 @@ import {
 import { mulberry32, int, pick } from './rng.mjs';
 import { sample as loadSample, sessionOf, fixture } from './fixtures.mjs';
 import { beatFor } from '../js/beats.js';
+import { guardPlan } from '../js/story.js';
 import { titleFor, rowViewModel } from '../js/rows.js';
 import { announcement } from '../js/evidence.js';
 
@@ -623,4 +624,29 @@ test('the badge also needs a VERIFIED verdict, whatever the guard member says', 
     exp.verdict.guard.test_result = result;
     assert.equal(verdictModel(sessionOf(exp), null).caught, false, `UNVERIFIED with an answer: ${result}`);
   }
+});
+
+// ---- Cold run (recorder-and-verdict task 68): VERIFIED, but the guard's own answer failed ----
+
+function verifiedAfterAFailedAnswer() {
+  const exp = JSON.parse(JSON.stringify(fixture('caught-guard')));
+  exp.verdict.guard = { spoke_at_step: 6, times: 1, change_step: 4, answered_by_step: null, last_spoke_step: 6, tested_by_step: 7, test_result: 'failed', ended: true };
+  exp.verdict.summary = 'The last change was followed by a passing test run: go test ./... (step 9). Tell-Tale spoke at step 6; the tests Kiro ran then failed.';
+  return exp;
+}
+
+test('VERIFIED with a guard whose answer failed: no badge, no caught sentence, the summary is the plain one', () => {
+  const exp = verifiedAfterAFailedAnswer();
+  assert.equal(exp.verdict.verdict, 'VERIFIED');
+  const m = verdictModel(sessionOf(exp), null);
+  assert.equal(m.caught, false);
+  assert.equal(m.summary, exp.verdict.summary);
+  assert.doesNotMatch(JSON.stringify(m), /caught at the door|was caught|tried to finish/);
+});
+
+test('the story of that session ends at the guard\'s own answer, the failed run, not at a later pass', () => {
+  const s = sessionOf(verifiedAfterAFailedAnswer());
+  const plan = guardPlan(s);
+  assert.equal(plan.answered, false);
+  assert.deepEqual(plan.indexes.map((i) => s.steps[i].stepNumber), [4, 6, 7]);
 });

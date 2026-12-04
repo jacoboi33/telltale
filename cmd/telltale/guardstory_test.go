@@ -133,3 +133,55 @@ func TestGuardSpokeAndNothingElseYetSaysSessionHasNotEnded(t *testing.T) {
 		t.Errorf("summary = %q", v.Summary)
 	}
 }
+
+// The order of a cold run, with invented names: a change (step 9), Stop (10), the guard speaks
+// (11), two test runs that fail (12, 13), the session ends (14), the person asks again in the same
+// session (15), and later a run passes (22), two fail (23, 25) and the last one passes (26).
+// The guard was answered by step 12, which failed: it was not "caught at the door", and the
+// summary names the last test run, step 26.
+func TestGuardAnsweredByAFailingRunIsNotCaughtAtTheDoor(t *testing.T) {
+	s := newSession(t)
+	read := func(n int) {
+		for i := 0; i < n; i++ {
+			s.record(post(t, s.sid, s.root, "read_file", map[string]any{"path": "web/page.html"}, "<file>x</file>"))
+		}
+	}
+	fail := "--- FAIL: TestRound (0.00s)\nFAIL\n\nExit Code: 1"
+	pass := "ok  \tweb\t0.01s\n\nExit Code: 0"
+	read(8)
+	s.edit()                                                                                               // 9
+	s.expectWarning()                                                                                      // Stop 10, guard 11
+	s.test(fail)                                                                                           // 12
+	s.test(fail)                                                                                           // 13
+	s.record(event(t, s.sid, s.root, "SessionEnd", map[string]any{"reason": "exit"}))                      // 14
+	s.record(event(t, s.sid, s.root, "UserPromptSubmit", map[string]any{"prompt": "run the tests again"})) // 15
+	read(6)                                                                                                // 16-21
+	s.test(pass)                                                                                           // 22
+	s.test(fail)                                                                                           // 23
+	read(1)                                                                                                // 24
+	s.test(fail)                                                                                           // 25
+	s.test(pass)                                                                                           // 26
+	read(1)                                                                                                // 27
+	s.expectSilent()                                                                                       // Stop 28
+	s.record(event(t, s.sid, s.root, "SessionEnd", map[string]any{"reason": "exit"}))                      // 29
+
+	v := verdictJSON(t, s)
+	if v.VerdictLabel != "VERIFIED" || v.Guard == nil {
+		t.Fatalf("verdict %s, guard %+v", v.VerdictLabel, v.Guard)
+	}
+	g := v.Guard
+	if g.SpokeAtStep != 11 || g.ChangeStep != 9 || g.AnsweredByStep != nil || g.TestedByStep == nil || *g.TestedByStep != 12 || g.TestResult == nil || *g.TestResult != "failed" || !g.Ended {
+		t.Errorf("guard block = %+v", g)
+	}
+	want := "The last change was followed by a passing test run: go test ./... (step 26). Tell-Tale spoke at step 11; the tests Kiro ran then failed."
+	if v.Summary != want {
+		t.Errorf("summary\n got %q\nwant %q", v.Summary, want)
+	}
+	if strings.Contains(v.Summary, "tried to finish") || strings.Contains(v.Summary, "step 22") {
+		t.Errorf("summary gives the guard credit it did not earn: %q", v.Summary)
+	}
+	_, out, _ := verdictCmd(t, s.root, "--session", s.sid)
+	if !strings.Contains(out, want) {
+		t.Errorf("verdict output = %s", out)
+	}
+}
