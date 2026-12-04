@@ -334,6 +334,15 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then add `answered` to `guardPlan`, take the third part from `tested_by_step` when `answered_by_step` is null, and let `caught` need `answered` and a VERIFIED verdict. The checklist says it.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+## Amendments (2026-12-03, live and next step)
+
+Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next step)". The same scope rule holds: work stays inside `internal/viewer/`, `docs/` and `README.md`; the content security policy does not change; no inline `style`, no style attribute, text with `textContent`; Tell-Tale never runs a command and the page asks only the server it came from. Each task writes its tests first and is done when `node --test internal/viewer/` (`make test-viewer`) and `go test ./...` pass after its last edit. Each task is one commit with a message that starts "kiro: viewer-design task N:".
+
+- [x] 55. "To get this verified" in the verdict band (live, V1)
+  - Tests first: the prompt table for every error rule id `internal/rules` has (read from `findings.go`), and the first prompt for any other; the first error finding decides, not a warning before it; the failed-test prompt takes the label of the cited step, one line of at most 72 characters, and drops the brackets without one; no box for VERIFIED or NO_CHANGES; the model puts the box on the first error card, or after the findings when there is none; the node shows the sentence, the prompt as text (markup stays text), "Copy prompt" only with a clipboard, and the note; `app.js` copies through one clipboard call and announces "Prompt copied" or "Could not copy the prompt".
+  - Then add `js/next.js`, `nextStepNode` and the model members in `verdict.js`, `copyText` in `app.js`, `state.live` and the CSS.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

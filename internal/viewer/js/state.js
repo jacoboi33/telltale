@@ -10,6 +10,8 @@ export function createState() {
     selection: null,
     activeFindingIndex: null,
     loading: false,
+    // True while the page follows a recorded session served by `telltale open`.
+    live: false,
     error: null,
   };
 }

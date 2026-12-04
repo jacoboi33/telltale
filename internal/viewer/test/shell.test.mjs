@@ -98,6 +98,7 @@ test('state module exports a fresh state with the design shape', async () => {
     selection: null,
     activeFindingIndex: null,
     loading: false,
+    live: false,
     error: null,
   });
   assert.notEqual(createState(), s);

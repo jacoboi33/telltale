@@ -1142,3 +1142,32 @@ Size. In headless Chrome at 500 px wide the card's content is 402 px high before
 - the third part of the stepper is `answered_by_step`, else `tested_by_step` when it names a step of the session (same label, "3 The tests run", neutral about the result). `guardPlan` also returns `answered`, true only for `answered_by_step`.
 - `caught` (the badge "caught at the door" and the "No findings. The change (step N) was caught: ..." sentence) is `answered` and a VERIFIED verdict. A session where the guard spoke and the tests failed has findings, so it has no "No findings" line, no badge, and its summary is the recorder's sentence ("... Tell-Tale spoke at step 21 and Kiro ran the tests (step 22): they failed.").
 - An older export without the new members reads as before.
+
+## Amendments (2026-12-03, live and next step)
+
+The owner got UNVERIFIED on a real project, correctly, and asked "how do I verify it?" The page said what was wrong and left him alone: it did not say what to do, and it did not update, so each look needed the terminal. The page now says what to ask Kiro (task 55), shows a `telltale open` page that is waiting for the first event (task 56), and follows the session as it is recorded (tasks 57 and 58). The rules of the product stand: Tell-Tale never runs a command, the page contacts only the server it came from, recorded text is text, the content security policy is unchanged (no `unsafe-inline`, no inline style, no inline script). The server side is recorder-and-verdict tasks 65 to 67.
+
+### 55. "To get this verified" (task 55)
+
+`js/next.js` is a pure module. `nextStep(session, { live })` gives `null` unless the verdict is UNVERIFIED (VERIFIED and NO_CHANGES get no box, whatever their findings), else `{ ruleId, findingNumber, missing, prompt, note }`. It is the same in every mode: the static demo, an opened session file and `telltale open`. Only the last line of `note` depends on `live` (task 58).
+
+The rule is the rule id of the first finding whose severity is `error` (a warning or note before it is skipped). `PROMPTS` holds the five error rules `internal/rules` has (checked in `internal/rules/findings.go`: `NO_TEST_RUN`, `EDIT_AFTER_LAST_TEST`, `TEST_ORDER_UNKNOWN`, `LAST_TEST_FAILED`, `TEST_RESULT_UNAVAILABLE` are all severity error; `FAILED_CHECK_NOT_RERUN` is a warning, and `CACHED_TEST_RESULT` and `CHANGE_TRACKING_LIMITED` are notes, so they get no entry). All five the owner listed exist, so none was dropped. `next.test.mjs` reads `findings.go` and fails when an error rule has no entry or an entry names a rule that is not there.
+
+| rule id | the sentence that says what is missing | the prompt |
+|---|---|---|
+| `NO_TEST_RUN` | Files were changed and no test run was recorded. | Run the project's tests now. If any fail, fix them and run the tests again until they pass. |
+| `EDIT_AFTER_LAST_TEST` | The code was changed after the last test run, so no test run covers the change. | the same |
+| `LAST_TEST_FAILED` | The last test run failed, and no passing run has followed it. | The last test run failed (<label>). Find out why, fix it, and run the tests again until they pass. |
+| `TEST_ORDER_UNKNOWN` | One command changed files and ran tests, and the tests were not its last step, so the run does not cover the change. | Run the project's tests again as a command of their own, without piping the output into another command, and show me the result. |
+| `TEST_RESULT_UNAVAILABLE` | The last test run has no usable result: its output was cut or filtered. | the same as `TEST_ORDER_UNKNOWN` |
+| any other error rule, or an UNVERIFIED verdict with no error finding | A test run that passes after the last change is missing. | the first prompt |
+
+`<label>` is the export's `label` of the step the finding cites first. It is recorded text and a session file can carry any text there, so before it goes into a prompt it is reduced to one line (runs of white space become one space) and cut at 72 characters, the length the recorder gives it. A label that is missing or only white space leaves the brackets out: "The last test run failed. Find out why, ...". The prompt is then text the person pastes into Kiro on purpose; nothing is sent anywhere by the page.
+
+Place. The box sits at the end of the first error finding's card (`.finding`), under its evidence line, so it reads as the answer to that finding. `verdictModel(session, active, { live })` puts it on `cards[i].next` for that card, and on `unplacedNext` (after the findings) when the session has no error finding. The band does not grow a second place for it.
+
+Words, in the box, top to bottom: the title "To get this verified" (a `strong`, not a heading, so the page's outline does not change), the sentence of the table, the prompt as text in `.next-prompt` (`white-space: pre-wrap`, `overflow-wrap: anywhere`, and `user-select: all` so one click selects it), the button "Copy prompt" and the note "Tell-Tale never runs anything itself. Paste this into Kiro."
+
+Copy. `app.js` has one `copyText(text, done, failed)`; the session id button and the prompt button both call it, so the clipboard approach and the failure handling are the same: `navigator.clipboard.writeText`, and a sentence in the polite live region ("Session id copied" / "Could not copy the session id", "Prompt copied" / "Could not copy the prompt"), never an error box. Like the session id's button, "Copy prompt" is only built when `navigator.clipboard` exists (`hasClipboard()` also covers a page with no `navigator`, as the tests have); without it the prompt is still on the page to select.
+
+Style. `.next-step` is a bordered, raised box inside the finding card; the button is at least 32 px high like the other buttons of the band. All of it is classes in `styles.css`.

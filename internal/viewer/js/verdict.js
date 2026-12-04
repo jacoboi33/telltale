@@ -4,6 +4,7 @@ import { formatTimestamp, durationWords } from './format.js';
 import { h } from './dom.js';
 import { stepperModel, guardPlan } from './story.js';
 import { testOutcome, isEditChange, isCommandChange, isChange } from './outcome.js';
+import { nextStep, NEXT_TITLE } from './next.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
@@ -228,7 +229,7 @@ function caughtLine(steps, plan) {
   };
 }
 
-export function verdictModel(session, activeFindingIndex) {
+export function verdictModel(session, activeFindingIndex, { live = false } = {}) {
   const exp = session.export;
   const label = exp.verdict.verdict;
   const known = owns(VERDICT_PHRASES, label);
@@ -242,7 +243,10 @@ export function verdictModel(session, activeFindingIndex) {
     evidence: evidenceOf(f).map((seq) => evidenceEntry(session, seq)),
     evidenceLinks: evidenceLinks(session, evidenceOf(f)),
   }));
+  // The box that says how to get verified sits under the first error finding; with none, after the findings.
+  const next = nextStep(session, { live });
   for (const f of findings) {
+    f.next = next !== null && next.findingNumber === f.number ? next : null;
     f.evidenceShown = f.evidenceLinks.slice(0, EVIDENCE_LINKS_SHOWN);
     f.evidenceMore = f.evidenceLinks.length - f.evidenceShown.length;
   }
@@ -282,6 +286,7 @@ export function verdictModel(session, activeFindingIndex) {
     pairingsWarning: session.ignoredPairings > 0 ? `${session.ignoredPairings} pairing(s) ignored` : null,
     findings,
     cards: findings.filter(isCard),
+    unplacedNext: next !== null && next.findingNumber === null ? next : null,
     collapsed: behind.length === 0 ? null : { findings: behind, text: collapsedSummary(behind), forcedOpen: behind.some((f) => f.active) },
     noFindings: findings.length === 0 ? 'No findings' : null,
   };
@@ -316,7 +321,7 @@ function iconSvg(name) {
 
 let root = null;
 let notices = { warning: null, footerNote: null };
-let handlers = { onEvidence: () => {}, onFinding: () => {}, onStoryStep: () => {}, onCopy: () => {} };
+let handlers = { onEvidence: () => {}, onFinding: () => {}, onStoryStep: () => {}, onCopy: () => {}, onCopyPrompt: () => {} };
 
 /** `extra` holds the `warning` and `footerNote` elements that `render` fills. */
 export function mount(el, h, extra = {}) {
@@ -334,6 +339,11 @@ function renderNotices(session, hostname) {
   if (notices.footerNote) notices.footerNote.textContent = n.footer.join(' · ');
 }
 
+// A page with no clipboard (or no navigator at all) has no Copy button; the text stays on the page to select.
+function hasClipboard() {
+  return typeof navigator !== 'undefined' && Boolean(navigator.clipboard);
+}
+
 function button(className, text, onClick) {
   const b = h('button', className, text);
   b.type = 'button';
@@ -346,7 +356,7 @@ function factNode(f) {
   div.append(h('dt', null, f.label));
   const dd = h('dd', f.value === null ? 'unavailable' : f.hidden ? 'hidden-value' : 'mono-inline', f.value === null ? 'unavailable' : f.value);
   if (f.title !== null) dd.title = f.title;
-  if (f.copy !== null && navigator.clipboard) {
+  if (f.copy !== null && hasClipboard()) {
     dd.append(' ', button('copy-id', 'Copy', () => handlers.onCopy(f.copy)));
   }
   div.append(dd);
@@ -392,6 +402,17 @@ function showClampToggles(container) {
   }
 }
 
+/** The "To get this verified" box: the sentence, the prompt as text, Copy prompt, and what Tell-Tale does not do. */
+export function nextStepNode(next) {
+  const box = h('div', 'next-step');
+  box.setAttribute('role', 'group');
+  box.setAttribute('aria-label', NEXT_TITLE);
+  box.append(h('strong', 'next-title', NEXT_TITLE), h('p', 'next-missing', next.missing), h('p', 'next-prompt mono-inline', next.prompt));
+  if (hasClipboard()) box.append(button('next-copy', 'Copy prompt', () => handlers.onCopyPrompt(next.prompt)));
+  box.append(h('p', 'next-note', next.note));
+  return box;
+}
+
 function findingItem(f) {
   const li = h('li', `finding finding--${f.severityClass}${f.active ? ' finding--active' : ''}`);
   li.dataset.finding = String(f.number);
@@ -424,6 +445,7 @@ function findingItem(f) {
     }
     li.append(ev);
   }
+  if (f.next) li.append(nextStepNode(f.next));
   return li;
 }
 
@@ -504,7 +526,7 @@ export function render(state, { hostname = '' } = {}) {
     return;
   }
   if (opened.session !== session) Object.assign(opened, { session, others: false, evidence: new Set(), clamps: new Set() });
-  const m = verdictModel(session, state.activeFindingIndex);
+  const m = verdictModel(session, state.activeFindingIndex, { live: state.live === true });
   const selection = state.selection ?? null;
   const main = h('div', 'band-main');
 
@@ -528,6 +550,7 @@ export function render(state, { hostname = '' } = {}) {
       main.append(ol);
     }
     if (m.collapsed) main.append(othersNode(m));
+    if (m.unplacedNext) main.append(nextStepNode(m.unplacedNext));
   }
 
   const dl = h('dl', 'facts');

@@ -159,15 +159,19 @@ function selectEvidence(n, stepIndex) {
   select(stepIndex);
 }
 
-// The Copy button beside the session id.
-async function copySessionId(id) {
+// The Copy buttons (the session id, the prompt in the next-step box) share one clipboard call and one
+// way to fail: a sentence in the live region, never an error box.
+async function copyText(text, done, failed) {
   try {
-    await navigator.clipboard.writeText(id);
-    el('announce').textContent = 'Session id copied';
+    await navigator.clipboard.writeText(text);
+    el('announce').textContent = done;
   } catch {
-    el('announce').textContent = 'Could not copy the session id';
+    el('announce').textContent = failed;
   }
 }
+
+const copySessionId = (id) => copyText(id, 'Session id copied', 'Could not copy the session id');
+const copyPrompt = (prompt) => copyText(prompt, 'Prompt copied', 'Could not copy the prompt');
 
 // Step controls and keys: both paths call this, so they share one disable rule.
 export function navigate(action) {
@@ -251,7 +255,7 @@ const openFiles = guarded(async (files) => {
 async function start() {
   document.documentElement.setAttribute('data-telltale-started', '');
   clearStartNote(document);
-  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId }, {
+  verdict.mount(el('verdict'), { onEvidence: selectEvidence, onFinding: selectFinding, onStoryStep: select, onCopy: copySessionId, onCopyPrompt: copyPrompt }, {
     warning: el('warning'),
     footerNote: el('footer-note'),
   });

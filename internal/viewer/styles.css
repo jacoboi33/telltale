@@ -157,6 +157,14 @@ section:empty, #empty:empty { display: none; }
 .chip--warning { color: var(--amber); border-color: var(--amber); }
 .chip--note { color: var(--note); border-color: var(--note); }
 
+/* "To get this verified": inside the first error finding, under its evidence. */
+.next-step { margin-top: var(--s1); padding: var(--s1) var(--s2); border: 1px solid var(--control); border-radius: 4px; background: var(--panel); display: grid; gap: 4px; justify-items: start; }
+.next-title { color: var(--amber); font-size: 14px; }
+.next-missing, .next-prompt, .next-note { margin: 0; }
+.next-prompt { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px var(--s1); border-left: 3px solid var(--amber); background: var(--panel-raised); max-width: 100%; user-select: all; }
+.next-copy { min-height: 32px; font-size: 13px; padding: 0 var(--s1); }
+.next-note { color: var(--muted); font-size: 13px; }
+
 .facts { display: grid; gap: var(--s1); margin: 0; grid-template-columns: minmax(0, 1fr); }
 .fact { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
 .fact dt { flex: 0 0 6.5em; color: var(--muted); font-size: 14px; }
