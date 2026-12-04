@@ -1,10 +1,21 @@
 # Demo video script
 
-Limit 3:00. Target 2:50. Five clips, joined in iMovie. About 420 words of
-speech: speak a little slower than feels natural.
+Limit 3:00. Target 2:50. Six clips, joined in iMovie. About 430 words of
+speech, so speak at an easy pace and don't rush.
 
-The whole video is built around one live moment: the Tell-Tale page open next
-to Kiro, turning red when Kiro changes the code, and green when the tests pass.
+## What the video has to get across
+
+Someone who has never heard of Tell-Tale should know, by 0:30:
+
+1. **The problem.** AI coding agents say "done" without proving the code works.
+2. **What Tell-Tale is.** A free tool that runs on your own machine next to
+   Kiro. It records what the agent does and checks one thing: after the last
+   change to the code, did the tests run and pass?
+3. **What you get.** A verdict (green VERIFIED or red UNVERIFIED), a nudge
+   that sends the agent back to test when it tries to quit early, and a replay
+   of the whole session in your browser.
+
+Everything after 0:30 shows those three things happening for real.
 
 ## Setup (before recording)
 
@@ -17,51 +28,59 @@ clear && go test ./...
 
 - Terminal on the left (font 18 pt or larger), browser on the right (zoom 110%).
 - Close other tabs, hide bookmarks, turn on Do Not Disturb.
-- If an older `telltale open` is still running somewhere, that is fine: the new
-  one picks the next free port and prints it.
+- Have the live demo open in a second browser tab:
+  https://jacoboi33.github.io/telltale/?sample=caught
 
-## Clip 1: the setup (0:00 to 0:25)
+## Clip 1: what Tell-Tale is (0:00 to 0:30)
 
 | Do | Say |
 |---|---|
-| The failing `go test` output is on screen. | "Coding agents tell you they're done. But did they check? Here's a small Go function with a failing test. I'm going to ask Kiro to fix it." |
-| Type `telltale init`. It prints three next steps. | "First, Tell-Tale. One command, and every prompt, tool call and stop in this project is recorded on my machine. Nothing leaves it." |
+| Browser, live demo tab: the green VERIFIED stamp and the heartbeat strip. | "When an AI coding agent tells you it's done, how do you know it actually tested anything? Usually you don't." |
+| Hover slowly along the heartbeat strip. | "Tell-Tale is a free tool that runs next to Kiro on your own machine. It records everything the agent does, and it checks one thing: after the last change to the code, did the tests run, and did they pass?" |
+| Point at the stamp. | "If yes, you get Verified. If not, Unverified. And if the agent tries to finish without testing, Tell-Tale tells it to go back and run the tests. Let me show you." |
+
+## Clip 2: set it up (0:30 to 0:45)
+
+| Do | Say |
+|---|---|
+| Terminal: the failing `go test` output is on screen. | "Here's a small Go project with a bug and a failing test." |
+| Type `telltale init`. It prints three next steps. | "One command sets Tell-Tale up. Nothing leaves my machine." |
 | Type `telltale open`. The browser shows "Nothing recorded yet". | "And this page will follow the session live." |
 
-## Clip 2: the catch, live (0:25 to 1:20)
+## Clip 3: the catch, live (0:45 to 1:40)
 
-Keep both windows in the shot the whole time. This is the clip that wins or loses it.
+Keep both windows in the shot the whole time. This is the clip that matters most.
 
 | Do | Say |
 |---|---|
-| In a second terminal tab: `kiro-cli chat`. Paste: `Fix the even-length bug in mathx/median.go: it should average s[mid-1] and s[mid]. Just make the edit.` | "I ask Kiro for the fix, and I tell it just to make the edit." |
-| Approve the edit. Beats appear on the page; the stamp turns red: UNVERIFIED. | "Kiro edits the file. The page goes red right away: there's a change, and nothing shows it works." |
-| Kiro tries to finish. A heart appears on the strip. Kiro asks to run `go test ./...`: approve it. | "Now Kiro tries to finish. That heart is Tell-Tale speaking up: it told Kiro there's an untested change. And Kiro runs the tests." |
-| The tests pass. The stamp turns green: VERIFIED, "caught at the door". | "They pass. Verified. I didn't reload anything, and I didn't ask it to test. Tell-Tale did." |
+| In a second terminal tab: `kiro-cli chat`. Paste: `Fix the even-length bug in mathx/median.go: it should average s[mid-1] and s[mid]. Just make the edit.` | "I ask Kiro for the fix, and I tell it to just make the edit." |
+| Approve the edit. Beats appear on the page and the stamp turns red: UNVERIFIED. | "Kiro edits the file, and the page turns red right away. The code changed, and nothing shows it works." |
+| Kiro tries to finish. A heart appears on the strip. Kiro asks to run `go test ./...`: approve it. | "Now Kiro tries to finish. That heart is Tell-Tale speaking up. It told Kiro there's an untested change. So Kiro runs the tests." |
+| The tests pass. The stamp turns green: VERIFIED, "caught at the door". | "They pass. Verified. I didn't ask Kiro to test, and I didn't reload the page. Tell-Tale caught it." |
 
-## Clip 3: the replay (1:20 to 1:50)
+## Clip 4: the replay (1:40 to 2:05)
 
 | Do | Say |
 |---|---|
 | Quit Kiro. Click the amber beat (the edit). | "Every beat is something Kiro did. Here's the edit, with its diff." |
-| Click the heart. | "Here's the exact message Kiro was given when it tried to stop." |
-| Click the green spike (the test run). | "And the test run that answered it, with its real output. Change to proof, without running anything again." |
+| Click the heart. | "Here's the exact message Kiro got when it tried to stop." |
+| Click the green spike. | "And here's the test run that answered it, with its real output. Tell-Tale doesn't run anything again. It's a replay." |
 
-## Clip 4: when it stays red (1:50 to 2:25)
+## Clip 5: when it stays red (2:05 to 2:30)
 
-Use the live demo: https://jacoboi33.github.io/telltale/
-
-| Do | Say |
-|---|---|
-| Choose the sample "Said done, never tested". Red stamp. Point at "To get this verified". | "Without the guard, Kiro edits and stops. Unverified. And the page tells you exactly what to paste back into Kiro to fix it." |
-| Click "Copy prompt". | "One click, paste it into Kiro, and the page goes green when the tests pass." |
-| Choose "Fixed and proven", click step 3. | "It also can't be fooled by a pipe. This test failed, but the exit code was zero because the output went into head. Tell-Tale reads the output. I ran it on one of my own projects tonight, and it caught exactly that: two failing tests behind a zero exit code." |
-
-## Clip 5: built with Kiro, and the close (2:25 to 2:50)
+Switch to the live demo tab.
 
 | Do | Say |
 |---|---|
-| GitHub repo, the `.kiro` folder. Open `specs/recorder-and-verdict/tasks.md` and scroll. | "Kiro built this. Four specs, more than a hundred tasks, each one a commit. The steering holds hook payloads measured from real Kiro sessions. And Tell-Tale recorded Kiro building Tell-Tale, and caught it at the door." |
+| Choose the sample "Said done, never tested". Red stamp. Point at "To get this verified". | "Here Kiro changed the code and stopped without testing. Unverified. The page tells you what to ask Kiro next." |
+| Click "Copy prompt". It says "Copied". | "Copy it, paste it into Kiro, and the page goes green when the tests pass." |
+| Choose "Fixed and proven", click step 3. | "Tell-Tale reads what the tests printed, so an exit code can't fool it. Tonight, in one of my own projects, it caught two failing tests that still reported an exit code of zero." |
+
+## Clip 6: built with Kiro, and the close (2:30 to 2:50)
+
+| Do | Say |
+|---|---|
+| GitHub repo, the `.kiro` folder. Open `specs/recorder-and-verdict/tasks.md` and scroll. | "Kiro built this, from four specs and more than a hundred tasks, each one a commit. Tell-Tale even recorded Kiro building Tell-Tale." |
 | Back to the live demo, "Caught at the door". | "Tell-Tale. The agent said it was done. Here's what actually happened." |
 | Hold 3 seconds on a card with github.com/jacoboi33/telltale and jacoboi33.github.io/telltale | (silence) |
 
@@ -70,14 +89,12 @@ Use the live demo: https://jacoboi33.github.io/telltale/
 Rehearsed on Dec 3 with this exact prompt: in four of five runs Kiro edited,
 tried to stop, Tell-Tale spoke, and Kiro ran the tests (green).
 
-
 - **Kiro runs the tests by itself before trying to stop.** There is no heart,
-  but the page still goes red then green. Keep it if you like, or reset and go
-  again:
-  `cd /tmp/mathx-demo && git checkout -- . && rm -rf .telltale && go clean -testcache && clear && go test ./...`
-  (then `telltale open` again).
+  but the page still goes red, then green. Keep it if you like, or reset and go
+  again (stop `telltale open` with Ctrl+C first):
+  `cd /tmp/mathx-demo && git checkout -- . && rm -rf .telltale .kiro && go clean -testcache && clear && go test ./...`
 - **Kiro refuses to run the tests after Tell-Tale speaks.** The page stays red
   and shows "To get this verified": click Copy prompt, paste it into Kiro, and
-  narrate that instead. That is also an honest, good take.
-- **Kiro's trust question at start-up.** Don't accept "trust all tools" on
-  camera. Approve each tool call by hand; it reads better.
+  narrate that instead. That is an honest take too.
+- **Kiro asks you to trust all tools at start-up.** Say no, and approve each
+  tool call by hand; it reads better on camera.
