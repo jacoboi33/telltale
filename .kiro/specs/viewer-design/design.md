@@ -1220,3 +1220,11 @@ Checked in headless Chrome 158 on this machine with a real `telltale open` and `
 ### 59. Checklist (task 59)
 
 `docs/viewer-checklist.md` gains section 12, "Following a session, and the next step": the box in every mode (the words, Copy prompt and its failure, the failed-test and cut-output prompts, no box for VERIFIED or NO CHANGES, 390 px and the short-window fold), and the live checks (the waiting page, "● LIVE", a verdict change announced once, selection and scroll kept, a newer session, a hidden tab, the server stopped, no polling for a file, a sample or the static copy, the Host check). The last line of section 11, which said `telltale open` stops before serving when nothing is recorded, now says what the page does. `livewiring.test.mjs` fails when the section or one of those words is missing.
+
+## Amendments (2026-12-03, cold run)
+
+A first-time user ran `telltale open` beside Kiro on a real project, from a fresh clone and the on-screen instructions only. It worked end to end (empty page, live beats, red stamp, Copy prompt pasted into the same session, green stamp without a reload) and found three faults. Two belong here; the third is recorder-and-verdict task 68 with its viewer check in task 62.
+
+### 60. No panels before a session (task 60)
+
+The empty page ("Nothing recorded yet" and the live mark) also showed the detail panel's "Select a step to see what it did." There is no step to select without a session, so the text asked for something impossible. The two panels sit in `<div id="columns" class="columns">`. `js/panels.js` has `panelsHidden(state)` (true when `state.sessions[state.activeSessionIndex]` is missing: waiting, no server and no sample, or an index that points at nothing) and `syncPanels(document, state)`, which sets `hidden` on `#columns`. `renderAll` calls it beside the band's own `hidden`, so the first event, which gives the page a session, shows the panels in the same draw. `.columns` is `display: grid`, which beats the `hidden` attribute, so `.columns[hidden] { display: none; }` is in `styles.css` like the other hidden rules. The detail panel's placeholder is unchanged: a session with steps and no selection still shows it.

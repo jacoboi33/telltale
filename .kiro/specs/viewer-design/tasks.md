@@ -363,6 +363,15 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
   - Then write section 12 and fix the last line of section 11.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+## Amendments (2026-12-03, cold run)
+
+Tasks 60 to 62 follow the design section "Amendments (2026-12-03, cold run)". Same scope rule and same "done" as the amendment before: work stays inside `internal/viewer/`, `docs/` and `README.md`; each task writes its tests first and is one commit with a message that starts "kiro: viewer-design task N:".
+
+- [x] 60. No evidence and detail panels before a session (cold run, C1)
+  - Tests first: `panels.test.mjs` (hidden with no session, while waiting, with an index that points at nothing; shown with a session; `syncPanels` sets and clears `hidden` on `#columns` and tolerates a page without it; `index.html` has `#columns`, `styles.css` has `.columns[hidden] { display: none; }`, `renderAll` calls `syncPanels`).
+  - Then add `js/panels.js`, the id, the CSS rule and the call in `app.js`.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -410,7 +419,8 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
     { "id": 32, "tasks": ["56"], "description": "Needs recorder-and-verdict tasks 65 and 66" },
     { "id": 33, "tasks": ["57"], "description": "Needs 56 (loadState, parseState)" },
     { "id": 34, "tasks": ["58"], "description": "Needs 55 and 57" },
-    { "id": 35, "tasks": ["59"], "description": "Needs 55 and 58" }
+    { "id": 35, "tasks": ["59"], "description": "Needs 55 and 58" },
+    { "id": 36, "tasks": ["60"], "description": "Cold run: the empty page shows no panels (independent)" }
   ]
 }
 ```

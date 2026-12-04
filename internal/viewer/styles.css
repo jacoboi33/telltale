@@ -88,6 +88,7 @@ main > * { min-width: 0; }
 }
 .band { max-height: 60vh; overflow-y: auto; }
 .band[hidden] { display: none; }
+.columns[hidden] { display: none; }
 section:empty, #empty:empty { display: none; }
 .columns { display: grid; gap: var(--s3); grid-template-columns: minmax(0, 1fr); align-items: start; }
 #source { margin: 0; color: var(--muted); font-size: 14px; overflow-wrap: anywhere; }

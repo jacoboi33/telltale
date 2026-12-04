@@ -9,6 +9,7 @@ import { selectionAfter, verdictAnnouncement, patchListing } from './live.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
+import { syncPanels } from './panels.js';
 import * as verdict from './verdict.js';
 import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
@@ -268,6 +269,7 @@ function renderAll() {
   renderSourceNote(el('source'), state.sessions[state.activeSessionIndex]);
   document.title = verdict.pageTitle(state.sessions[state.activeSessionIndex]);
   el('band').hidden = !state.sessions[state.activeSessionIndex];
+  syncPanels(document, state);
   verdict.render(state, { hostname: location.hostname });
   trace.render(state);
   evidence.render(state);
