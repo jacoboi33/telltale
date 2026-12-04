@@ -1112,3 +1112,13 @@ The `verdict.guard` member of the export gains four members, appended after the 
 The viewer (viewer-design task 54): the "caught at the door" badge and the caught sentence need `answered_by_step` not null and a VERIFIED verdict. A guard followed by a test run that did not answer it has a third stepper part, "3 The tests run", the same neutral label, and no badge.
 
 Tests: each row of the table is a case of `TestGuardClauseTable` (`internal/rules/guardclause_test.go`) except row 1 and 9, which are in `guard_test.go`. `TestGuardClauseNeverClaimsWhatDidNotHappen` checks the two claims against the recorded order. `internal/export/export_test.go` checks the new members. `cmd/telltale/guardstory_test.go` replays the order of the real session (18 reads, a change, Stop, guard, a failing run with exit code 0) through the recorder and checks `verdict`, `verdict --json` and the guard block, with and without a Stop at the end.
+
+### 64. `telltale open` and a busy port (task 64)
+
+`telltale open` printed "telltale: listen tcp 127.0.0.1:7999: bind: address already in use" when another `telltale open` (for another project) held 7999.
+
+- No `--port` on the command line: `open` tries 7999, then the next 20 ports (7999 to 8019), and binds the first that is free. It binds directly instead of probing first, so two `open` commands started together cannot take the same port. The address printed, the address handed to the browser and the Host allowlist (`restrictHosts`) all use the port that was bound. When all 21 are busy it exits 1 with "telltale: ports 7999 to 8019 are all in use (other telltale open?). Try: telltale open --port 0".
+- `--port N` given (also `--port 7999`): `open` binds N or fails. When N is busy it exits 1 with "telltale: port N is already in use (another telltale open?). Try: telltale open --port M". M is the first free port among the next 20 after N, found by binding and releasing each; when there is none the message says `--port 0` (the system picks one). Any other bind error is printed as before ("telltale: listen tcp ...").
+- Whether `--port` was given is read with `flag.FlagSet.Visit`, so `--port 7999` is explicit and a bare `open` is not. `defaultOpenPort` is a variable so tests can choose a free default.
+
+Tests (`cmd/telltale/open_test.go`) hold real listeners: default free; default busy (next port, printed address, browser address, Host allowlist is the bound port and refuses the asked-for one); the 21st port (default + 20) is used; all 21 busy; `--port` free; `--port` busy names the next free port and that port then works; `--port` busy with none free names `--port 0`. The README says it.

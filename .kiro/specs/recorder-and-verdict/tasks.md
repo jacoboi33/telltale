@@ -360,7 +360,7 @@
   - Then replace the fixed clause in `RunVerdictIn` with `guardClause`, add the members to `rules.Guard` and `export.Guard`, and update the older guard tests (their "finished anyway" now needs a Stop after the guard).
   - **Done when:** `go test ./...` passes.
 
-- [ ] 64. `telltale open` finds a free port (real project, P2)
+- [x] 64. `telltale open` finds a free port (real project, P2)
   - Tests first: with the default port busy and no `--port`, `open` binds the next free port (up to 20 tried), prints and opens that address, and its Host allowlist is that port; with `--port N` busy it fails with "telltale: port N is already in use (another telltale open?). Try: telltale open --port M" where M is a free port found the same way; with `--port N` free it binds N; a busy default with the next 20 busy too says so.
   - Then change `runOpen` and the README.
   - **Done when:** `go test ./...` passes.

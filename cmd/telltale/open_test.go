@@ -120,19 +120,168 @@ func TestOpenIsReadOnly(t *testing.T) {
 	}
 }
 
-func TestOpenFailsWhenPortInUse(t *testing.T) {
+// holdPorts binds n consecutive ports on 127.0.0.1 and returns the first one. The port after the
+// last held one is free when it returns. The listeners are closed when the test ends.
+func holdPorts(t *testing.T, n int) int {
+	t.Helper()
+	for attempt := 0; attempt < 50; attempt++ {
+		probe, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		base := probe.Addr().(*net.TCPAddr).Port
+		probe.Close()
+		if base+n+1 > 65535 {
+			continue
+		}
+		var held []net.Listener
+		ok := true
+		for p := base; p < base+n; p++ {
+			l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(p)))
+			if err != nil {
+				ok = false
+				break
+			}
+			held = append(held, l)
+		}
+		if after, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(base+n))); err != nil {
+			ok = false
+		} else {
+			after.Close()
+		}
+		if ok {
+			t.Cleanup(func() {
+				for _, l := range held {
+					l.Close()
+				}
+			})
+			return base
+		}
+		for _, l := range held {
+			l.Close()
+		}
+	}
+	t.Fatalf("no run of %d free ports found", n+1)
+	return 0
+}
+
+// withDefaultPort makes the port `telltale open` tries first a free one of the test's choosing.
+func withDefaultPort(t *testing.T, port int) {
+	t.Helper()
+	old := defaultOpenPort
+	defaultOpenPort = port
+	t.Cleanup(func() { defaultOpenPort = old })
+}
+
+func portOf(t *testing.T, url string) int {
+	t.Helper()
+	n, err := strconv.Atoi(url[strings.LastIndex(url, ":")+1:])
+	if err != nil {
+		t.Fatalf("no port in %q", url)
+	}
+	return n
+}
+
+func TestOpenWithoutPortUsesTheDefaultWhenFree(t *testing.T) {
 	s := newSession(t)
 	s.edit()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	base := holdPorts(t, 1)
+	// holdPorts holds base; the default is the port after it, which is free.
+	withDefaultPort(t, base+1)
+	url, _ := startOpen(t, s.root, "--no-browser")
+	if got := portOf(t, url); got != base+1 {
+		t.Errorf("bound %d, want the default %d", got, base+1)
 	}
-	defer l.Close()
-	port := l.Addr().(*net.TCPAddr).Port
+}
+
+func TestOpenWithoutPortTakesTheNextFreePortWhenTheDefaultIsBusy(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 3) // base, base+1, base+2 busy; base+3 free
+	withDefaultPort(t, base)
+	var opened []string
+	old := openBrowser
+	openBrowser = func(u string) error { opened = append(opened, u); return nil }
+	t.Cleanup(func() { openBrowser = old })
+
+	url, _ := startOpen(t, s.root)
+	if got := portOf(t, url); got != base+3 {
+		t.Fatalf("bound %d, want %d", got, base+3)
+	}
+	if len(opened) != 1 || opened[0] != url {
+		t.Errorf("browser opened %v, want [%s]: the address that was printed", opened, url)
+	}
+	// The Host allowlist is the port actually bound, not the one asked for.
+	if r, _ := getWithHost(t, url, "/sessions.json", "localhost:"+strconv.Itoa(base+3)); r.StatusCode != 200 {
+		t.Errorf("Host of the bound port: status %d", r.StatusCode)
+	}
+	for _, port := range []int{base, base + 1, 7999} {
+		if r, _ := getWithHost(t, url, "/sessions.json", "localhost:"+strconv.Itoa(port)); r.StatusCode != http.StatusForbidden {
+			t.Errorf("Host with port %d: status %d, want 403", port, r.StatusCode)
+		}
+	}
+}
+
+func TestOpenWithoutPortTriesTwentyMorePortsThenSaysSo(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 21) // the default and the next 20 are busy
+	withDefaultPort(t, base)
 	var out, errb bytes.Buffer
-	code := runOpen(context.Background(), []string{"--port", strconv.Itoa(port)}, &out, &errb, s.root)
-	if code != 1 || errb.Len() == 0 || out.Len() != 0 {
-		t.Fatalf("code=%d out=%q err=%q", code, out.String(), errb.String())
+	code := runOpen(context.Background(), []string{"--no-browser"}, &out, &errb, s.root)
+	want := "telltale: ports " + strconv.Itoa(base) + " to " + strconv.Itoa(base+20) + " are all in use (other telltale open?). Try: telltale open --port 0\n"
+	if code != 1 || out.Len() != 0 || errb.String() != want {
+		t.Fatalf("code=%d out=%q err=%q, want %q", code, out.String(), errb.String(), want)
+	}
+}
+
+func TestOpenWithoutPortFindsThePortTwentyAfterTheDefault(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 20) // base..base+19 busy; base+20 free
+	withDefaultPort(t, base)
+	url, _ := startOpen(t, s.root, "--no-browser")
+	if got := portOf(t, url); got != base+20 {
+		t.Errorf("bound %d, want %d", got, base+20)
+	}
+}
+
+func TestOpenWithPortBindsThatPortWhenFree(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 1)
+	url, _ := startOpen(t, s.root, "--no-browser", "--port", strconv.Itoa(base+1))
+	if got := portOf(t, url); got != base+1 {
+		t.Errorf("bound %d, want %d", got, base+1)
+	}
+}
+
+func TestOpenWithPortInUseFailsAndNamesAFreePort(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 2) // base and base+1 busy; base+2 is the first free port
+	var out, errb bytes.Buffer
+	code := runOpen(context.Background(), []string{"--port", strconv.Itoa(base)}, &out, &errb, s.root)
+	want := "telltale: port " + strconv.Itoa(base) + " is already in use (another telltale open?). Try: telltale open --port " + strconv.Itoa(base+2) + "\n"
+	if code != 1 || out.Len() != 0 || errb.String() != want {
+		t.Fatalf("code=%d out=%q\n err=%q\nwant %q", code, out.String(), errb.String(), want)
+	}
+	// The suggestion is a port that works.
+	url, _ := startOpen(t, s.root, "--no-browser", "--port", strconv.Itoa(base+2))
+	if got := portOf(t, url); got != base+2 {
+		t.Errorf("bound %d, want %d", got, base+2)
+	}
+}
+
+func TestOpenWithPortInUseAndNoFreePortSuggestsPortZero(t *testing.T) {
+	s := newSession(t)
+	s.edit()
+	base := holdPorts(t, 21)
+	var out, errb bytes.Buffer
+	code := runOpen(context.Background(), []string{"--port", strconv.Itoa(base)}, &out, &errb, s.root)
+	want := "telltale: port " + strconv.Itoa(base) + " is already in use (another telltale open?). Try: telltale open --port 0\n"
+	if code != 1 || errb.String() != want {
+		t.Fatalf("code=%d err=%q want %q", code, errb.String(), want)
 	}
 }
 

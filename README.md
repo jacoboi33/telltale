@@ -70,7 +70,7 @@ $ telltale open
 http://127.0.0.1:7999
 ```
 
-This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C. `--port N` changes the port, `--no-browser` only prints the address, and `--session ID` picks a session.
+This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C. It tries port 7999 first. If that port is busy (another `telltale open`, for another project), it uses the first free port of the next 20 and prints the address it bound. `--port N` asks for exactly that port: when it is busy, `open` fails and names a free one (`telltale: port 7999 is already in use (another telltale open?). Try: telltale open --port 8000`). `--no-browser` only prints the address, and `--session ID` picks a session.
 
 More commands:
 

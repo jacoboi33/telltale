@@ -13,6 +13,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/jacoboi33/telltale/internal/export"
@@ -126,6 +127,64 @@ func writeJSON(w http.ResponseWriter, v any) {
 	w.Write(append(b, '\n'))
 }
 
+// defaultOpenPort is the port `telltale open` tries first. Tests replace it.
+var defaultOpenPort = 7999
+
+// extraOpenPorts is how many ports after the first are tried when it is busy.
+const extraOpenPorts = 20
+
+// addrInUse reports whether err says the port is taken.
+func addrInUse(err error) bool {
+	if errors.Is(err, syscall.EADDRINUSE) {
+		return true
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "address already in use") || strings.Contains(msg, "Only one usage of each socket address")
+}
+
+func listenOn(port int) (net.Listener, error) {
+	return net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+}
+
+// firstFreePort returns the first of the extraOpenPorts ports after port that is free, and false
+// when there is none. It binds and releases each candidate.
+func firstFreePort(port int) (int, bool) {
+	for p := port + 1; p <= port+extraOpenPorts && p <= 65535; p++ {
+		if ln, err := listenOn(p); err == nil {
+			ln.Close()
+			return p, true
+		}
+	}
+	return 0, false
+}
+
+// listenForOpen binds the viewer's port. With an explicit port it binds that port or fails with a
+// message that names a free one. Without one it binds the first free port from the default up to
+// extraOpenPorts further, so that two projects can each run `telltale open`.
+func listenForOpen(port int, explicit bool) (net.Listener, error) {
+	if explicit {
+		ln, err := listenOn(port)
+		if err == nil || !addrInUse(err) {
+			return ln, err
+		}
+		try := "0"
+		if p, ok := firstFreePort(port); ok {
+			try = strconv.Itoa(p)
+		}
+		return nil, fmt.Errorf("port %d is already in use (another telltale open?). Try: telltale open --port %s", port, try)
+	}
+	for p := port; p <= port+extraOpenPorts && p <= 65535; p++ {
+		ln, err := listenOn(p)
+		if err == nil {
+			return ln, nil
+		}
+		if !addrInUse(err) {
+			return nil, err
+		}
+	}
+	return nil, fmt.Errorf("ports %d to %d are all in use (other telltale open?). Try: telltale open --port 0", port, port+extraOpenPorts)
+}
+
 // runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the
 // embedded viewer and the session's unsanitised export on 127.0.0.1 until ctx
 // is cancelled, and opens the default browser unless --no-browser is given.
@@ -134,7 +193,7 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 	flags := flag.NewFlagSet("open", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	sessionID := flags.String("session", "", "session ID (default: most recent session)")
-	port := flags.Int("port", 7999, "port to listen on (127.0.0.1 only)")
+	port := flags.Int("port", defaultOpenPort, fmt.Sprintf("port to listen on, 127.0.0.1 only (default %d; when the default is busy and --port is not given, the next %d are tried)", defaultOpenPort, extraOpenPorts))
 	noBrowser := flags.Bool("no-browser", false, "print the URL but do not open a browser")
 	if err := flags.Parse(args); err != nil {
 		return 1
@@ -146,7 +205,9 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 	}
 	id := l.row.SessionID
 	mux := newOpenHandler(projectDir, id)
-	ln, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(*port)))
+	portGiven := false
+	flags.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
+	ln, err := listenForOpen(*port, portGiven)
 	if err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
