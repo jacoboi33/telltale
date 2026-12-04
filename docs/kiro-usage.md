@@ -7,7 +7,7 @@ who did what, with pointers into the repository so each claim can be checked.
 
 - **Kiro (Kiro CLI 3.8.1, V3 engine) wrote the steering files, the specs and
   the code.** Every commit Kiro made starts with `kiro:`; there are
-  133 of them out of 150 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
+  156 of them out of 175 at the time of writing (`git log --oneline | grep -c ' kiro:'`).
 - **Jacob chose what to build**, the name, the category and the licence, and
   recorded the demo.
 - **Claude Code directed the work.** It captured real Kiro hook payloads before
