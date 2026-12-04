@@ -79,15 +79,18 @@ export function showSessionSwitch(sessions) {
 }
 
 // The switch over the sessions a server lists (`telltale open`). It exists only when the
-// server lists more than one. The step count is the listing's event_count.
+// server lists more than one. The count is the listing's `steps` member, the number of steps the export gives
+// the session. A listing without it (an opened export list) leaves the count out; the listing's
+// event_count is a different number and is never shown as steps.
 export function projectSessionChoice(list, activeId) {
   if (list.length < 2) return null;
   const options = list.map((e) => {
     const started = formatTimestamp(e.first_seen) ?? UNAVAILABLE;
     const verdict = typeof e.verdict === 'string' && e.verdict !== '' ? e.verdict : UNAVAILABLE;
-    const n = Number.isInteger(e.event_count) ? e.event_count : null;
-    const steps = n === null ? `${UNAVAILABLE} steps` : `${n} ${n === 1 ? 'step' : 'steps'}`;
-    return { value: e.session_id, text: `${started} · ${verdict} · ${steps}` };
+    const n = Number.isInteger(e.steps) && e.steps >= 0 ? e.steps : null;
+    const parts = [started, verdict];
+    if (n !== null) parts.push(`${n} ${n === 1 ? 'step' : 'steps'}`);
+    return { value: e.session_id, text: parts.join(' · ') };
   });
   return { options, selected: options.some((o) => o.value === activeId) ? activeId : null };
 }

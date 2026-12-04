@@ -13,6 +13,7 @@ const entry = (id, over = {}) => ({
   first_seen: '2026-12-03T09:45:08Z',
   last_seen: '2026-12-03T09:50:00Z',
   event_count: 12,
+  steps: 9,
   verdict: 'VERIFIED',
   project_name: 'mathx-demo',
   ...over,
@@ -36,16 +37,28 @@ test('the switcher appears only for more than one session, newest first as serve
   assert.equal(c.selected, 'a');
 });
 
-test('an option reads "<started time> · <VERDICT> · N steps"', () => {
-  const c = projectSessionChoice([entry('b', { verdict: 'UNVERIFIED', event_count: 7 }), entry('a', { event_count: 1 })], 'b');
+test('an option reads "<started time> · <VERDICT> · N steps" from the listing\'s steps member', () => {
+  const c = projectSessionChoice([entry('b', { verdict: 'UNVERIFIED', steps: 7, event_count: 29 }), entry('a', { steps: 1 })], 'b');
   const started = formatTimestamp('2026-12-03T09:45:08Z');
   assert.equal(c.options[0].text, `${started} · UNVERIFIED · 7 steps`);
   assert.equal(c.options[1].text, `${started} · VERIFIED · 1 step`);
 });
 
+test('without a steps member the label leaves the count out and never shows the event count', () => {
+  const started = formatTimestamp('2026-12-03T09:45:08Z');
+  for (const bad of [undefined, null, '7', 7.5, NaN]) {
+    const c = projectSessionChoice([entry('b', { steps: bad, event_count: 29 }), entry('a')], 'b');
+    assert.equal(c.options[0].text, `${started} · VERIFIED`);
+    assert.doesNotMatch(c.options[0].text, /29/);
+  }
+  const noMember = entry('b', { event_count: 29 });
+  delete noMember.steps;
+  assert.equal(projectSessionChoice([noMember, entry('a')], 'b').options[0].text, `${started} · VERIFIED`);
+});
+
 test('a missing start time or verdict reads "unavailable", and an unknown id selects nothing', () => {
   const c = projectSessionChoice([entry('a', { first_seen: null, verdict: undefined }), entry('b')], 'zzz');
-  assert.match(c.options[0].text, /^unavailable · unavailable · 12 steps$/);
+  assert.match(c.options[0].text, /^unavailable · unavailable · 9 steps$/);
   assert.equal(c.selected, null);
 });
 

@@ -1099,3 +1099,12 @@ The remembered answer is `readAnswer(getStorage)` and `writeAnswer(getStorage, v
 ### 49. Documents and what ships (task 49)
 
 The README has the line "New here? Take the one-minute tour: https://jacoboi33.github.io/telltale/?tour=1" under "Try it without installing". `docs/viewer-checklist.md` has section 11, "Guided tour", with a box for each behaviour of Requirement 19, including the cases a browser check is needed for (blocked `localStorage`, reduced motion, a screen reader, `telltale open` with and without a recording). Go tests check that `telltale site` writes `js/tour.js`, `js/tourflow.js`, `js/tourview.js` and an `index.html` with both cards, and that `telltale open` serves those files and both samples the tour uses. No Go code changed: `embed.go` already embeds `js/*.js`.
+
+## Amendments (2026-12-03, session list counts)
+
+### 50. The Session menu counts steps (task 50)
+
+The Session menu (`projectSessionChoice` in `js/sessions.js`) labelled each session with the listing's `event_count` and called it steps, so a session the menu called "29 steps" showed "17 steps" once opened. The page counts steps by the export's `step` member. The listing now has a `steps` member computed from the export by the same code (recorder-and-verdict task 58), and the label reads it: `<started time> · <VERDICT> · N steps` (`1 step` for one).
+
+A listing entry without an integer `steps` of 0 or more (an opened export list can lack it, and the viewer never fetches a list from an older binary because it is embedded) gets `<started time> · <VERDICT>`: the count is left out. The label never falls back to `event_count`, and it does not write "unavailable steps" either, because a missing number needs no sentence. The listing members the server sends are `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count`, `steps`, `verdict` and `project_name`; the viewer reads `session_id`, `first_seen`, `verdict` and `steps`. This replaces the note in recorder-and-verdict task 32 that "N steps" is `event_count`.
+

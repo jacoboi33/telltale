@@ -307,6 +307,11 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then write the README line and the checklist section, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+- [x] 50. The Session menu counts steps
+  - Tests first (`test/projectsessions.test.mjs`): an option reads `<started> · <VERDICT> · N steps` from the `steps` member (`1 step` for one) even when `event_count` is larger; with `steps` missing, null, a string, a fraction or NaN the label is `<started> · <VERDICT>` and does not contain the event count.
+  - Then read `steps` instead of `event_count` in `projectSessionChoice`.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -344,7 +349,8 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
     { "id": 22, "tasks": ["45", "46"], "description": "Guided tour: the pure model and the link and key rules" },
     { "id": 23, "tasks": ["47"], "description": "Needs 45" },
     { "id": 24, "tasks": ["48"], "description": "Needs 46 and 47" },
-    { "id": 25, "tasks": ["49"], "description": "Needs 48" }
+    { "id": 25, "tasks": ["49"], "description": "Needs 48" },
+    { "id": 26, "tasks": ["50"], "description": "Session list counts: needs recorder-and-verdict task 58" }
   ]
 }
 ```
