@@ -90,7 +90,7 @@ func TestStateDoesNotClassifyAnySession(t *testing.T) {
 func TestStateOfAProjectWithNoDatabaseIsEmptyAndCreatesNothing(t *testing.T) {
 	root := t.TempDir()
 	rec := httptest.NewRecorder()
-	newOpenHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+	quietHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
 	var got map[string]any
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil {
 		t.Fatalf("status %d body %q", rec.Code, rec.Body.String())
@@ -195,7 +195,7 @@ func TestAStatePollDoesNotWaitForARecordInProgress(t *testing.T) {
 	rec := httptest.NewRecorder()
 	done := make(chan struct{})
 	go func() {
-		newOpenHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+		quietHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
 		close(done)
 	}()
 	select {
@@ -235,7 +235,7 @@ func TestAStatePollOfAFileWithNoTablesYetIsEmptyNotAnError(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	newOpenHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+	quietHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
 	var got stateBody
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &got) != nil || got.Newest != nil || len(got.Sessions) != 0 {
 		t.Errorf("status %d body %q, want 200 and an empty state", rec.Code, rec.Body.String())
@@ -258,7 +258,7 @@ func TestAStatePollDoesNotMigrateTheDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	newOpenHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
+	quietHandler(s.root, "").ServeHTTP(rec, httptest.NewRequest("GET", "/state.json", nil))
 	if rec.Code != 200 {
 		t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
 	}

@@ -21,7 +21,7 @@ func TestHandlerServesEveryFileThePageNeeds(t *testing.T) {
 	s := newSession(t)
 	s.edit()
 	s.test("ok\n\nExit Code: 0")
-	h := newOpenHandler(s.root, "")
+	h := quietHandler(s.root, "")
 	for _, tc := range []struct{ path, ctype string }{
 		{"/", "text/html"},
 		{"/styles.css", "text/css"},
@@ -46,7 +46,7 @@ func TestHandlerServesEveryFileThePageNeeds(t *testing.T) {
 func TestHandlerServesOnlyTheViewerPage(t *testing.T) {
 	s := newSession(t)
 	s.edit()
-	h := newOpenHandler(s.root, "")
+	h := quietHandler(s.root, "")
 	for _, p := range []string{"/js/package.json", "/test/trace.test.mjs", "/embed.go", "/viewer_test.go"} {
 		if res, _ := serve(t, h, p); res.StatusCode != 404 {
 			t.Errorf("GET %s: %d, want 404", p, res.StatusCode)
@@ -60,7 +60,7 @@ func TestHandlerExportIsTheSelectedSessionNotASample(t *testing.T) {
 	other := &session{t, s.root, "s2"}
 	other.edit()
 	for _, tc := range []struct{ selected, want string }{{"s1", "s1"}, {"s2", "s2"}} {
-		_, body := serve(t, newOpenHandler(s.root, tc.selected), "/export.json")
+		_, body := serve(t, quietHandler(s.root, tc.selected), "/export.json")
 		var e struct {
 			Session struct {
 				SessionID string `json:"session_id"`
@@ -75,7 +75,7 @@ func TestHandlerExportIsTheSelectedSessionNotASample(t *testing.T) {
 // The viewer asks /export.json first and falls back to the samples when that
 // is not a 2xx. A project with no recording must not answer with a sample.
 func TestHandlerWithoutRecordingFailsExportSoTheViewerFallsBack(t *testing.T) {
-	h := newOpenHandler(t.TempDir(), "")
+	h := quietHandler(t.TempDir(), "")
 	if res, _ := serve(t, h, "/export.json"); res.StatusCode < 400 {
 		t.Errorf("/export.json: %d, want an error status", res.StatusCode)
 	}
@@ -101,7 +101,7 @@ func TestHandlerListsEverySessionNewestFirst(t *testing.T) {
 	s.test("ok\n\nExit Code: 0")
 	second := &session{t, s.root, "s2"}
 	second.edit()
-	res, body := serve(t, newOpenHandler(s.root, "s1"), "/sessions.json")
+	res, body := serve(t, quietHandler(s.root, "s1"), "/sessions.json")
 	if res.StatusCode != 200 || !strings.HasPrefix(res.Header.Get("Content-Type"), "application/json") {
 		t.Fatalf("GET /sessions.json: %d %v", res.StatusCode, res.Header)
 	}
@@ -114,7 +114,7 @@ func TestHandlerListsEverySessionNewestFirst(t *testing.T) {
 	if len(list) != 2 || list[0].SessionID != "s2" || list[1].SessionID != "s1" {
 		t.Fatalf("want s2 then s1, got %+v", list)
 	}
-	_, exp := serve(t, newOpenHandler(s.root, "s1"), "/export.json")
+	_, exp := serve(t, quietHandler(s.root, "s1"), "/export.json")
 	var e struct {
 		Events []json.RawMessage `json:"events"`
 	}
@@ -139,7 +139,7 @@ func TestHandlerExportTakesASessionParameter(t *testing.T) {
 	s := newSession(t)
 	s.edit()
 	(&session{t, s.root, "s2"}).edit()
-	h := newOpenHandler(s.root, "s2") // the selected one is s2
+	h := quietHandler(s.root, "s2") // the selected one is s2
 	idOf := func(path string) (int, string) {
 		res, body := serve(t, h, path)
 		var e struct {
@@ -162,7 +162,7 @@ func TestHandlerExportTakesASessionParameter(t *testing.T) {
 }
 
 func TestHandlerSessionsListIsEmptyWithoutARecording(t *testing.T) {
-	res, body := serve(t, newOpenHandler(t.TempDir(), ""), "/sessions.json")
+	res, body := serve(t, quietHandler(t.TempDir(), ""), "/sessions.json")
 	if res.StatusCode != 200 || strings.TrimSpace(body) != "[]" {
 		t.Errorf("%d %q, want 200 and []", res.StatusCode, body)
 	}

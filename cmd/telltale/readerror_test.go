@@ -80,7 +80,7 @@ func TestTheServerAnswers500WhenTheDatabaseCannotBeReached(t *testing.T) {
 		for _, path := range []string{"/state.json", "/sessions.json", "/export.json"} {
 			t.Run(path+"/"+why, func(t *testing.T) {
 				rec := httptest.NewRecorder()
-				newOpenHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+				quietHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 				if rec.Code != 500 {
 					t.Errorf("status = %d, want 500 (body %q)", rec.Code, rec.Body.String())
 				}
@@ -94,7 +94,7 @@ func TestAMissingDatabaseIsStillNothingRecorded(t *testing.T) {
 	root := t.TempDir()
 	for path, want := range map[string]int{"/state.json": 200, "/sessions.json": 200, "/export.json": 404} {
 		rec := httptest.NewRecorder()
-		newOpenHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
+		quietHandler(root, "").ServeHTTP(rec, httptest.NewRequest("GET", path, nil))
 		if rec.Code != want {
 			t.Errorf("GET %s = %d, want %d", path, rec.Code, want)
 		}

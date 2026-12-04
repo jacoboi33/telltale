@@ -168,7 +168,7 @@ func TestSiteMarksItsCopyAsStatic(t *testing.T) {
 func TestOpenServesThePageWithoutTheStaticMarker(t *testing.T) {
 	s := newSession(t)
 	s.edit()
-	_, body := serve(t, newOpenHandler(s.root, ""), "/")
+	_, body := serve(t, quietHandler(s.root, ""), "/")
 	if strings.Contains(body, "telltale-mode") {
 		t.Error("`telltale open` served the static marker")
 	}

@@ -12,7 +12,7 @@ import (
 func TestSessionsCommandAndHandlerShareOneListing(t *testing.T) {
 	s := twoSessions(t)
 	_, cli, _ := sessionsCmd(s.root, "--json")
-	_, web := serve(t, newOpenHandler(s.root, ""), "/sessions.json")
+	_, web := serve(t, quietHandler(s.root, ""), "/sessions.json")
 	if cli != web {
 		t.Errorf("the two listings differ:\ncli: %s\nweb: %s", cli, web)
 	}
@@ -36,7 +36,7 @@ func TestListingBuildsEverySessionOnce(t *testing.T) {
 		t.Errorf("%d sessions built for a listing of 2, want 2", built)
 	}
 	built = 0
-	serve(t, newOpenHandler(s.root, ""), "/sessions.json")
+	serve(t, quietHandler(s.root, ""), "/sessions.json")
 	if built != 2 {
 		t.Errorf("/sessions.json built %d sessions, want 2", built)
 	}

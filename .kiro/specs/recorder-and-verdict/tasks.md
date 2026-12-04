@@ -415,6 +415,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Then make `migrate` a versioned list of steps (2: `tree_state`, 3: the index), set `currentVersion` to 3, and share the lookup's SQL (`newestSessionsSQL`) between the query and the plan test.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 72. A server error has a generic body, and the cause goes to stderr (BUG-2, TEST-4)
+  - Checked first: the three database routes answered 500 with `err.Error()`, which for an unreadable database is `cannot read <db path>: <cause>`. The server is loopback only with a Host check, so the exposure is small, but nothing needs the text in the body. No test reached the 500.
+  - Tests first (`servererror_test.go`): for a file that is not a database and for a file where `.telltale` should be, `/state.json`, `/sessions.json` and `/export.json` answer 500 with the body `internal error`, holding none of the path, "cannot read" or the cause; the log has one line `telltale: <route>: ... cannot read <database>`; nothing recorded (200, 200, 404) and an unknown session id (404) write nothing to the log; through `runOpen` the line is on the command's stderr and the exit code is 0 when stopped.
+  - Then add `serverError`, give `newOpenHandler` a log writer (`runOpen` passes its stderr; tests use `quietHandler`), and handle the JSON encoding failure the same way.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

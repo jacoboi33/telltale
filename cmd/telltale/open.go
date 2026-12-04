@@ -62,24 +62,26 @@ func launchBrowser(url string) error {
 //
 // When the project has no recording, /export.json answers 404 and /state.json answers an empty
 // state; the viewer then shows its "Nothing recorded yet" page and waits for the first event.
-func newOpenHandler(projectDir, selected string) http.Handler {
+// A fault (a database that cannot be read) answers 500 with a body that names nothing: the cause,
+// with the path, goes to logw, which is the stderr of `telltale open`.
+func newOpenHandler(projectDir, selected string, logw io.Writer) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(viewer.Files))
 	mux.HandleFunc("GET /sessions.json", func(w http.ResponseWriter, r *http.Request) {
 		list, err := listSessions(projectDir)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			serverError(w, r, logw, err)
 			return
 		}
-		writeJSON(w, list)
+		writeJSON(w, r, logw, list)
 	})
 	mux.HandleFunc("GET /state.json", func(w http.ResponseWriter, r *http.Request) {
 		state, err := stateOf(projectDir)
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			serverError(w, r, logw, err)
 			return
 		}
-		writeJSON(w, state)
+		writeJSON(w, r, logw, state)
 	})
 	mux.HandleFunc("GET /export.json", func(w http.ResponseWriter, r *http.Request) {
 		id := selected
@@ -92,12 +94,20 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 			return
 		}
 		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
+			serverError(w, r, logw, err)
 			return
 		}
-		writeJSON(w, export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict))
+		writeJSON(w, r, logw, export.BuildExport(cur.row, cur.events, cur.pairings, cur.verdict))
 	})
 	return mux
+}
+
+// serverError answers 500. The body is the same for every fault, so a page, or anything else that can
+// reach the port, learns nothing about the machine (a path, a database error). What went wrong is
+// written to logw, one line, for the person who ran the command.
+func serverError(w http.ResponseWriter, r *http.Request, logw io.Writer, err error) {
+	fmt.Fprintf(logw, "telltale: %s: %v\n", r.URL.Path, err)
+	http.Error(w, "internal error", http.StatusInternalServerError)
 }
 
 // allowedHost reports whether a Host header names this server: 127.0.0.1, localhost or [::1],
@@ -125,10 +135,10 @@ func restrictHosts(next http.Handler, port string) http.Handler {
 	})
 }
 
-func writeJSON(w http.ResponseWriter, v any) {
+func writeJSON(w http.ResponseWriter, r *http.Request, logw io.Writer, v any) {
 	b, err := json.MarshalIndent(v, "", "  ")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		serverError(w, r, logw, err)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -222,7 +232,7 @@ func runOpen(ctx context.Context, args []string, stdout, stderr io.Writer, proje
 	}
 	// Without --session the page follows the project: /export.json is the newest session at the time
 	// it is asked, so a session recorded after this started is the one a reload shows.
-	mux := newOpenHandler(projectDir, *sessionID)
+	mux := newOpenHandler(projectDir, *sessionID, stderr)
 	portGiven := false
 	flags.Visit(func(f *flag.Flag) { portGiven = portGiven || f.Name == "port" })
 	ln, err := listenForOpen(*port, portGiven)

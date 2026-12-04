@@ -3,6 +3,8 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -61,4 +63,9 @@ func jsonValue(t *testing.T, s string) any {
 		t.Fatal(err)
 	}
 	return v
+}
+
+// quietHandler is newOpenHandler for a test that does not read the server's log.
+func quietHandler(projectDir, selected string) http.Handler {
+	return newOpenHandler(projectDir, selected, io.Discard)
 }
