@@ -44,6 +44,18 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
   - Then add the Makefile target `test-viewer`, use it in `ci.yml`, and replace the directory form in the README and the release spec.
   - **Done when:** `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass.
 
+## Amendments (2026-12-03, second review)
+
+The second Squadron review (`20261204T022936Z-main.md` and `20261204T024113Z-main.md` in the Swarm audit folder) raised two items for this spec. Each task is test first, is done when `go test ./...` passes after its last edit (and the release checks `gofmt -l .`, `go vet ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass), and is one commit with a message that starts "kiro: release task N:".
+
+- TEST-1 (Makefile line 9), checked, nothing to change. The review asked for proof that the Node 22 fix works: the old command failing and the new one passing. The owner checked it by hand on 2026-12-03. `node --test internal/viewer/` fails on Node 22.23.5 with "Cannot find module", and `make test-viewer` passes on Node 20, 22, 24 and 25. That is the measurement recorded in design.md under task 8. It was not run again for this amendment; the machine used for these tasks has Node 20.11.1, where `make test-viewer` passes (927 tests) and so does the directory form. `TestViewerTestsRunThroughMake` already fails if the README goes back to the directory form. The audit file was written before this note existed.
+
+- [x] 9. `product.md` lists the commands the binary has (docs, S1 of the second audit)
+  - Checked first: `.kiro/steering/product.md` listed `record`, `verdict`, `export`, `init` and `mcp`. The binary has no `mcp` (`main.go` has `record`, `stop-guard`, `verdict`, `export`, `init`, `sessions`, `site`, `open` and `version`), and the README documents all but `mcp`. The review called it README drift; the README was right and the steering file was out of date.
+  - Tests first (`cmd/telltale/productcmds_test.go`): `steeringCommandProblems` reports a command the file names and the binary does not have, a command the binary has that the list leaves out, a command listed twice and a missing "## Commands" section, and is quiet for a list that is the binary's; the real `product.md` has no problem, by that test and by `readmeProblems` (every `telltale <name>` and every rule id it writes is real). The binary's commands are read from `main.go`, as for the README test.
+  - Then rewrite the list in `product.md`: the five that were right, `stop-guard`, `sessions`, `open`, `site` and `version`, and no `mcp`. `export` now says what the flag does: `--sanitize` replaces paths and redacts secrets (the list said every export was sanitized).
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -55,7 +67,8 @@ Order: the viewer-design tasks 31 to 33 (links into the viewer) come first, beca
     { "id": 3, "tasks": ["5"], "description": "Fix round: toolchain sentence" },
     { "id": 4, "tasks": ["6"], "description": "Review round: Go coverage" },
     { "id": 5, "tasks": ["7"], "description": "Release round: home paths" },
-    { "id": 6, "tasks": ["8"], "description": "CI fix: viewer tests on Node 22" }
+    { "id": 6, "tasks": ["8"], "description": "CI fix: viewer tests on Node 22" },
+    { "id": 7, "tasks": ["9"], "description": "Second review: product.md lists the binary's commands" }
   ]
 }
 ```

@@ -28,10 +28,14 @@ pass, and did they run after the last edit?
 ## Commands
 
 - `telltale record` — read one hook event from stdin, store it.
+- `telltale stop-guard` — the Stop hook: read the event, and when the session is unverified block the agent with one message (see "Stop guard").
 - `telltale verdict` — apply fixed rules to a session, return findings.
-- `telltale export` — write one sanitized JSON file for the viewer.
+- `telltale export` — write one session file (JSON) for the viewer; `--sanitize` replaces paths and redacts secrets.
 - `telltale init` — write the hook file into a project's `.kiro/hooks/`.
-- `telltale mcp` — serve verdict and timeline over stdio (stretch goal).
+- `telltale sessions` — list the project's recorded sessions, newest first.
+- `telltale open` — serve the viewer and the recordings on 127.0.0.1; the page follows the session as it is recorded.
+- `telltale site` — write the viewer, with its samples, as a static site.
+- `telltale version` — print the version.
 
 ## Verdict rules (v1)
 
