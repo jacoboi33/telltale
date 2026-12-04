@@ -324,7 +324,7 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then change `tour.js`, `tourflow.js`, `tourview.js`, `index.html` and `styles.css`, and look at it in a browser.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
-- [ ] 53. Checklist and demo script (V3)
+- [x] 53. Checklist and demo script (V3)
   - Tests first: the checklist section on the tour names the four lines and the smaller line.
   - Then update `docs/viewer-checklist.md`; `docs/demo-script.md` is read for the old button name and changed only if it has one.
   - **Done when:** `go test ./...` passes.

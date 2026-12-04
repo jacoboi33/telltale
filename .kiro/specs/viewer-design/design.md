@@ -1128,3 +1128,7 @@ A step has `commands` (strings), and now `notes` (a parallel array of strings or
 
 Size. In headless Chrome at 500 px wide the card's content is 402 px high before the change to the aside sentence and spacing was 445 px; 60% of a 700 px window is 420 px. The aside was shortened from "To look at one on this page instead, ..." and the card's margins and the code chips' padding were tightened. All four steps remain.
 
+
+### 53. Checklist and demo script (task 53)
+
+`docs/viewer-checklist.md` names the new button and strings (done with task 51, because `safety.test.mjs` reads the file), and now describes the last tour step and its size check at 500 by 700 px. `docs/demo-script.md` never names the button, so it is unchanged.
