@@ -61,18 +61,18 @@ design and a task list:
 
 | Spec | What it covers | Tasks |
 |---|---|---|
-| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 57 |
+| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 68 |
 | `heartbeat-viewer` | the first viewer: loading, validation, the trace, evidence, keyboard | 11 |
-| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 49 |
+| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 61 |
 | `release` | README, licence, CI and the demo site | 8 |
 
 Each task was one headless Kiro run with the custom agent, ending in one
 commit. That kept every change small enough to check, and it is why the
 history reads as a list of tasks.
 
-The specs were not written once and followed. The recorder spec was amended ten
-times and the viewer design seven, each time because running the real thing
-showed a flaw. Each amendment is dated in the spec's `design.md`. Three of them:
+The specs were not written once and followed. The recorder spec was amended fifteen
+times and the viewer design twelve, each time because running the real thing
+showed a flaw. Each amendment is dated in the spec's `design.md`. Four of them:
 
 - A design review before any code found six problems, among them a rule that
   would have refused VERIFIED whenever Go's test cache was hit.
@@ -85,6 +85,13 @@ showed a flaw. Each amendment is dated in the spec's `design.md`. Three of them:
   Kiro session that built it: 111 steps, 107 shell commands. Its verdict
   printout was 51 KB and the viewer page was 150,000 px tall. That led to
   command labels, one finding per rule, and the session overview.
+- On the last evening, Jacob used it for the first time on a project of his
+  own, following only what the screen said. It got the verdict right and
+  caught two failing tests behind an exit code of 0, but it left him stuck:
+  nothing told him to start Kiro after `init`, a button called "Open export"
+  meant nothing to him, and a red verdict gave him no next step. That led to
+  the next-step messages, "To get this verified" with a prompt to paste into
+  Kiro, and a page that follows the session live.
 
 Plain prompts (vibe coding) were used for the steering files, for renaming the
 project, and for small repairs between tasks, where a sentence was enough. Anything that changed behaviour went through a spec
