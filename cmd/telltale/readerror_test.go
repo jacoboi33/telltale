@@ -62,6 +62,9 @@ func TestACommandReportsADatabaseItCannotReachAndExitsWith1(t *testing.T) {
 				if !strings.HasPrefix(errs, "telltale: cannot read "+dbPath(root)+": ") {
 					t.Errorf("stderr = %q, want it to start with \"telltale: cannot read <the database>: \"", errs)
 				}
+				if n := strings.Count(errs, dbPath(root)); n != 1 {
+					t.Errorf("stderr names the database %d times, want once: %q", n, errs)
+				}
 				for _, wrong := range []string{"nothing recorded", "not set up", "Run: telltale init"} {
 					if strings.Contains(errs, wrong) {
 						t.Errorf("an unreachable database was called empty (%q): %q", wrong, errs)
@@ -158,5 +161,30 @@ func TestADatabaseWithTheWrongTablesIsReportedWithItsPath(t *testing.T) {
 	_, err = loadSession(root, "")
 	if _, none := isNothingRecorded(err); none {
 		t.Errorf("called empty: %v", err)
+	}
+}
+
+// The cause of a failed stat is the operating system's words, without the path the error carries:
+// the message already names it.
+func TestTheCauseOfAnUnreachableDatabaseDoesNotRepeatThePathAndKeepsItsKind(t *testing.T) {
+	for why, root := range unreachableProjects(t) {
+		_, err := locateDB(root)
+		if err == nil || strings.Count(err.Error(), dbPath(root)) != 1 {
+			t.Errorf("%s: %v, want the path once", why, err)
+		}
+		var pe *os.PathError
+		if errors.As(err, &pe) {
+			t.Errorf("%s: the cause is still a path error (%v): the path is repeated", why, pe)
+		}
+	}
+	root := unreachableProjects(t)["a file where the directory should be"]
+	if _, err := locateDB(root); err == nil || !strings.HasSuffix(err.Error(), "not a directory") {
+		t.Errorf("err = %v, want it to end with the system's words", err)
+	}
+	if runtime.GOOS != "windows" && os.Geteuid() != 0 {
+		root := unreachableProjects(t)["a directory that cannot be entered"]
+		if _, err := locateDB(root); !errors.Is(err, os.ErrPermission) {
+			t.Errorf("err = %v, want errors.Is(err, os.ErrPermission) to still work", err)
+		}
 	}
 }

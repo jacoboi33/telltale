@@ -395,7 +395,7 @@ Task 68 follows the design section "Amendments (2026-12-03, cold run)". It write
 
 ## Amendments (2026-12-03, second review)
 
-Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale open` (`20261204T022936Z-main.md` in the Swarm audit folder; items PEER-1, PERF-1, PERF-2, ARCH-1 to ARCH-6, BUG-1, BUG-2 and TEST-3 to TEST-9). Each item was read against the code before it was fixed. Every task writes its tests first, is done when `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass after its last edit, and is one commit with a message that starts "kiro: recorder-and-verdict task N:". TEST-1 and TEST-2 are in the release spec; the coverage of the viewer is viewer-design task 67.
+Tasks 69 to 75 follow the second Squadron review of the Go code behind `telltale open` (`20261204T022936Z-main.md` in the Swarm audit folder; items PEER-1, PERF-1, PERF-2, ARCH-1 to ARCH-6, BUG-1, BUG-2 and TEST-3 to TEST-9). Each item was read against the code before it was fixed. Every task writes its tests first, is done when `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass after its last edit, and is one commit with a message that starts "kiro: recorder-and-verdict task N:". TEST-1 is in the release spec and the coverage of the viewer is viewer-design task 67. TEST-2 (Go coverage of the new code) was measured after task 75 with `CGO_ENABLED=0 go test -count=1 -coverprofile=/tmp/cover.out ./...` (the profile is not committed): total 93.0% of statements, `cmd/telltale` 88.0%, `internal/store` 87.5%, every other package 95.5% or more. The functions this amendment added are at 100% (`locateDB`, `unreadable`, `isNothingRecorded`, `openProject`, `openProjectReadOnly`, `serverError`, `scanPorts`, `bindOpen`, `addrInUse`, `addSessionsFirstSeenIndex`) except `OpenReadOnly` (94.7%) and `stateOf` (93.3%), whose missing lines are wrapped errors of a query that fails after the file opened.
 
 - [x] 69. Only a missing file is "nothing recorded"; anything else is "cannot read" (PEER-1, ARCH-1, ARCH-2, ARCH-3, TEST-5)
   - Checked first: `openProject` and `listSessions` called `os.Stat` and took every error, permission denied and I/O faults included, for "no database", so `verdict`, `sessions` and `/state.json` said "nothing recorded" (or listed nothing) for a database they could not look at. The doc comment of `openProject` said otherwise.
@@ -431,6 +431,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Checked first: the sleeps in the tests were not needed for correctness (ties on `first_seen` are ordered by row), but they hid what the test meant; the probe in `holdPorts` leaves a gap that only an outside program can use; `readme_test.go` compared the README with the constant `nextSteps` while `init_test.go` pinned a literal; the home-path guard skipped without git even in CI. TEST-9 is already covered: `TestSessionsPrintsOneLinePerSessionNewestFirst` asserts `1 step` and `2 steps`, so no test was added for it.
   - Tests first: `stampFirstSeen` and `stampSession` replace every `time.Sleep` (none is left in the repository); new tests that the newest session follows `first_seen` and not the order of the rows (store and `/state.json`), and that a tie keeps the order of the rows; the port tests that use real ports assert the wiring and a port in range, are one at a time through `portTests`, and the one that needed exactly one port is gone (the fake-listener tests of task 73 cover it); `TestAGuardThatCannotRunFailsInCIAndSkipsAtADesk` for `guardMustRun`; `readme_test.go` compares the README with `wantNextSteps`.
   - Then change the tests as above and `TestTrackedFilesHoldNoRealHomePath` to call `cannotRun`; fix the test that read the browser calls while the server wrote them. `go test -race -count=20 -run 'Open|Wait|Port'` passes.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
+- [x] 75. The "cannot read" line names the database once (found while running task 69's case with the real binary)
+  - Checked first: with `.telltale` made unreadable (`chmod 000`) the real binary printed `telltale: cannot read <path>: stat <path>: permission denied`. The cause of a failed `os.Stat` carries the path, so the line said it twice.
+  - Tests first (`readerror_test.go`): every command's stderr names the database path exactly once; the cause is no longer a `*fs.PathError` and ends with the system's words ("not a directory"), and `errors.Is(err, fs.ErrPermission)` still holds.
+  - Then keep only the cause (`pe.Err`) of the path error in `locateDB`.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
 ## Task Dependency Graph
@@ -526,7 +532,7 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
     { "id": 26, "tasks": ["69"], "description": "Second review: only a missing file is nothing recorded" },
     { "id": 27, "tasks": ["70", "71", "73"], "description": "70 needs 69 (the one locateDB); 71 and 73 are independent" },
     { "id": 28, "tasks": ["72"], "description": "Needs 69 (the 500 the handlers send)" },
-    { "id": 29, "tasks": ["74"], "description": "Needs 73 (the port tests it makes serial)" }
+    { "id": 29, "tasks": ["74", "75"], "description": "74 needs 73 (the port tests it makes serial); 75 needs 69" }
   ]
 }
 ```

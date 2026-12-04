@@ -111,6 +111,12 @@ func locateDB(projectDir string) (string, error) {
 		if errors.Is(err, fs.ErrNotExist) {
 			return path, nothingRecorded(projectDir)
 		}
+		// The path error names the path again; the message already does, so only the cause is kept
+		// (it still matches fs.ErrPermission and the other kinds with errors.Is).
+		var pe *fs.PathError
+		if errors.As(err, &pe) {
+			err = pe.Err
+		}
 		return path, unreadable(path, err)
 	}
 	return path, nil

@@ -1212,6 +1212,8 @@ One function decides, in `cmd/telltale/session.go`:
 
 What a command prints for a database it cannot reach: `telltale: cannot read <path>: <cause>` on stderr, nothing on stdout (so `sessions --json` does not print `[]` for a project it could not read), exit 1 for `verdict`, `export`, `open` and `sessions`. The server answers 500 for `/state.json`, `/sessions.json` and `/export.json`; "nothing recorded" stays 200 (empty state, `[]`) and 404 (export). The hook-file check that picks between "not set up" and "nothing recorded yet" is unchanged.
 
+The cause is the system's words without the path (`permission denied`, `not a directory`): the error from `os.Stat` carries the path, so `locateDB` keeps only `PathError.Err` (task 75). It still matches `fs.ErrPermission` and the like with `errors.Is`.
+
 Tests: `readerror_test.go`. A file where `.telltale` should be gives ENOTDIR on every Unix; an unreadable directory (`chmod 000`) gives EACCES and is skipped when the tests run as root and on Windows.
 
 ### 70. A poll takes no write lock (task 70)
