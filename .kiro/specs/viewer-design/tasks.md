@@ -348,6 +348,11 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
   - Then add `parseState`, `loadState` and the `waiting` result to `loader.js`, `WAITING` and `renderWaiting` to `errors.js`, `state.waiting`, and the picker's choice.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 57. What a page that follows a session decides: decisions, scheduler and one check (live, V3)
+  - Tests first: `delayAfter` for 0 to 1000 failures (2, 2, 4, 8, 16, 30 and never more, never less); `shouldPoll` for the static demo in every shape, a bundled sample, an opened file, a plain host, `telltale open` with a recorded session and while waiting; `decide` for no change, more events, a newer session when following and when not, both together, the first session while waiting, an empty state, a session past the newest five, a smaller count; `selectionAfter` for the last step, another step, steps renumbered, no selection, a vanished step; the verdict sentence once and only on a change; the two marks; the menu entry patched; the poller with fake timers (first check after 2 s, never two in flight, backoff 2/4/8/16/30 and recovery, hidden tab makes no request and resumes at once, a late result after `stop`, start twice); `checkOnce` over a fake server for every outcome, every failure, a hand-made choice winning at either request, only the server's own paths; the counter's `stamp` and `isStale`.
+  - Then add `js/live.js`, `js/poller.js`, `js/follow.js` and the two functions of `js/latest.js`.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

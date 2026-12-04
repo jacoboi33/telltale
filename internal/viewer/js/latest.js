@@ -5,11 +5,16 @@
 export function createLatest() {
   let newest = 0;
   // Resolves true when `apply` ran with this call's result, false when a newer choice made it stale.
-  return async function run(load, apply) {
+  async function run(load, apply) {
     const mine = ++newest;
     const result = await load();
     if (mine !== newest) return false;
     apply(result);
     return true;
-  };
+  }
+  // A check that only reads (the page following a session) is not a choice: it takes a stamp when it
+  // begins and drops its result if a choice was made since. Taking a stamp changes nothing.
+  run.stamp = () => newest;
+  run.isStale = (stamp) => stamp !== newest;
+  return run;
 }

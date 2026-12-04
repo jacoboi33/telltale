@@ -75,3 +75,21 @@ test('app.js uses one counter for the sample switch and the session switch', asy
   assert.match(app, /latestChoice\(\(\) => loadSample\(/);
   assert.match(app, /latestChoice\(\(\) => loadServerSession\(/);
 });
+
+// A check that only reads (the page following a session) must not cancel a choice made by hand, and
+// must not apply when a choice was made after it began: it takes a stamp and asks if it is still current.
+test('stamp and isStale: a choice makes an earlier stamp stale, and taking a stamp changes nothing', async () => {
+  const run = createLatest();
+  const first = run.stamp();
+  assert.equal(run.isStale(first), false);
+  assert.equal(run.stamp(), first, 'taking a stamp is not a choice');
+  const slow = deferred();
+  const choice = run(() => slow.promise, () => {});
+  assert.equal(run.isStale(first), true, 'a choice was made');
+  const during = run.stamp();
+  slow.resolve('x');
+  await choice;
+  assert.equal(run.isStale(during), false, 'a stamp taken after the choice began is current while the choice is the newest');
+  await run(async () => 'y', () => {});
+  assert.equal(run.isStale(during), true);
+});
