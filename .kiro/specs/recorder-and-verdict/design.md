@@ -1122,3 +1122,24 @@ Tests: each row of the table is a case of `TestGuardClauseTable` (`internal/rule
 - Whether `--port` was given is read with `flag.FlagSet.Visit`, so `--port 7999` is explicit and a bare `open` is not. `defaultOpenPort` is a variable so tests can choose a free default.
 
 Tests (`cmd/telltale/open_test.go`) hold real listeners: default free; default busy (next port, printed address, browser address, Host allowlist is the bound port and refuses the asked-for one); the 21st port (default + 20) is used; all 21 busy; `--port` free; `--port` busy names the next free port and that port then works; `--port` busy with none free names `--port 0`. The README says it.
+
+## Amendments (2026-12-03, live and next step)
+
+The owner used Tell-Tale on a real project. The page said UNVERIFIED (correctly: the last test run had failed), and then left him alone. It did not say what to do next, and it did not update, so every look needed the terminal. These amendments make `telltale open` follow a session as it is recorded and let it start before anything is recorded. The words of the "next step" box are viewer-design task 55; what the page does with the new endpoint is viewer-design tasks 57 and 58. Nothing here runs a command or reaches beyond the local server: the page asks the server it came from, and Tell-Tale still never runs anything itself.
+
+### 65. `/state.json` (task 65)
+
+`telltale open` answers `GET /state.json` (and `HEAD`; any other method is refused as for the other routes):
+
+```json
+{"newest": "<session id>", "sessions": [{"session_id": "<id>", "events": 12}, ...]}
+```
+
+- `sessions` holds the newest 5 sessions (`stateSessions`), newest first, in the order `/sessions.json` uses; `events` is the number of recorded events of that session. `newest` is the first one's id, or `null` with `"sessions": []` when nothing is recorded.
+- It is one query (`store.GetSessionStates`): a join of the newest few session rows with a count of their events, answered from the `(session_id, seq)` index. No event is read and no session is classified, so the cost does not grow with the length of a session's text. `TestStateDoesNotClassifyAnySession` counts `onSessionBuilt` calls and expects none.
+- A project with no database gives the empty state and stays untouched: it does not open the store, because opening creates the file and its folder. That keeps `telltale open` from creating `.telltale/` just by being looked at, and gives the page a way to tell "served by `telltale open`, nothing recorded yet" (answer 200, empty) from "some other static host" (answer 404).
+- It goes through `restrictHosts` like every route, so a request whose Host is not `127.0.0.1`, `localhost` or `[::1]` with this server's port gets 403 and no data. It sends `Content-Type: application/json`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` and `Cross-Origin-Resource-Policy: same-origin` (the `writeJSON` headers).
+- Each request opens the store and closes it, as `/sessions.json` does. The open takes SQLite's write lock for the length of the schema check, which is short; the recorder's `busy_timeout` of 5 s covers it. Holding one store open for the life of the server would avoid that, but the database may not exist when `open` starts (task 66), and the store would need closing.
+- The events count is what the page compares. An event is only ever appended, so a count that grew means there is news; a session that is not in the previous answer is new.
+
+Tests: `internal/store/read_test.go` (`TestGetSessionStates`, `TestGetSessionStatesSeesANewEventOfTheSameSession`) and `cmd/telltale/state_test.go`: the newest id and the counts; only the newest few; no session classified; no database gives the empty state and creates nothing; the Host check (allowed names, foreign names get 403 and no data) and headers; and `TestAClientSeesAnEventRecordedWhileTheServerRuns`, which records through `telltale record` while an HTTP client reads `/state.json`, `/export.json` and `/sessions.json`, and shows the new event in each.

@@ -365,6 +365,15 @@
   - Then change `runOpen` and the README.
   - **Done when:** `go test ./...` passes.
 
+## Amendments (2026-12-03, live and next step)
+
+Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next step)". Each writes its tests first, is done when `gofmt -l .`, `go vet ./...` and `go test ./...` pass after its last edit, and is one commit with a message that starts "kiro: recorder-and-verdict task N:".
+
+- [x] 65. `/state.json`: a cheap answer for a page that polls (live, L1)
+  - Tests first: `store.GetSessionStates` gives the newest sessions with their event counts in `GetSessions` order and honours its limit; `/state.json` names the newest id and counts events, lists at most 5 sessions, builds no session, is empty (and creates nothing) for a project with no database, refuses a foreign Host with 403 and no data, sends the JSON headers; a client that reads `/state.json`, `/export.json` and `/sessions.json` while `telltale record` writes sees a new event and a new session.
+  - Then add `GetSessionStates`, `cmd/telltale/state.go` and the route in `newOpenHandler`.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

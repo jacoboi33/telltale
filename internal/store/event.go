@@ -34,3 +34,10 @@ type StopGuardRow struct {
 	LastWarnedEditSeq int
 	WarnCount         int
 }
+
+// SessionState is a session's id and how many events it holds. It is what the page polls: a number
+// that grows with every event, read without building the session.
+type SessionState struct {
+	SessionID string
+	Events    int
+}

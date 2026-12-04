@@ -55,6 +55,8 @@ func launchBrowser(url string) error {
 // is read-only: only GET and HEAD are routed.
 //
 //	/sessions.json         every session of the project, newest first
+//	/state.json            the newest session's id and the event count of the newest few, for
+//	                       the page to poll (no verdict is built; no database gives an empty state)
 //	/export.json           the export of ?session=ID, else of the selected
 //	                       session (the most recent when selected is empty)
 //
@@ -70,6 +72,14 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 			return
 		}
 		writeJSON(w, list)
+	})
+	mux.HandleFunc("GET /state.json", func(w http.ResponseWriter, r *http.Request) {
+		state, err := stateOf(projectDir)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		writeJSON(w, state)
 	})
 	mux.HandleFunc("GET /export.json", func(w http.ResponseWriter, r *http.Request) {
 		id := selected

@@ -172,3 +172,46 @@ func TestClaimStopGuardOnlyOneConcurrentCallerWins(t *testing.T) {
 		t.Errorf("stop guard = %+v, want warn_count 1", g)
 	}
 }
+
+func TestGetSessionStates(t *testing.T) {
+	s, _ := openTemp(t)
+	none, err := s.GetSessionStates(5)
+	if err != nil || none == nil || len(none) != 0 {
+		t.Fatalf("empty db: got %#v, %v; want empty non-nil slice", none, err)
+	}
+	for _, id := range []string{"a", "b", "c"} {
+		record(t, s, hook.Payload{SessionID: id, HookEventName: "SessionStart", Cwd: "/p"})
+		time.Sleep(2 * time.Millisecond)
+	}
+	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/p"})
+	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/p"})
+
+	got, err := s.GetSessionStates(5)
+	if err != nil {
+		t.Fatalf("GetSessionStates: %v", err)
+	}
+	want := []SessionState{{SessionID: "c", Events: 1}, {SessionID: "b", Events: 1}, {SessionID: "a", Events: 3}}
+	if len(got) != len(want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("row %d = %+v, want %+v (newest first, same order as GetSessions)", i, got[i], want[i])
+		}
+	}
+	two, err := s.GetSessionStates(2)
+	if err != nil || len(two) != 2 || two[0].SessionID != "c" || two[1].SessionID != "b" {
+		t.Errorf("limit 2: got %+v, %v; want the two newest", two, err)
+	}
+}
+
+func TestGetSessionStatesSeesANewEventOfTheSameSession(t *testing.T) {
+	s, _ := openTemp(t)
+	record(t, s, hook.Payload{SessionID: "a", HookEventName: "SessionStart", Cwd: "/p"})
+	before, _ := s.GetSessionStates(5)
+	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/p"})
+	after, _ := s.GetSessionStates(5)
+	if before[0].Events != 1 || after[0].Events != 2 {
+		t.Errorf("before %+v, after %+v; the count must grow with each event", before, after)
+	}
+}

@@ -178,6 +178,33 @@ func (s *Store) GetSessions() ([]SessionRow, error) {
 	return sessions, nil
 }
 
+// GetSessionStates returns the id and event count of the limit newest sessions, newest first, in
+// the order GetSessions uses. It is one query and reads no event: the page polls it every few
+// seconds while a session runs.
+func (s *Store) GetSessionStates(limit int) ([]SessionState, error) {
+	rows, err := s.db.QueryContext(bg,
+		`SELECT s.session_id, COUNT(e.id)
+		 FROM (SELECT session_id, first_seen, rowid AS r FROM sessions ORDER BY first_seen DESC, rowid DESC LIMIT ?) s
+		 LEFT JOIN events e ON e.session_id = s.session_id
+		 GROUP BY s.session_id ORDER BY s.first_seen DESC, s.r DESC`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("get session states: %w", err)
+	}
+	defer rows.Close()
+	states := []SessionState{}
+	for rows.Next() {
+		var st SessionState
+		if err := rows.Scan(&st.SessionID, &st.Events); err != nil {
+			return nil, fmt.Errorf("get session states: %w", err)
+		}
+		states = append(states, st)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("get session states: %w", err)
+	}
+	return states, nil
+}
+
 // GetStopGuard returns the stop-guard state for a session, or nil if the
 // session has never been warned.
 func (s *Store) GetStopGuard(sessionID string) (*StopGuardRow, error) {
