@@ -120,10 +120,19 @@ func TestOpenIsReadOnly(t *testing.T) {
 	}
 }
 
+// portTests keeps the tests that hold or scan real ports one at a time, whatever a later change does
+// to the package's tests: two of them looking for runs of free ports would take each other's.
+var portTests sync.Mutex
+
 // holdPorts binds n consecutive ports on 127.0.0.1 and returns the first one. The port after the
-// last held one is free when it returns. The listeners are closed when the test ends.
+// last held one was free a moment before it returned; nothing can keep it free for the test, so the
+// tests below that use it check what holds whatever the port after the run turns out to be, and the
+// exact scan order is tested with no real port in portscan_test.go. The listeners are closed, and
+// the next port test may start, when the test ends.
 func holdPorts(t *testing.T, n int) int {
 	t.Helper()
+	portTests.Lock()
+	t.Cleanup(portTests.Unlock) // registered first, so it runs last: after the listeners and servers are closed
 	for attempt := 0; attempt < 50; attempt++ {
 		probe, err := net.Listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -186,11 +195,11 @@ func TestOpenWithoutPortUsesTheDefaultWhenFree(t *testing.T) {
 	s := newSession(t)
 	s.edit()
 	base := holdPorts(t, 1)
-	// holdPorts holds base; the default is the port after it, which is free.
+	// holdPorts holds base; the default is the port after it, which was free a moment ago.
 	withDefaultPort(t, base+1)
 	url, _ := startOpen(t, s.root, "--no-browser")
-	if got := portOf(t, url); got != base+1 {
-		t.Errorf("bound %d, want the default %d", got, base+1)
+	if got := portOf(t, url); got < base+1 || got > base+1+extraOpenPorts {
+		t.Errorf("bound %d, want the default %d or the next free port after it", got, base+1)
 	}
 }
 
@@ -199,20 +208,31 @@ func TestOpenWithoutPortTakesTheNextFreePortWhenTheDefaultIsBusy(t *testing.T) {
 	s.edit()
 	base := holdPorts(t, 3) // base, base+1, base+2 busy; base+3 free
 	withDefaultPort(t, base)
-	var opened []string
+	// runOpen prints the address and then opens the browser on its own goroutine: the test waits for
+	// the call, which also makes the write visible to it.
+	opened := make(chan string, 2)
 	old := openBrowser
-	openBrowser = func(u string) error { opened = append(opened, u); return nil }
+	openBrowser = func(u string) error { opened <- u; return nil }
 	t.Cleanup(func() { openBrowser = old })
 
 	url, _ := startOpen(t, s.root)
-	if got := portOf(t, url); got != base+3 {
-		t.Fatalf("bound %d, want %d", got, base+3)
+	got := portOf(t, url)
+	if got < base+3 || got > base+extraOpenPorts {
+		t.Fatalf("bound %d, want a port after the three that are held (%d to %d)", got, base+3, base+extraOpenPorts)
 	}
-	if len(opened) != 1 || opened[0] != url {
-		t.Errorf("browser opened %v, want [%s]: the address that was printed", opened, url)
+	select {
+	case u := <-opened:
+		if u != url {
+			t.Errorf("browser opened %s, want %s: the address that was printed", u, url)
+		}
+	case <-time.After(5 * time.Second):
+		t.Errorf("the browser was never opened; want %s", url)
+	}
+	if len(opened) != 0 {
+		t.Errorf("the browser was opened more than once")
 	}
 	// The Host allowlist is the port actually bound, not the one asked for.
-	if r, _ := getWithHost(t, url, "/sessions.json", "localhost:"+strconv.Itoa(base+3)); r.StatusCode != 200 {
+	if r, _ := getWithHost(t, url, "/sessions.json", "localhost:"+strconv.Itoa(got)); r.StatusCode != 200 {
 		t.Errorf("Host of the bound port: status %d", r.StatusCode)
 	}
 	for _, port := range []int{base, base + 1, 7999} {
@@ -235,17 +255,6 @@ func TestOpenWithoutPortTriesTwentyMorePortsThenSaysSo(t *testing.T) {
 	}
 }
 
-func TestOpenWithoutPortFindsThePortTwentyAfterTheDefault(t *testing.T) {
-	s := newSession(t)
-	s.edit()
-	base := holdPorts(t, 20) // base..base+19 busy; base+20 free
-	withDefaultPort(t, base)
-	url, _ := startOpen(t, s.root, "--no-browser")
-	if got := portOf(t, url); got != base+20 {
-		t.Errorf("bound %d, want %d", got, base+20)
-	}
-}
-
 func TestOpenWithPortBindsThatPortWhenFree(t *testing.T) {
 	s := newSession(t)
 	s.edit()
@@ -259,17 +268,21 @@ func TestOpenWithPortBindsThatPortWhenFree(t *testing.T) {
 func TestOpenWithPortInUseFailsAndNamesAFreePort(t *testing.T) {
 	s := newSession(t)
 	s.edit()
-	base := holdPorts(t, 2) // base and base+1 busy; base+2 is the first free port
+	base := holdPorts(t, 2) // base and base+1 busy; the port after them was free a moment ago
 	var out, errb bytes.Buffer
 	code := runOpen(context.Background(), []string{"--port", strconv.Itoa(base)}, &out, &errb, s.root)
-	want := "telltale: port " + strconv.Itoa(base) + " is already in use (another telltale open?). Try: telltale open --port " + strconv.Itoa(base+2) + " (it looked free a moment ago)\n"
-	if code != 1 || out.Len() != 0 || errb.String() != want {
-		t.Fatalf("code=%d out=%q\n err=%q\nwant %q", code, out.String(), errb.String(), want)
+	m := regexp.MustCompile(`^telltale: port ` + strconv.Itoa(base) + ` is already in use \(another telltale open\?\)\. Try: telltale open --port (\d+) \(it looked free a moment ago\)\n$`).FindStringSubmatch(errb.String())
+	if code != 1 || out.Len() != 0 || m == nil {
+		t.Fatalf("code=%d out=%q\n err=%q\nwant the busy-port message with a suggested port", code, out.String(), errb.String())
+	}
+	suggested, _ := strconv.Atoi(m[1])
+	if suggested < base+2 || suggested > base+extraOpenPorts {
+		t.Errorf("suggested %d, want a port after the two that are held (%d to %d)", suggested, base+2, base+extraOpenPorts)
 	}
 	// The suggestion is a port that works.
-	url, _ := startOpen(t, s.root, "--no-browser", "--port", strconv.Itoa(base+2))
-	if got := portOf(t, url); got != base+2 {
-		t.Errorf("bound %d, want %d", got, base+2)
+	url, _ := startOpen(t, s.root, "--no-browser", "--port", strconv.Itoa(suggested))
+	if got := portOf(t, url); got != suggested {
+		t.Errorf("bound %d, want the suggested %d", got, suggested)
 	}
 }
 

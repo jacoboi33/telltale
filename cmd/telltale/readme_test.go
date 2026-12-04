@@ -42,7 +42,7 @@ func TestReadmeUseItIsInTheOrderTheProductWorks(t *testing.T) {
 func TestReadmeShowsTheRealInitOutput(t *testing.T) {
 	sec := usingSection(t)
 	real := "wrote .kiro/hooks/telltale.json and updated .gitignore\n" +
-		"Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.\n" + nextSteps
+		"Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.\n" + wantNextSteps
 	if !strings.Contains(sec, real) {
 		t.Errorf("Use it does not show init's real output:\n%s", real)
 	}

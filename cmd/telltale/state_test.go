@@ -39,9 +39,10 @@ func TestStateNamesTheNewestSessionAndCountsEvents(t *testing.T) {
 	a := newSession(t)
 	a.edit()
 	a.test("ok\n\nExit Code: 0")
-	time.Sleep(2 * time.Millisecond)
 	b := &session{t, a.root, "s2"}
 	b.edit()
+	stampFirstSeen(t, a.root, "s1", day(0))
+	stampFirstSeen(t, a.root, "s2", day(1))
 	base, stop := startOpen(t, a.root, "--no-browser", "--port", "0")
 	defer stop()
 
@@ -57,16 +58,27 @@ func TestStateNamesTheNewestSessionAndCountsEvents(t *testing.T) {
 
 func TestStateListsOnlyTheNewestFewSessions(t *testing.T) {
 	root := t.TempDir()
+	ids := []string{}
 	for i := 0; i < stateSessions+3; i++ {
-		s := &session{t, root, "s" + string(rune('a'+i))}
-		s.edit()
-		time.Sleep(2 * time.Millisecond)
+		id := "s" + string(rune('a'+i))
+		(&session{t, root, id}).edit()
+		ids = append(ids, id)
+	}
+	// Recorded in the order sa, sb, ... but first seen in the opposite order: the newest by the clock
+	// is the one recorded first, so the answer follows the times and not the order of the rows.
+	for i, id := range ids {
+		stampFirstSeen(t, root, id, day(len(ids)-i))
 	}
 	base, stop := startOpen(t, root, "--no-browser", "--port", "0")
 	defer stop()
 	s := readState(t, base)
 	if len(s.Sessions) != stateSessions {
 		t.Errorf("%d sessions listed, want %d", len(s.Sessions), stateSessions)
+	}
+	for i := 0; i < stateSessions && i < len(s.Sessions); i++ {
+		if s.Sessions[i].SessionID != ids[i] {
+			t.Errorf("session %d is %q, want %q: the newest %d by first_seen, newest first", i, s.Sessions[i].SessionID, ids[i], stateSessions)
+		}
 	}
 	if s.Newest == nil || *s.Newest != s.Sessions[0].SessionID {
 		t.Errorf("newest %v is not the first listed %v", s.Newest, s.Sessions[0])
@@ -161,8 +173,9 @@ func TestAClientSeesAnEventRecordedWhileTheServerRuns(t *testing.T) {
 		t.Errorf("export after the event has %d events, want 2", n)
 	}
 
-	// A session recorded later becomes the newest one, with no restart.
-	time.Sleep(2 * time.Millisecond)
+	// A session recorded later becomes the newest one, with no restart. The first one is stamped
+	// long ago, so the new one is newer whatever the clock's resolution is.
+	stampFirstSeen(t, s.root, "s1", day(0))
 	(&session{t, s.root, "s2"}).edit()
 	if st := readState(t, base); st.Newest == nil || *st.Newest != "s2" || len(st.Sessions) != 2 {
 		t.Errorf("state after a second session = %+v newest=%v", st.Sessions, st.Newest)
@@ -265,5 +278,25 @@ func TestAStatePollDoesNotMigrateTheDatabase(t *testing.T) {
 	var version int
 	if err := raw.QueryRow(`SELECT MAX(version) FROM schema_version`).Scan(&version); err != nil || version != 0 {
 		t.Errorf("schema version = %d, %v: the poll ran the migration", version, err)
+	}
+}
+
+// The newest session is the one first seen last, not the one whose row was written last.
+func TestTheNewestSessionFollowsTheTimesNotTheOrderOfTheRows(t *testing.T) {
+	root := t.TempDir()
+	(&session{t, root, "recorded-first"}).edit()
+	(&session{t, root, "recorded-second"}).edit()
+	stampFirstSeen(t, root, "recorded-first", day(5))
+	stampFirstSeen(t, root, "recorded-second", day(1))
+
+	base, stop := startOpen(t, root, "--no-browser", "--port", "0")
+	defer stop()
+	s := readState(t, base)
+	if s.Newest == nil || *s.Newest != "recorded-first" || s.Sessions[1].SessionID != "recorded-second" {
+		t.Errorf("state = %+v newest=%v, want recorded-first newest", s.Sessions, s.Newest)
+	}
+	list, err := listSessions(root)
+	if err != nil || len(list) != 2 || list[0].SessionID != "recorded-first" {
+		t.Errorf("listing = %+v, %v; want recorded-first first", list, err)
 	}
 }

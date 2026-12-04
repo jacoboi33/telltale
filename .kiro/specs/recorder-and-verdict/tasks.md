@@ -427,6 +427,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Then add `scanPorts`, `errNoFreePort` and `bindOpen`, make `listenForOpen` call it, delete `firstFreePort`, comment why the words stay in `addrInUse`, and change the README sentence.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 74. Tests that do not wait for the clock or race for a port; one pin for the next steps; a home-path guard that fails in CI (TEST-6, TEST-7, ARCH-6, TEST-8; TEST-9 checked)
+  - Checked first: the sleeps in the tests were not needed for correctness (ties on `first_seen` are ordered by row), but they hid what the test meant; the probe in `holdPorts` leaves a gap that only an outside program can use; `readme_test.go` compared the README with the constant `nextSteps` while `init_test.go` pinned a literal; the home-path guard skipped without git even in CI. TEST-9 is already covered: `TestSessionsPrintsOneLinePerSessionNewestFirst` asserts `1 step` and `2 steps`, so no test was added for it.
+  - Tests first: `stampFirstSeen` and `stampSession` replace every `time.Sleep` (none is left in the repository); new tests that the newest session follows `first_seen` and not the order of the rows (store and `/state.json`), and that a tie keeps the order of the rows; the port tests that use real ports assert the wiring and a port in range, are one at a time through `portTests`, and the one that needed exactly one port is gone (the fake-listener tests of task 73 cover it); `TestAGuardThatCannotRunFailsInCIAndSkipsAtADesk` for `guardMustRun`; `readme_test.go` compares the README with `wantNextSteps`.
+  - Then change the tests as above and `TestTrackedFilesHoldNoRealHomePath` to call `cannotRun`; fix the test that read the browser calls while the server wrote them. `go test -race -count=20 -run 'Open|Wait|Port'` passes.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

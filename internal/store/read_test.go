@@ -62,6 +62,21 @@ func TestGetEventsUnknownSession(t *testing.T) {
 	}
 }
 
+// stampSession sets when a session was first seen. A test that depends on which session is the
+// newest says so with a time of its own instead of waiting for the clock to move.
+func stampSession(t *testing.T, s *Store, id string, at time.Time) {
+	t.Helper()
+	res, err := s.db.Exec(`UPDATE sessions SET first_seen = ? WHERE session_id = ?`, at.UTC().Format(timeLayout), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("no session %q to stamp", id)
+	}
+}
+
+var epoch = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+
 func TestGetSessions(t *testing.T) {
 	s, _ := openTemp(t)
 	empty, err := s.GetSessions()
@@ -69,9 +84,10 @@ func TestGetSessions(t *testing.T) {
 		t.Fatalf("empty db: got %#v, %v; want empty non-nil slice", empty, err)
 	}
 	record(t, s, hook.Payload{SessionID: "a", HookEventName: "SessionStart", Cwd: "/pa"})
-	time.Sleep(2 * time.Millisecond)
 	record(t, s, hook.Payload{SessionID: "b", HookEventName: "SessionStart", Cwd: "/pb"})
 	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/pa"})
+	stampSession(t, s, "a", epoch)
+	stampSession(t, s, "b", epoch.Add(time.Hour))
 
 	got, err := s.GetSessions()
 	if err != nil {
@@ -179,9 +195,9 @@ func TestGetSessionStates(t *testing.T) {
 	if err != nil || none == nil || len(none) != 0 {
 		t.Fatalf("empty db: got %#v, %v; want empty non-nil slice", none, err)
 	}
-	for _, id := range []string{"a", "b", "c"} {
+	for i, id := range []string{"a", "b", "c"} {
 		record(t, s, hook.Payload{SessionID: id, HookEventName: "SessionStart", Cwd: "/p"})
-		time.Sleep(2 * time.Millisecond)
+		stampSession(t, s, id, epoch.Add(time.Duration(i)*time.Hour))
 	}
 	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/p"})
 	record(t, s, hook.Payload{SessionID: "a", HookEventName: "Stop", Cwd: "/p"})
@@ -213,5 +229,39 @@ func TestGetSessionStatesSeesANewEventOfTheSameSession(t *testing.T) {
 	after, _ := s.GetSessionStates(5)
 	if before[0].Events != 1 || after[0].Events != 2 {
 		t.Errorf("before %+v, after %+v; the count must grow with each event", before, after)
+	}
+}
+
+// The newest session is the one first seen last, not the one whose row was written last.
+func TestSessionsAreNewestByFirstSeenNotByTheOrderOfTheRows(t *testing.T) {
+	s, _ := openTemp(t)
+	record(t, s, hook.Payload{SessionID: "row-first", HookEventName: "SessionStart", Cwd: "/p"})
+	record(t, s, hook.Payload{SessionID: "row-second", HookEventName: "SessionStart", Cwd: "/p"})
+	stampSession(t, s, "row-first", epoch.Add(48*time.Hour))
+	stampSession(t, s, "row-second", epoch)
+	all, err := s.GetSessions()
+	if err != nil || len(all) != 2 || all[0].SessionID != "row-first" || all[1].SessionID != "row-second" {
+		t.Errorf("GetSessions = %+v, %v; want row-first newest", all, err)
+	}
+	states, err := s.GetSessionStates(1)
+	if err != nil || len(states) != 1 || states[0].SessionID != "row-first" {
+		t.Errorf("GetSessionStates(1) = %+v, %v; want row-first", states, err)
+	}
+}
+
+// Two sessions first seen in the same microsecond keep the order the rows were written in.
+func TestSessionsFirstSeenAtTheSameInstantAreNewestByRow(t *testing.T) {
+	s, _ := openTemp(t)
+	for _, id := range []string{"a", "b", "c"} {
+		record(t, s, hook.Payload{SessionID: id, HookEventName: "SessionStart", Cwd: "/p"})
+		stampSession(t, s, id, epoch)
+	}
+	all, err := s.GetSessions()
+	if err != nil || len(all) != 3 || all[0].SessionID != "c" || all[2].SessionID != "a" {
+		t.Errorf("GetSessions = %+v, %v; want c, b, a", all, err)
+	}
+	states, err := s.GetSessionStates(2)
+	if err != nil || len(states) != 2 || states[0].SessionID != "c" || states[1].SessionID != "b" {
+		t.Errorf("GetSessionStates(2) = %+v, %v; want c, b", states, err)
 	}
 }

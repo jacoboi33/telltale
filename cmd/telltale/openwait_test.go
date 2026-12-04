@@ -150,7 +150,7 @@ func TestOpenInAFolderThatIsNotSetUpKeepsTheInitMessage(t *testing.T) {
 func TestExportFollowsTheNewestSessionUnlessOneWasNamed(t *testing.T) {
 	root := setUp(t)
 	(&session{t, root, "old"}).edit()
-	time.Sleep(3 * time.Millisecond)
+	stampFirstSeen(t, root, "old", day(0)) // long before "new", whatever the clock says
 	follow, stopFollow, _, _ := startOpenWaiting(t, root)
 	defer stopFollow()
 	pinned, stopPinned, _, _ := startOpenWaiting(t, root, "--session", "old")

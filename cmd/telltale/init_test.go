@@ -187,6 +187,9 @@ func TestInitOnPathWritesTheBareNameAndSaysNothingAboutPath(t *testing.T) {
 	}
 }
 
+// wantNextSteps is the one place that pins the words of the next steps: a change to init.go's
+// nextSteps, or to the README's copy of them, fails here (readme_test.go compares the README with
+// this text, not with the constant in init.go) until the person who made it has read the new words.
 const wantNextSteps = `Next:
   1. Start Kiro here and ask for a change:   kiro-cli chat
   2. See the verdict:                        telltale verdict

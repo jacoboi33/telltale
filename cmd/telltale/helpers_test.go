@@ -2,13 +2,18 @@ package main
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jacoboi33/telltale/internal/store"
+
+	// The same driver the store uses, to set what a test needs the clock to have said.
+	_ "modernc.org/sqlite"
 )
 
 // send runs one subcommand with payload on stdin and returns its exit code,
@@ -69,3 +74,29 @@ func jsonValue(t *testing.T, s string) any {
 func quietHandler(projectDir, selected string) http.Handler {
 	return newOpenHandler(projectDir, selected, io.Discard)
 }
+
+// firstSeenLayout is how the store writes a time.
+const firstSeenLayout = "2006-01-02T15:04:05.000000Z"
+
+// stampFirstSeen sets when a session was first seen. A test that depends on which session is the
+// newest says so with a time of its own, instead of waiting for the clock to move.
+func stampFirstSeen(t *testing.T, root, sessionID string, at time.Time) {
+	t.Helper()
+	db, err := sql.Open("sqlite", dbPath(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	res, err := db.Exec(`UPDATE sessions SET first_seen = ? WHERE session_id = ?`, at.UTC().Format(firstSeenLayout), sessionID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		t.Fatalf("no session %q to stamp", sessionID)
+	}
+}
+
+// epoch is a fixed past instant for the tests that stamp sessions: day(0) is the oldest.
+var epoch = time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC)
+
+func day(n int) time.Time { return epoch.AddDate(0, 0, n) }

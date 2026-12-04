@@ -40,19 +40,43 @@ func TestHomePathUsersAcceptsThePlaceholders(t *testing.T) {
 	}
 }
 
+// guardMustRun says whether a guard that cannot run (git is missing, `git ls-files` fails) is a
+// failure and not a skip: on a continuous-integration runner, where CI is set, a guard that quietly
+// does not run is a guard that is gone. CI "" , "0" and "false" mean a person at a desk.
+func guardMustRun(ci string) bool {
+	return ci != "" && ci != "0" && ci != "false"
+}
+
+// cannotRun ends the test for a guard that could not run: a failure in CI, a skip elsewhere.
+func cannotRun(t *testing.T, why string) {
+	t.Helper()
+	if guardMustRun(os.Getenv("CI")) {
+		t.Fatalf("%s, and CI is set: the home-path guard did not run", why)
+	}
+	t.Skip(why)
+}
+
+func TestAGuardThatCannotRunFailsInCIAndSkipsAtADesk(t *testing.T) {
+	for ci, want := range map[string]bool{"": false, "0": false, "false": false, "true": true, "1": true, "yes": true} {
+		if got := guardMustRun(ci); got != want {
+			t.Errorf("guardMustRun(%q) = %v, want %v", ci, got, want)
+		}
+	}
+}
+
 func TestTrackedFilesHoldNoRealHomePath(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git is not available")
+		cannotRun(t, "git is not available")
 	}
 	cmd := exec.Command("git", "ls-files", "-z")
 	cmd.Dir = root
 	out, err := cmd.Output()
 	if err != nil {
-		t.Skipf("git ls-files failed: %v", err)
+		cannotRun(t, "git ls-files failed: "+err.Error())
 	}
 	for _, rel := range strings.Split(string(out), "\x00") {
 		if rel == "" {
