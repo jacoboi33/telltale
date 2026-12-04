@@ -87,7 +87,7 @@ func newOpenHandler(projectDir, selected string) http.Handler {
 			id = q
 		}
 		cur, err := loadSession(projectDir, id)
-		if errors.Is(err, errNoSuchSession) || errors.Is(err, errNothingRecorded) {
+		if _, none := isNothingRecorded(err); none || errors.Is(err, errNoSuchSession) {
 			http.Error(w, err.Error(), http.StatusNotFound)
 			return
 		}
@@ -199,8 +199,8 @@ func listenForOpen(port int, explicit bool) (net.Listener, error) {
 // up and no session was asked for by name. `open` then serves an empty page that fills in when
 // Kiro runs. A folder that is not set up, a named session and any other error stay errors.
 func waitsForFirstEvent(err error, sessionID string) bool {
-	var nr *nothingRecordedError
-	return sessionID == "" && errors.As(err, &nr) && nr.setUp
+	nr, none := isNothingRecorded(err)
+	return sessionID == "" && none && nr.setUp
 }
 
 // runOpen implements `telltale open [--session ID] [--port N] [--no-browser]`. It serves the

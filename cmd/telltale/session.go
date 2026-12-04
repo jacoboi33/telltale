@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
@@ -14,7 +15,7 @@ import (
 )
 
 // errNoSessions is what selectSession returns for a database with no session in it. loadSession turns it
-// into errNothingRecorded, which knows the project.
+// into a nothingRecordedError, which knows the project.
 var errNoSessions = errors.New("no sessions recorded")
 
 // nothingRecordedError is the state of a project where Kiro has not run since the hooks were written (or
@@ -32,10 +33,13 @@ func (e *nothingRecordedError) Error() string {
 		"Start Kiro in this folder (kiro-cli chat), ask for a change, then run this command again.", e.dir)
 }
 
-// errNothingRecorded matches a *nothingRecordedError with errors.Is.
-var errNothingRecorded = errors.New("nothing recorded")
-
-func (e *nothingRecordedError) Is(target error) bool { return target == errNothingRecorded }
+// isNothingRecorded finds a *nothingRecordedError in err's chain. It is the one way to ask "is this
+// project empty": a caller never matches the type itself.
+func isNothingRecorded(err error) (*nothingRecordedError, bool) {
+	var nr *nothingRecordedError
+	ok := errors.As(err, &nr)
+	return nr, ok
+}
 
 func nothingRecorded(projectDir string) error {
 	_, err := os.Stat(filepath.Join(projectDir, hookRel))
@@ -92,16 +96,36 @@ func selectSession(st *store.Store, sessionID string) (loadedSession, error) {
 	return loadedSession{}, fmt.Errorf("%w with ID %q", errNoSuchSession, sessionID)
 }
 
-// openProject opens the project's database. A project without one has nothing recorded. The path
-// appears in an error only when the database is there and cannot be read.
-func openProject(projectDir string) (*store.Store, string, error) {
+// unreadable is the error for a database, or anything on the way to it, that is there and cannot be
+// read: it names what could not be read and keeps the cause. It is the only place that words it.
+func unreadable(path string, err error) error {
+	return fmt.Errorf("cannot read %s: %w", path, err)
+}
+
+// locateDB is the one place that decides whether a project has a database. Only "no such file" means
+// nothing was recorded. Any other error (permission denied, an I/O fault, a path that is not a
+// directory) is a fault, reported with the path. It does not open the database, so it creates nothing.
+func locateDB(projectDir string) (string, error) {
 	path := dbPath(projectDir)
 	if _, err := os.Stat(path); err != nil {
-		return nil, path, nothingRecorded(projectDir)
+		if errors.Is(err, fs.ErrNotExist) {
+			return path, nothingRecorded(projectDir)
+		}
+		return path, unreadable(path, err)
+	}
+	return path, nil
+}
+
+// openProject opens the project's database. A project without one has nothing recorded (a
+// *nothingRecordedError); one that cannot be reached or opened is an error that names the path.
+func openProject(projectDir string) (*store.Store, string, error) {
+	path, err := locateDB(projectDir)
+	if err != nil {
+		return nil, path, err
 	}
 	st, err := store.Open(path)
 	if err != nil {
-		return nil, path, fmt.Errorf("cannot read %s: %w", path, err)
+		return nil, path, unreadable(path, err)
 	}
 	return st, path, nil
 }
@@ -119,7 +143,7 @@ func loadSession(projectDir, sessionID string) (loadedSession, error) {
 	case errors.Is(err, errNoSessions):
 		return loadedSession{}, nothingRecorded(projectDir)
 	case err != nil && !errors.Is(err, errNoSuchSession):
-		return loadedSession{}, fmt.Errorf("cannot read %s: %w", path, err)
+		return loadedSession{}, unreadable(path, err)
 	}
 	return l, err
 }
@@ -143,20 +167,20 @@ type sessionListing struct {
 }
 
 // listSessions describes every session of the project, newest first, reading and classifying each
-// one once. A project with no database has none.
+// one once. A project with no database has none; one whose database cannot be reached is an error.
 func listSessions(projectDir string) ([]sessionListing, error) {
 	listing := []sessionListing{}
-	if _, err := os.Stat(dbPath(projectDir)); err != nil {
+	st, path, err := openProject(projectDir)
+	if _, none := isNothingRecorded(err); none {
 		return listing, nil
 	}
-	st, path, err := openProject(projectDir)
 	if err != nil {
 		return nil, err
 	}
 	defer st.Close()
 	rows, err := st.GetSessions()
 	if err != nil {
-		return nil, fmt.Errorf("cannot read %s: %w", path, err)
+		return nil, unreadable(path, err)
 	}
 	for _, r := range rows {
 		l, err := buildSession(st, r)

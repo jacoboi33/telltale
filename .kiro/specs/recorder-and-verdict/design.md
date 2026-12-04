@@ -1051,7 +1051,7 @@ The refusal keeps its exit code (1) and its channel (stderr), and still writes n
 
 ### 61. Nothing recorded yet (task 61)
 
-`openProject` used to say "no recordings found at <db path>" and `selectSession` "no sessions recorded in <db path>". Both are now `*nothingRecordedError` (matches `errNothingRecorded`), which holds the project folder and whether `.kiro/hooks/telltale.json` exists there:
+`openProject` used to say "no recordings found at <db path>" and `selectSession` "no sessions recorded in <db path>". Both are now `*nothingRecordedError` (found with `isNothingRecorded`), which holds the project folder and whether `.kiro/hooks/telltale.json` exists there:
 
 - no hook file: `telltale: not set up in <dir>. Run: telltale init`
 - hook file present: `telltale: nothing recorded yet in <dir>. Tell-Tale records Kiro sessions from now on; it cannot read earlier ones. Start Kiro in this folder (kiro-cli chat), ask for a change, then run this command again.`
@@ -1197,3 +1197,19 @@ What each `verdict.guard` member means (steps are the numbers the viewer shows):
 Viewer check (viewer-design task 61's neighbour, no viewer code changed): the badge needs `answered_by_step` not null and a VERIFIED verdict, and the third stepper part is `answered_by_step` or else `tested_by_step`. For this order that is the change (9), the guard (11) and the failed answer (12), with no badge. `verdict.test.mjs` checks the model and the plan against an export of this shape.
 
 Tests: `internal/rules/guard_test.go` (`TestGuardAnswerIsTheFirstRunBeforeANewPrompt`: the order above, no run before the prompt, a passing answer with a later last run, a passing answer left behind by a later change, a failing answer then a pass, an UNVERIFIED session whose failing run is after the prompt; `TestVerifiedSummaryNamesTheLastTestRun`; `TestGuardMember` has the failing-run-first case changed from "answered" to "not answered"). `cmd/telltale/guardstory_test.go` replays the order through `record`, `stop-guard`, `verdict` and `verdict --json`. Row 10 of the table above is that case.
+
+## Amendments (2026-12-03, second review)
+
+### 69. Only a missing file is "nothing recorded" (task 69)
+
+The review found that `openProject` and `listSessions` took any error from `os.Stat` on the database for "no database". A permission error or an I/O fault then looked like an empty project: `verdict` said "nothing recorded yet ... run this command again", `sessions` listed nothing with exit 0, and `/state.json` answered an empty state, while the recording was there. The doc comment of `openProject` already said the path appears when the database "is there and cannot be read", so the code contradicted its own comment.
+
+One function decides, in `cmd/telltale/session.go`:
+
+- `locateDB(projectDir)` stats the database. `fs.ErrNotExist` is nothing recorded (`*nothingRecordedError`, the messages of task 61). Any other error is `unreadable(path, err)`: `cannot read <path>: <cause>`, which keeps the cause for `errors.Is`. It opens nothing and creates nothing.
+- `openProject` calls `locateDB`, then `store.Open`, whose failure is also `unreadable`. `loadSession` and `listSessions` use `unreadable` for a query that fails after the store opened (a database with the wrong tables). There is one wording of "cannot read" in the code.
+- `isNothingRecorded(err)` is the one way to ask whether a project is empty. The sentinel `errNothingRecorded` and the custom `Is` method are gone, so the condition has one identity. `listSessions` and `stateOf` no longer stat the database themselves: they call `openProject` and turn a nothing-recorded error into an empty list and an empty state.
+
+What a command prints for a database it cannot reach: `telltale: cannot read <path>: <cause>` on stderr, nothing on stdout (so `sessions --json` does not print `[]` for a project it could not read), exit 1 for `verdict`, `export`, `open` and `sessions`. The server answers 500 for `/state.json`, `/sessions.json` and `/export.json`; "nothing recorded" stays 200 (empty state, `[]`) and 404 (export). The hook-file check that picks between "not set up" and "nothing recorded yet" is unchanged.
+
+Tests: `readerror_test.go`. A file where `.telltale` should be gives ENOTDIR on every Unix; an unreadable directory (`chmod 000`) gives EACCES and is skipped when the tests run as root and on Windows.

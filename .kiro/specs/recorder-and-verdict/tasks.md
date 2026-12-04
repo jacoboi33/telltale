@@ -393,6 +393,16 @@ Task 68 follows the design section "Amendments (2026-12-03, cold run)". It write
   - Then change `guardStory` (the window ends at the person's next prompt; `TestedByStep` is the first run in it; `AnsweredByStep` is that run when it passed in a VERIFIED session), add `verifiedGuardSummary`, update the comments of `rules.Guard` and `export.Guard`, and write what each `verdict.guard` member means in design.md.
   - **Done when:** `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass.
 
+## Amendments (2026-12-03, second review)
+
+Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale open` (`20261204T022936Z-main.md` in the Swarm audit folder; items PEER-1, PERF-1, PERF-2, ARCH-1 to ARCH-6, BUG-1, BUG-2 and TEST-3 to TEST-9). Each item was read against the code before it was fixed. Every task writes its tests first, is done when `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh` pass after its last edit, and is one commit with a message that starts "kiro: recorder-and-verdict task N:". TEST-1 and TEST-2 are in the release spec; the coverage of the viewer is viewer-design task 67.
+
+- [x] 69. Only a missing file is "nothing recorded"; anything else is "cannot read" (PEER-1, ARCH-1, ARCH-2, ARCH-3, TEST-5)
+  - Checked first: `openProject` and `listSessions` called `os.Stat` and took every error, permission denied and I/O faults included, for "no database", so `verdict`, `sessions` and `/state.json` said "nothing recorded" (or listed nothing) for a database they could not look at. The doc comment of `openProject` said otherwise.
+  - Tests first (`readerror_test.go`): with `.telltale` a file (ENOTDIR) and with `.telltale` a directory made unreadable (`chmod 000`; skipped on Windows, and that case when running as root), `verdict`, `verdict --json`, `export`, `open`, `sessions` and `sessions --json` exit 1, print `telltale: cannot read <database path>: <cause>` on stderr and nothing on stdout (`sessions --json` prints no `[]`), and never say "nothing recorded" or "not set up"; `/state.json`, `/sessions.json` and `/export.json` answer 500; a missing database is still nothing recorded (200, 200, 404); `locateDB` and `isNothingRecorded` decide it (a permission error, an I/O error and nil are not nothing recorded; a wrapped one is found); `unreadable` names the path and keeps the cause; a database whose `sessions` table has the wrong columns makes `loadSession` (with and without an id) and `listSessions` report "cannot read <path>" and not nothing recorded.
+  - Then add `locateDB` (the one place that decides "no database": only `fs.ErrNotExist` is nothing recorded), `unreadable` (the one wording of "cannot read <path>: <err>") and `isNothingRecorded` (one way to ask, replacing the sentinel with its custom `Is`); `openProject` uses them; `listSessions` and `stateOf` no longer stat again and treat a nothing-recorded error as empty.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json
@@ -482,7 +492,11 @@ Task 68 follows the design section "Amendments (2026-12-03, cold run)". It write
     { "id": 22, "tasks": ["65"], "description": "Live and next step: /state.json (viewer-design tasks 56 to 58 need it)" },
     { "id": 23, "tasks": ["66"], "description": "Needs 65: open waits for the first event" },
     { "id": 24, "tasks": ["67"], "description": "README; needs 66 and viewer-design tasks 55 and 58" },
-    { "id": 25, "tasks": ["68"], "description": "Cold run: the guard's answer (independent; viewer-design task 54 reads the members)" }
+    { "id": 25, "tasks": ["68"], "description": "Cold run: the guard's answer (independent; viewer-design task 54 reads the members)" },
+    { "id": 26, "tasks": ["69"], "description": "Second review: only a missing file is nothing recorded" },
+    { "id": 27, "tasks": ["70", "71", "73"], "description": "70 needs 69 (the one locateDB); 71 and 73 are independent" },
+    { "id": 28, "tasks": ["72"], "description": "Needs 69 (the 500 the handlers send)" },
+    { "id": 29, "tasks": ["74"], "description": "Needs 73 (the port tests it makes serial)" }
   ]
 }
 ```
