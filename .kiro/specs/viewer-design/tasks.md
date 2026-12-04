@@ -401,6 +401,11 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
   - Then drop the label from the prompt in `js/next.js`, add `stepLabel`, draw it in `nextStepNode` and style it, and change the design table and the line of `docs/viewer-checklist.md` section 12.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 66. Copy feedback keeps no button alive and never brings old words back (F-7)
+  - Tests first: `copy.test.mjs` (a button redrawn with other words while "Copied" showed keeps them when the timer fires; the label to return to is read at the click, so a button redrawn between two clicks returns to its new words; a failure followed by a redraw keeps the new words; after one copy and its timer the copier holds no strong reference to the button, checked by collecting a `WeakRef`).
+  - Then use `WeakMap`s in `createCopier` and restore the label only while the button still reads "Copied".
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

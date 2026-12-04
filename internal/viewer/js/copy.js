@@ -13,11 +13,14 @@ export const RESET_MS = 2000;
  * the next draw of the button.
  */
 export function createCopier({ writeText, setTimer, clearTimer, select, announce }) {
-  const labels = new Map();
-  const timers = new Map();
+  // Weak, so a button the page drew again is not kept alive by what it was once told.
+  const labels = new WeakMap();
+  const timers = new WeakMap();
+  const ours = (text) => text === COPIED || text === COPY_FAILED;
   const set = (button, text) => {
     if (!button) return;
-    if (!labels.has(button)) labels.set(button, button.textContent);
+    // The words to return to are the ones on the button now, unless a click of ours put these there.
+    if (!ours(button.textContent)) labels.set(button, button.textContent);
     if (timers.has(button)) clearTimer(timers.get(button));
     timers.delete(button);
     button.textContent = text;
@@ -34,8 +37,9 @@ export function createCopier({ writeText, setTimer, clearTimer, select, announce
         set(button, COPIED);
         if (button) {
           timers.set(button, setTimer(() => {
-            button.textContent = labels.get(button);
             timers.delete(button);
+            // A button the page drew again with other words is not given the old ones back.
+            if (button.textContent === COPIED && labels.has(button)) button.textContent = labels.get(button);
           }, RESET_MS));
         }
         announce(done);
