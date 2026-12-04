@@ -10,6 +10,7 @@ import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
 import { syncPanels } from './panels.js';
+import { createCopier } from './copy.js';
 import * as verdict from './verdict.js';
 import * as evidence from './evidence.js';
 import * as keyboard from './keyboard.js';
@@ -167,18 +168,26 @@ function selectEvidence(n, stepIndex) {
 }
 
 // The Copy buttons (the session id, the prompt in the next-step box) share one clipboard call and one
-// way to fail: a sentence in the live region, never an error box.
-async function copyText(text, done, failed) {
-  try {
-    await navigator.clipboard.writeText(text);
-    el('announce').textContent = done;
-  } catch {
-    el('announce').textContent = failed;
-  }
+// way to fail: the button says "Copied" or "Copy failed: select the text" (the text is then selected),
+// and a sentence goes to the live region, never an error box.
+function selectNode(node) {
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const selection = window.getSelection();
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
-const copySessionId = (id) => copyText(id, 'Session id copied', 'Could not copy the session id');
-const copyPrompt = (prompt) => copyText(prompt, 'Prompt copied', 'Could not copy the prompt');
+const copier = createCopier({
+  writeText: (text) => navigator.clipboard.writeText(text),
+  setTimer: (fn, ms) => setTimeout(fn, ms),
+  clearTimer: (id) => clearTimeout(id),
+  select: selectNode,
+  announce: (text) => { el('announce').textContent = text; },
+});
+
+const copySessionId = (id, at) => copier.copy(id, { ...at, done: 'Session id copied', failed: 'Could not copy the session id' });
+const copyPrompt = (prompt, at) => copier.copy(prompt, { ...at, done: 'Prompt copied', failed: 'Could not copy the prompt' });
 
 // Step controls and keys: both paths call this, so they share one disable rule.
 export function navigate(action) {

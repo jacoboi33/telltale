@@ -159,7 +159,8 @@ test('the box shows the sentence, the prompt as text, the Copy prompt button and
   globalThis.document = fakeDocument();
   globalThis.navigator = { clipboard: { writeText: async () => {} } };
   const copied = [];
-  mount({ replaceChildren() {} }, { onCopyPrompt: (t) => copied.push(t) });
+  const at = [];
+  mount({ replaceChildren() {} }, { onCopyPrompt: (t, where) => { copied.push(t); at.push(where); } });
   const next = nextStep(sessionOf(sampleFile('untested')), { live: true });
   const node = nextStepNode(next);
   const all = walk(node);
@@ -172,6 +173,8 @@ test('the box shows the sentence, the prompt as text, the Copy prompt button and
   assert.equal(button.type, 'button');
   button.listeners.click();
   assert.deepEqual(copied, [FIRST_PROMPT]);
+  assert.equal(at[0].button, button, 'the click says which button to relabel');
+  assert.equal(at[0].target, byClass('next-prompt')[0], 'and which text to select if the copy fails');
   assert.equal(byClass('next-note')[0].textContent, 'Tell-Tale never runs anything itself. Paste this into Kiro. This page updates when Kiro acts.');
 });
 

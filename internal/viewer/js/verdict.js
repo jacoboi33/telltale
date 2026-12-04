@@ -358,7 +358,8 @@ function factNode(f) {
   const dd = h('dd', f.value === null ? 'unavailable' : f.hidden ? 'hidden-value' : 'mono-inline', f.value === null ? 'unavailable' : f.value);
   if (f.title !== null) dd.title = f.title;
   if (f.copy !== null && hasClipboard()) {
-    dd.append(' ', button('copy-id', 'Copy', () => handlers.onCopy(f.copy)));
+    const b = button('copy-id', 'Copy', () => handlers.onCopy(f.copy, { button: b, target: dd.firstChild }));
+    dd.append(' ', b);
   }
   div.append(dd);
   return div;
@@ -408,8 +409,12 @@ export function nextStepNode(next) {
   const box = h('div', 'next-step');
   box.setAttribute('role', 'group');
   box.setAttribute('aria-label', NEXT_TITLE);
-  box.append(h('strong', 'next-title', NEXT_TITLE), h('p', 'next-missing', next.missing), h('p', 'next-prompt mono-inline', next.prompt));
-  if (hasClipboard()) box.append(button('next-copy', 'Copy prompt', () => handlers.onCopyPrompt(next.prompt)));
+  const p = h('p', 'next-prompt mono-inline', next.prompt);
+  box.append(h('strong', 'next-title', NEXT_TITLE), h('p', 'next-missing', next.missing), p);
+  if (hasClipboard()) {
+    const b = button('next-copy', 'Copy prompt', () => handlers.onCopyPrompt(next.prompt, { button: b, target: p }));
+    box.append(b);
+  }
   box.append(h('p', 'next-note', next.note));
   return box;
 }

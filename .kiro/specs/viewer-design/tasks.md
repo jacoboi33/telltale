@@ -372,6 +372,11 @@ Tasks 60 to 62 follow the design section "Amendments (2026-12-03, cold run)". Sa
   - Then add `js/panels.js`, the id, the CSS rule and the call in `app.js`.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 61. Copy buttons show that the copy worked (cold run, C2)
+  - Tests first: `copy.test.mjs` (a copy that worked reads "Copied" for 2000 ms and then the button's own words, and nothing is selected; a copy that failed reads "Copy failed: select the text", selects the text on the page and says "Could not copy ..." in the live region; the session id button has both outcomes; two quick clicks keep the original label; a missing button does not throw; the wiring in `app.js` and `verdict.js`); `next.test.mjs` checks that a click hands over the button and the prompt node.
+  - Then add `js/copy.js` (`createCopier`), pass `{ button, target }` from both buttons in `verdict.js` and call the copier from `app.js`.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -420,7 +425,8 @@ Tasks 60 to 62 follow the design section "Amendments (2026-12-03, cold run)". Sa
     { "id": 33, "tasks": ["57"], "description": "Needs 56 (loadState, parseState)" },
     { "id": 34, "tasks": ["58"], "description": "Needs 55 and 57" },
     { "id": 35, "tasks": ["59"], "description": "Needs 55 and 58" },
-    { "id": 36, "tasks": ["60"], "description": "Cold run: the empty page shows no panels (independent)" }
+    { "id": 36, "tasks": ["60"], "description": "Cold run: the empty page shows no panels (independent)" },
+    { "id": 37, "tasks": ["61"], "description": "Cold run: Copy buttons (independent of 60)" }
   ]
 }
 ```
