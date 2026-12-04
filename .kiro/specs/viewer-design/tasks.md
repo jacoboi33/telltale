@@ -391,6 +391,11 @@ Tasks 62 to 67 follow the second Squadron review of the live page (`20261204T023
   - Then add `js/liveapply.js` (`applyOutcome(state, outcome)` returns `{ state, said, announced, dropped }`) and `sameFinding` in `js/live.js`, and let `app.js` apply the result, draw, say the sentence and put the window back. The source-text tests in `livewiring.test.mjs` that sliced `applyOutcome` out of `app.js` are deleted; the behaviour they named is tested above.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 64. A check that finishes late does not overwrite a session the person chose or opened (F-4, must fix)
+  - Tests first: `livechoice.test.mjs` (with the real live page, request counter, choices and `applyOutcome` and a fake network held open: a check starts, a session of the list is chosen, the answer arrives, and the shown session did not change; the same with a file opened, also a file of the same session; a file that failed to open leaves the page alone; with the counter left out `applyOutcome` still drops the result; with nothing chosen the same check does reload); `follow.test.mjs` (every outcome carries the `shownId` the check began with, null while waiting); `liveapply.test.mjs` (a reload for a session that is no longer on screen, over a file of the same id or over a sample, a switch for another session or for a waiting page that has a file now: all dropped and nothing changed; a menu outcome is still applied).
+  - Then carry `shownId` in the outcomes of `js/follow.js`, make `applyOutcome` drop a reload or switch whose `shownId` is not the server session on screen, and add `js/choices.js` so `chooseSession` and `openFiles` cancel the check in flight (`latest.cancel()`) where they change the page.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

@@ -4,6 +4,7 @@ import { createState } from './state.js';
 import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession, isStaticMode } from './loader.js';
 import { mergeSessions, switchSample } from './sessions.js';
 import { createLatest } from './latest.js';
+import { createChoices } from './choices.js';
 import { createLivePage } from './livepage.js';
 import { applyOutcome } from './liveapply.js';
 import * as picker from './picker.js';
@@ -51,11 +52,6 @@ export function setActiveSession(index) {
   state.selection = initialSelection(state.sessions[index]);
   state.activeFindingIndex = null;
 }
-
-const chooseSession = guarded((index) => {
-  setActiveSession(index);
-  render();
-}, showFailure);
 
 // A choice made over the network may be made twice quickly. Both switches share one counter: a
 // result that is not the newest choice's is dropped, so the older load cannot overwrite the newer.
@@ -277,12 +273,10 @@ function announceSelection() {
   el('announce').textContent = evidence.announcement(step);
 }
 
-const openFiles = guarded(async (files) => {
-  const { sessions, errors } = await loadFiles(files);
-  addSessions(sessions);
-  setError(errors);
-  render();
-}, showFailure);
+// Choosing a session of the list and opening files are choices too: they drop the check in flight.
+const choices = createChoices({ latest: latestChoice, setActiveSession, addSessions, loadFiles, setError, render: () => render() });
+const chooseSession = guarded(choices.chooseSession, showFailure);
+const openFiles = guarded(choices.openFiles, showFailure);
 
 async function start() {
   document.documentElement.setAttribute('data-telltale-started', '');

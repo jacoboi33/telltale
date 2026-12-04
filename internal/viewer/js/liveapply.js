@@ -4,6 +4,14 @@ import { prepareSession } from './steps.js';
 import { mergeSessions } from './sessions.js';
 import { selectionAfter, verdictAnnouncement, patchListing, sameFinding } from './live.js';
 
+// The session on screen is still the server's session the check began with (or, for a page that waited
+// for its first session, there is still none). A session the person picked, a file they opened or a
+// sample is never replaced by the server's.
+function stillShown(before, shownId) {
+  if (shownId === null || shownId === undefined) return before === null;
+  return before !== null && before.fromServer === true && before.export?.session?.session_id === shownId;
+}
+
 const unchanged = (state) => ({ state, said: null, announced: state.selection, dropped: true });
 
 /**
@@ -13,7 +21,9 @@ const unchanged = (state) => ({ state, said: null, announced: state.selection, d
  *  - `said`: the sentence for the live region when the verdict changed, else null;
  *  - `announced`: the selection the page must count as announced, so that following a session to
  *    its newest step is silent;
- *  - `dropped`: true when nothing was applied (no session to reload, an outcome of another kind).
+ *  - `dropped`: true when nothing was applied: the session the check began with is no longer the one
+ *    on screen (the person chose or opened another), or the outcome is of another kind. A menu
+ *    outcome is a list of the server's sessions and holds whatever is on screen.
  * `prepare` is `prepareSession`; a test hands in its own to count the calls.
  */
 export function applyOutcome(state, outcome, { prepare = prepareSession } = {}) {
@@ -31,7 +41,7 @@ export function applyOutcome(state, outcome, { prepare = prepareSession } = {}) 
   }
 
   if (outcome?.kind === 'reload') {
-    if (before === null) return unchanged(state);
+    if (!stillShown(before, outcome.shownId)) return unchanged(state);
     const next = prepare(outcome.session);
     next.replaces = before;
     const sessions = state.sessions.slice();
@@ -46,6 +56,7 @@ export function applyOutcome(state, outcome, { prepare = prepareSession } = {}) 
   }
 
   if (outcome?.kind === 'switch') {
+    if (!stillShown(before, outcome.shownId)) return unchanged(state);
     const next = prepare(outcome.session);
     const merged = mergeSessions(state.sessions.filter((s) => !s.fromServer), [next]);
     return done({

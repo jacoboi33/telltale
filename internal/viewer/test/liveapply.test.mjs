@@ -228,3 +228,51 @@ test('every applied outcome marks the selection it ends on as announced, so foll
   const menu = applyOutcome(state, { kind: 'menu', shownId: 'A', list: listing('B', 'A') });
   assert.equal(menu.announced, state.selection);
 });
+
+// ---- a result that arrives after the person chose something else is not applied (F-4) ----
+
+test('a reload for a session that is no longer the one on screen changes nothing', () => {
+  const file = made('F', {}, { fromServer: false });
+  const state = baseState({ sessions: [made('A'), file], activeSessionIndex: 1 }); // the person chose the other session
+  const r = applyOutcome(state, { kind: 'reload', shownId: 'A', session: made('A'), list: null });
+  assert.equal(r.dropped, true);
+  assert.equal(r.state, state);
+  assert.equal(r.said, null);
+});
+
+test('a reload does not overwrite a file the person opened, even a file of the same session', () => {
+  const file = made('A', {}, { fromServer: false, fileName: 'a.export.json' });
+  const state = baseState({ sessions: [file], activeSessionIndex: 0 });
+  const r = applyOutcome(state, { kind: 'reload', shownId: 'A', session: made('A'), list: null });
+  assert.equal(r.dropped, true);
+  assert.equal(r.state.sessions[0], file);
+});
+
+test('a reload does not overwrite a bundled sample', () => {
+  const sample = made('A', {}, { fromServer: false, isSample: true });
+  const r = applyOutcome(baseState({ sessions: [sample] }), { kind: 'reload', shownId: 'A', session: made('A'), list: null });
+  assert.equal(r.dropped, true);
+});
+
+test('a switch decided for one session is dropped when another is on screen', () => {
+  const state = baseState({ sessions: [made('A'), made('C')], activeSessionIndex: 1 });
+  const r = applyOutcome(state, { kind: 'switch', shownId: 'A', session: made('B'), list: listing('B', 'A') });
+  assert.equal(r.dropped, true);
+  assert.equal(r.state, state);
+});
+
+test('a switch for a page that was waiting is dropped when a file was opened since', () => {
+  const file = made('F', {}, { fromServer: false });
+  const state = baseState({ sessions: [file], waiting: true });
+  const r = applyOutcome(state, { kind: 'switch', shownId: null, session: made('B'), list: listing('B') });
+  assert.equal(r.dropped, true);
+  assert.equal(r.state.sessions[0], file);
+});
+
+test('a menu outcome is still applied when another session was chosen: the list is true whatever is on screen', () => {
+  const state = baseState({ sessions: [made('A'), made('C')], activeSessionIndex: 1 });
+  const list = listing('B', 'A', 'C');
+  const r = applyOutcome(state, { kind: 'menu', shownId: 'A', list });
+  assert.equal(r.dropped, false);
+  assert.equal(r.state.projectSessions, list);
+});

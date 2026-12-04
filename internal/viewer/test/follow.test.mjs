@@ -167,3 +167,26 @@ test('a session id is encoded in the address it is asked at', async () => {
   const r = await checkOnce(s.fetchFn, { known: known('a b&c', ['a b&c', 10]), shownId: 'a b&c', isStale: never });
   assert.equal(r.outcome.kind, 'reload');
 });
+
+test('every outcome carries the id of the session the check began with, so the page can tell when it is no longer shown', async () => {
+  const reload = server({ '/state.json': stateText('a', ['a', 14]), '/export.json?session=a': exportFor('a') });
+  const r = await checkOnce(reload.fetchFn, { known: known('a', ['a', 10]), shownId: 'a', isStale: never });
+  assert.equal(r.outcome.shownId, 'a');
+
+  const sw = server({ '/state.json': stateText('b', ['b', 2], ['a', 10]), '/export.json?session=b': exportFor('b'), '/sessions.json': listText('b', 'a') });
+  const s = await checkOnce(sw.fetchFn, { known: known('a', ['a', 10]), shownId: 'a', isStale: never });
+  assert.equal(s.outcome.kind, 'switch');
+  assert.equal(s.outcome.shownId, 'a');
+
+  const menu = server({ '/state.json': stateText('b', ['b', 2], ['a', 10]), '/sessions.json': listText('b', 'a') });
+  const m = await checkOnce(menu.fetchFn, { known: known('a', ['a', 10]), shownId: 'z', isStale: never });
+  assert.equal(m.outcome.kind, 'menu');
+  assert.equal(m.outcome.shownId, 'z');
+});
+
+test('a page that waits for its first session says so: the outcome carries a null shownId', async () => {
+  const s = server({ '/state.json': stateText('a', ['a', 3]), '/export.json?session=a': exportFor('a'), '/sessions.json': listText('a') });
+  const r = await checkOnce(s.fetchFn, { known: { newest: null, sessions: [] }, shownId: null, isStale: never });
+  assert.equal(r.outcome.kind, 'switch');
+  assert.equal(r.outcome.shownId, null);
+});

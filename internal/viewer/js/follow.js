@@ -17,9 +17,11 @@ const list = async (fetchFn) => {
  * Returns `{ ok: false }` when a request failed (nothing is advanced, so the next check sees the same
  * change), `{ ok: true, stale: true }` when a choice by hand made the result moot, and otherwise
  * `{ ok: true, known, outcome }` where `outcome` is null, or one of
- *  - `{ kind: 'reload', session, list }`  the session on screen has new events (`list`: the menu, when a newer one exists too);
- *  - `{ kind: 'switch', session, list }`  a newer session exists and the person was following the newest;
- *  - `{ kind: 'menu', list }`             a newer session exists and the person is on another one.
+ *  - `{ kind: 'reload', shownId, session, list }`  the session on screen has new events (`list`: the menu, when a newer one exists too);
+ *  - `{ kind: 'switch', shownId, session, list }`  a newer session exists and the person was following the newest;
+ *  - `{ kind: 'menu', shownId, list }`             a newer session exists and the person is on another one.
+ * `shownId` is the session the check began with (null while the page waited for its first). The page
+ * applies a reload or a switch only while that session is still the one on screen.
  * A `list` of null means "leave the menu as it is".
  */
 export async function checkOnce(fetchFn, { known, shownId, isStale }) {
@@ -33,12 +35,12 @@ export async function checkOnce(fetchFn, { known, shownId, isStale }) {
   const done = (outcome) => (isStale() ? { ok: true, stale: true } : { ok: true, known: kept, outcome });
   if (d.action === 'newer' && d.follow) {
     const [r, menu] = await Promise.all([loadServerSession(fetchFn, next.newest), list(fetchFn)]);
-    return r.ok ? done({ kind: 'switch', session: r.session, list: menu }) : { ok: false };
+    return r.ok ? done({ kind: 'switch', shownId, session: r.session, list: menu }) : { ok: false };
   }
   if (d.reload) {
     const [r, menu] = await Promise.all([loadServerSession(fetchFn, shownId), d.action === 'newer' ? list(fetchFn) : null]);
-    return r.ok ? done({ kind: 'reload', session: r.session, list: menu }) : { ok: false };
+    return r.ok ? done({ kind: 'reload', shownId, session: r.session, list: menu }) : { ok: false };
   }
   const menu = await list(fetchFn);
-  return menu === null ? { ok: false } : done({ kind: 'menu', list: menu });
+  return menu === null ? { ok: false } : done({ kind: 'menu', shownId, list: menu });
 }
