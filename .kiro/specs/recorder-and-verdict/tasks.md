@@ -340,7 +340,7 @@
   - Then print them from `runInit`, and replace the old line "view a session with: telltale open".
   - **Done when:** `go test ./...` passes.
 
-- [ ] 60. `telltale init` when the hook file exists (first run, R2)
+- [x] 60. `telltale init` when the hook file exists (first run, R2)
   - Tests first: a second init exits 1 as before, leaves the hook file alone, prints nothing on stdout, and prints on stderr that Tell-Tale is already set up in this folder, that `telltale init --force` rewrites the hook file, and the same three next steps.
   - Then change the refusal in `runInit`.
   - **Done when:** `go test ./...` passes.

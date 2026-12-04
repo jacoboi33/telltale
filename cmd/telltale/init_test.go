@@ -243,6 +243,32 @@ func TestInitNamesOnlyKiroCLI(t *testing.T) {
 	}
 }
 
+// A second init says the folder is set up, how to rewrite the hook file, and the same next steps.
+// The exit code stays 1 and the hook file is left alone.
+func TestInitWhenAlreadySetUpSaysSoAndShowsTheNextSteps(t *testing.T) {
+	root := t.TempDir()
+	if code, _, errs := initCmd(root); code != 0 {
+		t.Fatalf("first init: %d %q", code, errs)
+	}
+	hook := filepath.Join(root, ".kiro", "hooks", "telltale.json")
+	before, _ := os.ReadFile(hook)
+	code, out, errs := initCmd(root)
+	if code != 1 {
+		t.Fatalf("code=%d, want 1 as before", code)
+	}
+	if out != "" {
+		t.Errorf("stdout = %q, want empty (the refusal goes to stderr)", out)
+	}
+	for _, want := range []string{"already set up in this folder", "--force", "rewrites the hook file", wantNextSteps} {
+		if !strings.Contains(errs, want) {
+			t.Errorf("stderr lacks %q:\n%s", want, errs)
+		}
+	}
+	if after, _ := os.ReadFile(hook); string(after) != string(before) {
+		t.Errorf("hook file changed")
+	}
+}
+
 // Any line that already ignores the recordings directory is enough.
 func TestInitRecognisesEveryFormOfTheIgnoreLine(t *testing.T) {
 	for _, line := range []string{".telltale", ".telltale/", "/.telltale", "/.telltale/", ".telltale/*", "/.telltale/*", ".telltale/**", "  .telltale  "} {

@@ -107,7 +107,8 @@ func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 	rel := hookRel
 	hookPath := filepath.Join(projectDir, rel)
 	if _, err := os.Stat(hookPath); err == nil && !*force {
-		fmt.Fprintf(stderr, "telltale: %s already exists; use --force to overwrite it\n", rel)
+		fmt.Fprintf(stderr, "telltale: Tell-Tale is already set up in this folder (%s exists).\n"+
+			"Nothing was changed. `telltale init --force` rewrites the hook file.\n%s", rel, nextSteps)
 		return 1
 	}
 	if err := os.MkdirAll(filepath.Dir(hookPath), 0o755); err != nil {

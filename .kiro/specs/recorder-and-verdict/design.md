@@ -1045,3 +1045,7 @@ The first outside user ran `telltale init` and then `telltale verdict`, and got 
 
 On success `runInit` prints, on stdout: the `wrote ...` line it printed before; the "telltale is not on PATH" line when it wrote an absolute path (kept next to the line about the hook file); "Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before."; and the `nextSteps` block (`Next:` and three numbered lines: `kiro-cli chat`, `telltale verdict`, `telltale open`). The old line "view a session with: telltale open" is gone. Only Kiro CLI was measured (steering), so no other agent is named. Exit code 0.
 
+### 60. Init when the hook file exists (task 60)
+
+The refusal keeps its exit code (1) and its channel (stderr), and still writes nothing. It now reads: "telltale: Tell-Tale is already set up in this folder (.kiro/hooks/telltale.json exists)." then "Nothing was changed. `telltale init --force` rewrites the hook file." then the same `nextSteps` block as task 59. Stdout stays empty, so a script that reads stdout sees no difference.
+
