@@ -210,3 +210,11 @@ test('the box is styled and fits a phone: wrapped text, a target at least 32 px 
   assert.match(css, /\.next-prompt\s*\{[^}]*(?:pre-wrap|overflow-wrap:\s*anywhere|word-break)/);
   assert.match(css, /\.next-copy[^{]*\{[^}]*min-height:\s*(?:3[2-9]|4\d)px/);
 });
+
+test('the live line is shown when the page is live, through the state the page keeps', () => {
+  const live = verdictModel(sessionOf(sampleFile('untested')), null, { live: true });
+  const still = verdictModel(sessionOf(sampleFile('untested')), null, { live: false });
+  assert.match(live.cards[0].next.note, /Paste this into Kiro\. This page updates when Kiro acts\.$/);
+  assert.doesNotMatch(still.cards[0].next.note, /updates/);
+  assert.match(read('../js/verdict.js'), /live: state\.live === true/);
+});

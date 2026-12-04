@@ -5,6 +5,7 @@ import { h } from './dom.js';
 import { stepperModel, guardPlan } from './story.js';
 import { testOutcome, isEditChange, isCommandChange, isChange } from './outcome.js';
 import { nextStep, NEXT_TITLE } from './next.js';
+import { isSameShown } from './sessions.js';
 
 export const VERDICT_PHRASES = {
   VERIFIED: 'the heart is at rest',
@@ -525,7 +526,9 @@ export function render(state, { hostname = '' } = {}) {
     root.replaceChildren();
     return;
   }
-  if (opened.session !== session) Object.assign(opened, { session, others: false, evidence: new Set(), clamps: new Set() });
+  // What the person opened stays while the page follows the same session; another session starts closed.
+  if (!isSameShown(opened.session, session)) Object.assign(opened, { session, others: false, evidence: new Set(), clamps: new Set() });
+  opened.session = session;
   const m = verdictModel(session, state.activeFindingIndex, { live: state.live === true });
   const selection = state.selection ?? null;
   const main = h('div', 'band-main');

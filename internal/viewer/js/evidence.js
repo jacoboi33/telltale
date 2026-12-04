@@ -6,6 +6,7 @@ import { controls } from './nav.js';
 import { KEY_LEGEND } from './keyboard.js';
 import { findingMarks } from './verdict.js';
 import { nearestScroll } from './scroll.js';
+import { isSameShown } from './sessions.js';
 
 /** Text for the polite live region: step number, type and outcome. */
 export function announcement(step) {
@@ -109,7 +110,7 @@ export function render(state) {
   const list = h('ol', 'evidence-list');
   session.steps.forEach((s, i) => list.append(rowItem(s, i, state.selection === i, marks.get(i) ?? null, session.export.session?.cwd)));
   const focusedAction = root.contains(document.activeElement) ? document.activeElement.dataset?.action : undefined;
-  const sameSession = lastSession === session;
+  const sameSession = isSameShown(lastSession, session);
   const before = root.querySelector('.evidence-list')?.scrollTop ?? 0;
   root.replaceChildren(controlBar(session.steps, state.selection), h('p', 'key-hint', KEY_HINT), list);
   if (focusedAction) {

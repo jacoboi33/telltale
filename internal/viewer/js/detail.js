@@ -7,6 +7,7 @@ import { nextEditLink, nextRerunLink, guardNextLink } from './story.js';
 import { isMaskedFailure, isCommandChange, changedFiles, testOutcome, firstFailureLine } from './outcome.js';
 import { chipsFor, isExpected, namedFindings, titleFor } from './rows.js';
 import { h, chipsNode } from './dom.js';
+import { isSameShown } from './sessions.js';
 
 export const UNAVAILABLE = 'unavailable';
 const CACHE_LABEL = "from Go's test cache";
@@ -449,7 +450,7 @@ export function render(state) {
   frag.append(recordDetails(m));
   root.replaceChildren(frag);
   // The panel is a scroll box: another step starts at the top, and a test run's output opens at its end.
-  if (state.selection !== shownStep || session !== shownSession) root.scrollTop = 0;
+  if (state.selection !== shownStep || !isSameShown(shownSession, session)) root.scrollTop = 0;
   shownStep = state.selection;
   shownSession = session;
   for (const pre of root.querySelectorAll('[data-open-at-end]')) pre.scrollTop = pre.scrollHeight;

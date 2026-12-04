@@ -119,8 +119,17 @@ test('"No session loaded" keeps its words for a page with no server and no sampl
 
 test('the state starts without waiting, and the picker and app say which empty page to draw', () => {
   assert.equal(createState().waiting, false);
-  assert.match(read('js/picker.js'), /state\.waiting\s*\?\s*renderWaiting\(notice\)\s*:\s*renderNoSession\(notice\)/);
+  assert.match(read('js/picker.js'), /state\.waiting\s*\?\s*renderWaiting\(notice, markFor\(state\.liveStatus\)\)\s*:\s*renderNoSession\(notice\)/);
   const app = read('js/app.js');
   assert.match(app, /state\.waiting = result\.waiting === true/);
   assert.match(app, /document\.body\.dataset\.mode = localMode/);
+});
+
+test('the waiting page carries the live mark while the page polls, as text', () => {
+  globalThis.document = fakeDocument();
+  const root = globalThis.document.createElement('div');
+  renderWaiting(root, '● LIVE');
+  assert.deepEqual(root.children.map((c) => [c.tag, c.className, c.textContent]), [['h2', '', WAITING.title], ['p', '', WAITING.instructions], ['p', 'live-mark', '● LIVE']]);
+  renderWaiting(root, null);
+  assert.equal(root.children.length, 2);
 });

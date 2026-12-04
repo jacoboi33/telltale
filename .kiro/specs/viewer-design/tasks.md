@@ -353,6 +353,11 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
   - Then add `js/live.js`, `js/poller.js`, `js/follow.js` and the two functions of `js/latest.js`.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 58. The page follows the session it shows (live, V4)
+  - Tests first: `livepage.test.mjs` (no polling on the static demo, an opened file, a sample or a page with no server; polling on a project session and while waiting; stopping when a file is opened; nothing back when nothing changed; a reload from the export's own event count; the first event while waiting; a failed check is `lost` with a backoff; a choice by hand wins; a hidden tab asks nothing); `isSameShown`; the monitor mark and a strip that keeps its scroll; the waiting mark; wiring checks in `livewiring.test.mjs` (sync before the draw, one request counter, visibility, put-back of the window, announcements, no error box); `scroll.test.mjs` names the one new scroll.
+  - Then add `js/livepage.js`, `isSameShown`, `state.liveStatus`, and wire `app.js`, `trace.js`, `evidence.js`, `detail.js`, `verdict.js`, `picker.js` and `errors.js`; look at it in headless Chrome against a real `telltale open`.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sortSessions, mergeSessions, switchSample, sessionOptions, sampleChoice, showSessionSwitch } from '../js/sessions.js';
+import { sortSessions, mergeSessions, switchSample, sessionOptions, sampleChoice, showSessionSwitch, isSameShown } from '../js/sessions.js';
 import { loadFiles, loadSample } from '../js/loader.js';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -215,4 +215,22 @@ test('switching the sample keeps the files the visitor opened, and then the swit
 test('the Session switch needs more than one session in the loaded source', () => {
   // The picker renders it from showSessionSwitch(state.sessions) alone.
   assert.equal(showSessionSwitch([sess('a', '2026-01-01T00:00:00Z', { isSample: true })]), false);
+});
+
+// A session loaded again while the page follows it is a new object that says which one it replaces.
+// The parts of the page that keep a scroll position or an opened box for "the same session" ask this.
+test('isSameShown: the same object, or the object that replaced it, and nothing else', () => {
+  const a = { export: {} };
+  const b = { export: {}, replaces: a };
+  const c = { export: {}, replaces: b };
+  assert.equal(isSameShown(a, a), true);
+  assert.equal(isSameShown(a, b), true);
+  assert.equal(isSameShown(b, c), true);
+  assert.equal(isSameShown(a, c), false, 'two loads apart: the part that drew a has not seen b');
+  assert.equal(isSameShown(b, a), false);
+  assert.equal(isSameShown({ export: {} }, { export: {} }), false, 'two sessions with the same content are two sessions');
+  assert.equal(isSameShown(null, a), false);
+  assert.equal(isSameShown(null, null), false);
+  assert.equal(isSameShown(a, null), false);
+  assert.equal(isSameShown(undefined, { export: {} }), false);
 });

@@ -99,6 +99,7 @@ test('state module exports a fresh state with the design shape', async () => {
     activeFindingIndex: null,
     loading: false,
     live: false,
+    liveStatus: null,
     waiting: false,
     error: null,
   });

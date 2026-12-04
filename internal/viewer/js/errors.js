@@ -94,12 +94,18 @@ export function guarded(fn, onError) {
   };
 }
 
-// The empty page of `telltale open` before the first event.
-export function renderWaiting(root) {
+// The empty page of `telltale open` before the first event. `mark` is the live mark, or null.
+export function renderWaiting(root, mark = null) {
   root.replaceChildren();
   const h = document.createElement('h2');
   h.textContent = WAITING.title;
   const p = document.createElement('p');
   p.textContent = WAITING.instructions;
   root.append(h, p);
+  if (mark !== null) {
+    const m = document.createElement('p');
+    m.className = 'live-mark';
+    m.textContent = mark;
+    root.append(m);
+  }
 }

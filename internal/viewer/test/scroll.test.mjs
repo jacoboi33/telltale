@@ -32,21 +32,28 @@ test('nearestScroll never goes below 0 and ignores an empty view', () => {
 const jsDir = fileURLToPath(new URL('../js/', import.meta.url));
 const sources = readdirSync(jsDir).filter((f) => f.endsWith('.js')).map((f) => [f, readFileSync(jsDir + f, 'utf8')]);
 
-// The page never scrolls on its own, with one exception: the guided tour. A tour step scrolls the part
-// it is about into view (tourview.js), and Finish returns to the top of the page (app.js, loadFinal). The
-// exceptions are named here so that no other script gains them.
+// The page never scrolls on its own, with two exceptions. The guided tour: a step scrolls the part it is
+// about into view (tourview.js), and Finish returns to the top of the page (app.js, loadFinal). And the
+// page that follows a session: after it redraws, it puts the window back where the person had it, so a
+// redraw never makes it jump (app.js, applyOutcome). The exceptions are named here so that no other
+// script gains them.
 const SCROLLS = /scrollIntoView|\.scrollTo\s*\(|\.scrollBy\s*\(|window\s*\.\s*scroll|\bscroll(?:To|By)\s*\(|location\.hash\s*=/;
 const TOUR_SCROLLS = {
   'tourview.js': /first\.scrollIntoView\(\{ block: 'nearest', behavior: less \? 'auto' : 'smooth' \}\)/g,
   'app.js': /window\.scrollTo\(0, 0\)/g,
 };
+const LIVE_RESTORE = /window\.scrollTo\(scroll\.x, scroll\.y\)/g;
 
-test('no script scrolls the window, except the two scrolls of the guided tour', () => {
+test('no script scrolls the window, except the two scrolls of the guided tour and the put-back after a live redraw', () => {
   for (const [file, text] of sources) {
     let code = text.replace(/\/\/.*$/gm, '');
     if (TOUR_SCROLLS[file]) {
       assert.equal((code.match(TOUR_SCROLLS[file]) ?? []).length, 1, `${file}: the tour's one scroll`);
       code = code.replace(TOUR_SCROLLS[file], '');
+    }
+    if (file === 'app.js') {
+      assert.equal((code.match(LIVE_RESTORE) ?? []).length, 1, 'app.js: the one put-back after a live redraw');
+      code = code.replace(LIVE_RESTORE, '');
     }
     assert.doesNotMatch(code, SCROLLS, file);
   }

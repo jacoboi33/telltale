@@ -94,3 +94,11 @@ export function projectSessionChoice(list, activeId) {
   });
   return { options, selected: options.some((o) => o.value === activeId) ? activeId : null };
 }
+
+/**
+ * True when `session` is what `last` showed: the same object, or the one that replaced it when the page
+ * loaded the same session again (`replaces`). Scroll positions and opened boxes are kept for it.
+ */
+export function isSameShown(last, session) {
+  return last !== null && last !== undefined && session !== null && session !== undefined && (last === session || session.replaces === last);
+}

@@ -5,6 +5,8 @@ import { beatFor, tailFor, traceLabel } from './beats.js';
 import { assemble, layoutFor, scrollLeftFor, PLOT_HEIGHT, SLOT_WIDTH } from './ecg.js';
 import { formatClock } from './format.js';
 import { prefersLessMotion } from './link.js';
+import { isSameShown } from './sessions.js';
+import { markFor } from './live.js';
 import { overviewModel, needsOverview, bracketFor, scrollForFraction, firstStepAt, scrollForStep, sliderMove, sliderValue, OVERVIEW_HEIGHT } from './overview.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -214,7 +216,9 @@ function build(session, verdictLabel, draw) {
 
   const head = htmlEl('div', 'monitor-head');
   const clock = formatClock(session.export.session?.first_seen);
-  head.append(htmlEl('span', 'rec', `● REC ${clock ?? 'unavailable'}`), htmlEl('span', 'monitor-count', `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`));
+  // The mark's text and class are set in update(): "● LIVE" while the page follows the session.
+  const rec = htmlEl('span', 'rec');
+  head.append(rec, htmlEl('span', 'monitor-count', `${steps.length} ${steps.length === 1 ? 'step' : 'steps'}`));
 
   const strip = htmlEl('div', steps.length + 4 > LONG_STRIP ? 'strip strip--long' : 'strip');
   const group = htmlEl('div', 'slots');
@@ -227,7 +231,7 @@ function build(session, verdictLabel, draw) {
   group.append(tailCell);
 
   const scroller = htmlEl('div', 'monitor-scroll');
-  current = { session, verdictLabel, steps, beats, slots, scroller, strip, svg: null, layout: null, overview: buildOverview(), overviewWidth: 0, bracket: null };
+  current = { session, verdictLabel, clock, rec, steps, beats, slots, scroller, strip, svg: null, layout: null, overview: buildOverview(), overviewWidth: 0, bracket: null };
   scroller.addEventListener('scroll', refreshOverview);
   strip.append(group);
   scroller.append(strip);
@@ -240,7 +244,15 @@ function build(session, verdictLabel, draw) {
   return scroller;
 }
 
+// The monitor's first mark: the time the session started, or "● LIVE" while the page follows it.
+function updateMark(status) {
+  const mark = markFor(status);
+  current.rec.textContent = mark ?? `● REC ${current.clock ?? 'unavailable'}`;
+  current.rec.className = `rec${status === 'live' && mark ? ' rec--live' : status === 'lost' && mark ? ' rec--lost' : ''}`;
+}
+
 function update(state) {
+  updateMark(state.liveStatus);
   const flags = flagsFor(current.session, state.activeFindingIndex);
   current.slots.forEach((b, i) => {
     b.setAttribute('aria-pressed', state.selection === i ? 'true' : 'false');
@@ -290,11 +302,15 @@ export function render(state) {
   }
   const verdictLabel = session.export.verdict.verdict;
   if (!current || current.session !== session || current.verdictLabel !== verdictLabel) {
-    const draw = !reducedMotion() && drawnSession !== session;
+    // The same session loaded again (the page follows it): no new reveal, and the strip stays where the person left it.
+    const again = current !== null && isSameShown(current.session, session);
+    const left = again ? current.scroller.scrollLeft : 0;
+    const draw = !reducedMotion() && !again && drawnSession !== session;
     drawnSession = session;
     const scroller = build(session, verdictLabel, draw);
     watchSize(scroller);
-    lastScrolled = null;
+    if (again) scroller.scrollLeft = left;
+    else lastScrolled = null;
   }
   update(state);
 

@@ -4,6 +4,8 @@ import { createState } from './state.js';
 import { loadInitial, loadFiles, loadSample, loadProjectSessions, loadServerSession, isStaticMode } from './loader.js';
 import { mergeSessions, switchSample } from './sessions.js';
 import { createLatest } from './latest.js';
+import { createLivePage } from './livepage.js';
+import { selectionAfter, verdictAnnouncement, patchListing } from './live.js';
 import * as picker from './picker.js';
 import * as trace from './trace.js';
 import * as detail from './detail.js';
@@ -19,6 +21,7 @@ import { renderErrors, renderSourceNote, clearStartNote, guarded, renderFailure 
 import { parseLink, stepIndex, sampleName, linkUpdate } from './link.js';
 
 const state = createState();
+let announced = null;
 let localMode = false;
 
 export function getState() {
@@ -30,14 +33,17 @@ export function isLocalMode() {
 }
 
 // With `replaceSample` the one session is a sample that takes the place of the loaded sample.
+function prepare(s) {
+  const { steps, ignoredPairings } = foldSteps(s.export.events, s.export.pairings);
+  s.steps = steps;
+  s.ignoredPairings = ignoredPairings;
+  s.evidence = evidenceIndex(steps);
+  return s;
+}
+
 export function addSessions(sessions, replaceSample = false) {
   if (sessions.length === 0) return;
-  for (const s of sessions) {
-    const { steps, ignoredPairings } = foldSteps(s.export.events, s.export.pairings);
-    s.steps = steps;
-    s.ignoredPairings = ignoredPairings;
-    s.evidence = evidenceIndex(steps);
-  }
+  sessions.forEach(prepare);
   const merged = replaceSample ? switchSample(state.sessions, sessions[0]) : mergeSessions(state.sessions, sessions);
   state.sessions = merged.sessions;
   setActiveSession(merged.activeIndex);
@@ -205,7 +211,56 @@ function showFailure(err) {
 
 const render = guarded(renderAll, showFailure);
 
+// The page follows the session while `telltale open` serves it (js/livepage.js). It is built in start(),
+// once the page knows whether it is a static copy.
+let live = null;
+
+// Where the window is scrolled to.
+function pageScroll() {
+  const { scrollX, scrollY } = window;
+  return { x: scrollX, y: scrollY };
+}
+
+// What a check found. It is applied in one go, with no await between the check's last request and here,
+// so a session picked by hand cannot slip in between.
+function applyOutcome(outcome) {
+  const before = state.sessions[state.activeSessionIndex] ?? null;
+  const scroll = pageScroll();
+  const label = before?.export?.verdict?.verdict;
+  let shown = before;
+  if (outcome.kind === 'menu') {
+    state.projectSessions = outcome.list;
+  } else if (outcome.kind === 'reload') {
+    const next = prepare(outcome.session);
+    next.replaces = before;
+    const sameFinding = before.export.verdict.findings?.[state.activeFindingIndex]?.rule_id === next.export.verdict.findings?.[state.activeFindingIndex]?.rule_id;
+    state.selection = selectionAfter(before.steps, state.selection, next.steps);
+    if (!sameFinding) state.activeFindingIndex = null;
+    state.sessions[state.activeSessionIndex] = next;
+    state.projectSessions = outcome.list ?? patchListing(state.projectSessions, next);
+    shown = next;
+  } else if (outcome.kind === 'switch') {
+    const next = prepare(outcome.session);
+    state.sessions = state.sessions.filter((s) => !s.fromServer);
+    addSessions([next]);
+    state.waiting = false;
+    state.selection = next.steps.length > 0 ? next.steps.length - 1 : null; // following: stay on the newest step
+    state.activeFindingIndex = null;
+    if (outcome.list) state.projectSessions = outcome.list;
+    shown = next;
+  }
+  // The step the page follows to is not announced; a change of verdict is, once.
+  announced = state.selection;
+  render();
+  const said = outcome.kind === 'menu' ? null : verdictAnnouncement(label, shown?.export?.verdict?.verdict);
+  if (said !== null) el('announce').textContent = said;
+  const now = pageScroll();
+  if (now.x !== scroll.x || now.y !== scroll.y) window.scrollTo(scroll.x, scroll.y);
+}
+
 function renderAll() {
+  // Start or stop following before anything is drawn, so the box and the mark are right in this render.
+  live?.sync();
   // The first render ends the loading line (js/boot.js shows a failure note if this never runs).
   const loading = document.getElementById('loading');
   if (loading) loading.hidden = true;
@@ -235,7 +290,6 @@ function syncLink() {
   if (next !== null) history.replaceState(null, '', location.pathname + next);
 }
 
-let announced = null;
 
 function announceSelection() {
   if (state.selection === announced) return;
@@ -267,6 +321,21 @@ async function start() {
   detail.mount(el('detail'), { onSelect: select, onFinding: selectFinding });
   state.loading = true;
   const staticMode = isStaticMode(document);
+  live = createLivePage({
+    state,
+    context: () => ({ staticMode, localMode, waiting: state.waiting }),
+    fetchFn: (u) => fetch(u),
+    latest: latestChoice,
+    isHidden: () => document.visibilityState === 'hidden',
+    setTimer: (fn, ms) => setTimeout(fn, ms),
+    clearTimer: (id) => clearTimeout(id),
+    onStatus: () => {
+      trace.render(state);
+      picker.render(state);
+    },
+    onOutcome: guarded(applyOutcome, showFailure),
+  });
+  document.addEventListener('visibilitychange', () => live.visibilityChanged());
   const link = parseLink(location.search, location.hash);
   if (link.motionOff) document.documentElement.setAttribute('data-motion', 'off');
   const result = await loadInitial((u) => fetch(u), (t) => {

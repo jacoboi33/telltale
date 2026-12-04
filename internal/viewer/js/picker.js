@@ -5,6 +5,7 @@
 import { sessionOptions, sampleChoice, showSessionSwitch, projectSessionChoice } from './sessions.js';
 import { renderNoSession, renderWaiting } from './errors.js';
 import { canTour } from './tour.js';
+import { markFor } from './live.js';
 
 let parts = null;
 let handlers = { onFiles: () => {}, onSession: () => {}, onSample: () => {}, onProjectSession: () => {}, onTour: () => {} };
@@ -128,7 +129,7 @@ export function render(state) {
   const { notice, session, sample, project, tour } = parts;
   tour.hidden = !canTour(state.samples);
 
-  if (state.sessions.length === 0) state.waiting ? renderWaiting(notice) : renderNoSession(notice);
+  if (state.sessions.length === 0) state.waiting ? renderWaiting(notice, markFor(state.liveStatus)) : renderNoSession(notice);
   else notice.replaceChildren();
 
   // Requirement 16.2: hidden unless more than one session is loaded.

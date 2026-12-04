@@ -228,3 +228,47 @@ test('trace.js writes no inline style', () => {
   const src = readFileSync(fileURLToPath(new URL('../js/trace.js', import.meta.url)), 'utf8');
   assert.doesNotMatch(src, /\bstyle\s*=|\.style\b|innerHTML/);
 });
+
+// ---- The live mark (viewer-design task 58) ----
+
+const recText = (root) => root.find((n) => n.classes.has('rec'))[0];
+
+test('the monitor header shows the REC clock, "● LIVE" while the page follows the session, and the lost mark', () => {
+  const session = makeSession();
+  const { root } = setup();
+  render(state(session));
+  assert.match(recText(root).textContent, /^● REC /);
+  render({ ...state(session), liveStatus: 'live' });
+  assert.equal(recText(root).textContent, '● LIVE');
+  assert.ok(recText(root).classes.has('rec--live'));
+  render({ ...state(session), liveStatus: 'lost' });
+  assert.equal(recText(root).textContent, '● connection lost, retrying');
+  assert.ok(recText(root).classes.has('rec--lost') && !recText(root).classes.has('rec--live'));
+  render({ ...state(session), liveStatus: null });
+  assert.match(recText(root).textContent, /^● REC /);
+  assert.ok(recText(root).classes.has('rec') && !recText(root).classes.has('rec--live') && !recText(root).classes.has('rec--lost'));
+});
+
+test('changing the mark does not rebuild the strip', () => {
+  const session = makeSession();
+  const { root } = setup();
+  render(state(session));
+  const slot = root.find((n) => n.classes.has('slot'))[0];
+  render({ ...state(session), liveStatus: 'live' });
+  assert.equal(root.find((n) => n.classes.has('slot'))[0], slot);
+});
+
+test('a session loaded again keeps the strip where the person scrolled it; another session starts at the left', () => {
+  const session = makeSession();
+  const { root } = setup();
+  render(state(session, 1));
+  const scroller = () => root.find((n) => n.classes.has('monitor-scroll'))[0];
+  scroller().scrollLeft = 300;
+  const again = sessionOf(structuredClone(loadSample()));
+  again.replaces = session;
+  render(state(again, 1));
+  assert.equal(scroller().scrollLeft, 300, 'the same selection and the same session: nothing moves');
+  const other = sessionOf(structuredClone(loadSample()));
+  render(state(other));
+  assert.equal(scroller().scrollLeft, 0);
+});
