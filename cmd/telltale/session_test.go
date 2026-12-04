@@ -16,7 +16,7 @@ func TestSessionsCommandAndHandlerShareOneListing(t *testing.T) {
 	if cli != web {
 		t.Errorf("the two listings differ:\ncli: %s\nweb: %s", cli, web)
 	}
-	for _, member := range []string{`"session_id"`, `"start_time"`, `"first_seen"`, `"last_seen"`, `"event_count"`, `"verdict"`, `"project_name"`} {
+	for _, member := range []string{`"session_id"`, `"start_time"`, `"first_seen"`, `"last_seen"`, `"event_count"`, `"steps"`, `"verdict"`, `"project_name"`} {
 		if !strings.Contains(cli, member) {
 			t.Errorf("listing lacks %s: %s", member, cli)
 		}

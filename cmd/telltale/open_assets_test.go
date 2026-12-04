@@ -90,6 +90,7 @@ type wireSession struct {
 	FirstSeen   string  `json:"first_seen"`
 	LastSeen    string  `json:"last_seen"`
 	EventCount  int     `json:"event_count"`
+	Steps       int     `json:"steps"`
 	Verdict     string  `json:"verdict"`
 	ProjectName *string `json:"project_name"`
 }

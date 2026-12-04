@@ -78,7 +78,7 @@ ok "second stop-guard silent, exit 0"
 # 6. sessions lists the one session with its verdict
 expect_exit 0 "$bin" sessions
 [ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" -eq 1 ] || fail "sessions did not print one line: $out"
-case "$out" in *sess_5e7667f9-00cc-406a-9ba9-010ac00705cf*UNVERIFIED*) ;; *) fail "sessions line is wrong: $out" ;; esac
+case "$out" in *sess_5e7667f9-00cc-406a-9ba9-010ac00705cf*" steps  UNVERIFIED"*) ;; *) fail "sessions line is wrong: $out" ;; esac
 ok "sessions: $out"
 
 # 7. sanitized export has the guard event and its message

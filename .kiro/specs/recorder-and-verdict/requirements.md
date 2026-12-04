@@ -115,7 +115,7 @@ Tell-Tale is a local-first flight recorder for Kiro agent sessions. This spec co
 
 **Acceptance criteria:**
 
-39. `telltale sessions` prints one line per session in descending order of start time: `session_id  start_time  event_count  verdict`.
+39. `telltale sessions` prints one line per session in descending order of start time: `session_id  start_time  N steps  verdict`, where N is the number of steps as the export counts them (amended by task 58; it was the event count). `--json` also carries `event_count` and `steps`.
 40. `verdict` in the listing is computed on demand from stored events using the same rules as REQ-3; it is one of `VERIFIED`, `NO_CHANGES`, `UNVERIFIED`, or `UNKNOWN` (if the session has no events).
 41. With `--json`, the command outputs a JSON array of objects with the same fields.
 

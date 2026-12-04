@@ -72,10 +72,10 @@ This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C.
 
 ```
 $ telltale sessions
-sess_5e7667f9-00cc-406a-9ba9-010ac00705cf  2026-12-03T07:37:31.191651Z  8  UNVERIFIED
+sess_5e7667f9-00cc-406a-9ba9-010ac00705cf  2026-12-04T01:01:37.665242Z  8 steps  UNVERIFIED
 ```
 
-Each line is the session id, the time of its first event (UTC), the number of events and the verdict, newest first. `--json` prints an array.
+Each line is the session id, the time of its first event (UTC), the number of steps and the verdict, newest first. The steps are counted as the export counts them (a before/after pair is one step), so the number matches the one the viewer shows. `--json` prints an array; each entry has `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count` (events recorded), `steps`, `verdict` and `project_name`.
 
 **6. Export a session to share.**
 

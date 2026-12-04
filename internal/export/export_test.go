@@ -603,3 +603,13 @@ func TestSanitizeRedactsAPayloadThatIsNotJSON(t *testing.T) {
 		t.Errorf("redactions = %d, want 2", n)
 	}
 }
+
+func TestStepCountIsTheNumberOfDistinctSteps(t *testing.T) {
+	e := export.Export{Events: []export.ExportEvent{{Step: 1}, {Step: 2}, {Step: 2}, {Step: 3}, {Step: 3}}}
+	if got := e.StepCount(); got != 3 {
+		t.Errorf("StepCount = %d, want 3", got)
+	}
+	if got := (export.Export{}).StepCount(); got != 0 {
+		t.Errorf("StepCount of no events = %d, want 0", got)
+	}
+}

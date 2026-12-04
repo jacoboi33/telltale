@@ -188,3 +188,14 @@ func outcomePtr(o norm.Outcome) *string {
 	s := string(o)
 	return &s
 }
+
+// StepCount is the number of steps of the session: the distinct `step` values of its events. A
+// paired before/after counts once, and a permission request counts with the step it belongs to.
+// The session listing uses it, so the menu and the page count the same thing.
+func (e Export) StepCount() int {
+	seen := make(map[int]struct{}, len(e.Events))
+	for _, ev := range e.Events {
+		seen[ev.Step] = struct{}{}
+	}
+	return len(seen)
+}

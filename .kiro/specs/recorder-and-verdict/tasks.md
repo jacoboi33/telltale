@@ -330,6 +330,11 @@
   - Then remove `internal/guard/` and say that the stop guard is `cmd/telltale/stopguard.go`, with the warned state in `internal/store`.
   - **Done when:** `go test ./...` passes.
 
+- [x] 58. The session listing counts steps (G12)
+  - Tests first: for three recorded fixture sessions (permission events in all, a guard event in one) the listing's `steps` equals the number of distinct `step` values in that session's export, and is smaller than `event_count`; `telltale sessions` prints `N steps` (`1 step` for one); `sessions --json` and `/sessions.json` carry `steps` and still carry `event_count`; `Export.StepCount` counts distinct steps.
+  - Then add `Export.StepCount`, the `steps` member of `sessionListing` taken from it, the text output and the README, and say in design.md which members exist.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -411,7 +416,8 @@
       "description": "Eighth round (a long real session): labels (40), then the check rule (41, needs 40), one finding per rule (42), short summary and output (43, needs 41 and 42), scale (44, needs 41)"
     },
     { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" },
-    { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" }
+    { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" },
+    { "id": 18, "tasks": ["58"], "description": "Session list counts: the listing's steps member (viewer-design task 50 reads it)" }
   ]
 }
 ```

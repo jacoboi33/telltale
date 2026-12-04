@@ -88,13 +88,15 @@ const verdictUnknown = "UNKNOWN"
 
 // sessionListing is one session in `telltale sessions --json` and in /sessions.json: the same type, so
 // the two cannot differ. start_time is the time of the first event with microseconds; first_seen
-// and last_seen are the export's own members.
+// and last_seen are the export's own members. event_count is the number of recorded events; steps is
+// the number of steps the export gives the session (export.Export.StepCount), the count the page shows.
 type sessionListing struct {
 	SessionID   string    `json:"session_id"`
 	StartTime   string    `json:"start_time"`
 	FirstSeen   time.Time `json:"first_seen"`
 	LastSeen    time.Time `json:"last_seen"`
 	EventCount  int       `json:"event_count"`
+	Steps       int       `json:"steps"`
 	Verdict     string    `json:"verdict"`
 	ProjectName *string   `json:"project_name"`
 }
@@ -120,7 +122,8 @@ func listSessions(projectDir string) ([]sessionListing, error) {
 		if err != nil {
 			return nil, err
 		}
-		s := export.BuildExport(l.row, l.events, l.pairings, l.verdict).Session
+		exp := export.BuildExport(l.row, l.events, l.pairings, l.verdict)
+		s := exp.Session
 		label := verdictUnknown
 		if r.EventCount > 0 {
 			label = string(l.verdict.Label)
@@ -131,6 +134,7 @@ func listSessions(projectDir string) ([]sessionListing, error) {
 			FirstSeen:   s.FirstSeen,
 			LastSeen:    s.LastSeen,
 			EventCount:  r.EventCount,
+			Steps:       exp.StepCount(),
 			Verdict:     label,
 			ProjectName: s.ProjectName,
 		})

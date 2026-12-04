@@ -1024,3 +1024,16 @@ Four of the five missing tests were missing: the export into a missing directory
 ### 56. Structure steering (task 56)
 
 `.kiro/steering/structure.md` listed six packages and the code has eight. It now names `internal/norm/` (stored events to steps: kind, label, test outcome, pairing) and `internal/tree/` (the only code that runs git: working-tree snapshots and their differences). The file also lists `internal/guard/`, which does not exist: the guard lives in `cmd/telltale/stopguard.go`. That line is left as it is because it was not in the review.
+
+## Amendments (2026-12-03, session list counts)
+
+### 58. Steps in the session listing (task 58)
+
+The viewer's Session menu said "29 steps" for a session whose page said "17 steps", and `telltale sessions` printed the same event count as a bare number. The listing counted recorded events and called them steps. Task 32 said so ("N steps is the listing's `event_count`") and accepted the gap. That sentence no longer holds.
+
+`sessionListing` (one type for `telltale sessions --json` and `/sessions.json`) has these members: `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count`, `steps`, `verdict`, `project_name`. `event_count` keeps its name: it is the number of recorded events, which is what the name says, and it is also the export's `session.event_count`, so nothing was renamed. `steps` is new: the number of distinct `step` values of the session's export. It is computed by `export.Export.StepCount` on the export `listSessions` already builds with `export.BuildExport`, so the listing and the export cannot count differently. A guard event and permission events are in that count by the export's own rule (a permission request takes the step of its tool call; the guard event is a step of its own).
+
+`telltale sessions` prints `session_id  start_time  N steps  verdict` (`1 step` for one), so the number cannot be taken for an event count. Requirement 39 says the same.
+
+Tests: a listing of each of three recorded fixture sessions (permission events in all, a guard event in one) has `steps` equal to the distinct `step` values in `telltale export` for that session and `event_count` greater than it; the text line carries "N steps"; `export.StepCount` is tested on its own. `scripts/smoke.sh` checks that the line from a real run ends in "steps  UNVERIFIED".
+
