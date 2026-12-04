@@ -335,6 +335,26 @@
   - Then add `Export.StepCount`, the `steps` member of `sessionListing` taken from it, the text output and the README, and say in design.md which members exist.
   - **Done when:** `go test ./...` passes.
 
+- [x] 59. `telltale init` says recording starts now (first run, R1)
+  - Tests first: after a successful init the stdout is, in order, what it wrote (`wrote .kiro/hooks/telltale.json`, with ` and updated .gitignore` only when it did), the absolute-path line when there is one, "Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.", and the three next steps (`kiro-cli chat`, `telltale verdict`, `telltale open`); it names no other agent.
+  - Then print them from `runInit`, and replace the old line "view a session with: telltale open".
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 60. `telltale init` when the hook file exists (first run, R2)
+  - Tests first: a second init exits 1 as before, leaves the hook file alone, prints nothing on stdout, and prints on stderr that Tell-Tale is already set up in this folder, that `telltale init --force` rewrites the hook file, and the same three next steps.
+  - Then change the refusal in `runInit`.
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 61. Nothing recorded yet: two messages (first run, R3)
+  - Tests first: with no database, `verdict`, `open`, `sessions` and `export` print "telltale: not set up in <dir>. Run: telltale init" when the folder has no hook file, and "telltale: nothing recorded yet in <dir>. ..." when it has one; neither message contains the database path. A database that exists with no sessions gets the second message. A database that exists and cannot be read still names its path. Exit codes are those of today: 1 for `verdict`, `open` and `export`, 0 for `sessions`. `verdict --json` and `export` print nothing on stdout, `sessions --json` prints `[]`; the message is on stderr in every case.
+  - Then add `errNothingRecorded`, use it in `openProject` and `selectSession`, and print the message from `runSessions`.
+  - **Done when:** `go test ./...` passes.
+
+- [ ] 62. README "Use it" in the order the product works (first run, R4)
+  - Tests first: the README's "Use it" section names `telltale init`, then a Kiro session (`kiro-cli chat`), then `telltale verdict` and `telltale open`, in that order; it says once that Tell-Tale records from init onward and cannot import earlier sessions; the init output and the verdict output it shows are the real output of the binary run on this machine; it does not contain "Open export".
+  - Then rewrite the section from a real run, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -417,7 +437,9 @@
     },
     { "id": 16, "tasks": ["45"], "description": "Ninth round: dates" },
     { "id": 17, "tasks": ["46", "47", "48", "49", "50", "51", "52", "53", "54", "55", "56", "57"], "description": "Review round: independent of each other except 53 (listing and guard share one helper)" },
-    { "id": 18, "tasks": ["58"], "description": "Session list counts: the listing's steps member (viewer-design task 50 reads it)" }
+    { "id": 18, "tasks": ["58"], "description": "Session list counts: the listing's steps member (viewer-design task 50 reads it)" },
+    { "id": 19, "tasks": ["59", "60", "61"], "description": "First run: the words of init and of the empty state; 60 needs 59" },
+    { "id": 20, "tasks": ["62"], "description": "README; needs 59 and 61, and viewer-design task 51 for the button name" }
   ]
 }
 ```

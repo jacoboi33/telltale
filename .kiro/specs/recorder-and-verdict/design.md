@@ -1037,3 +1037,11 @@ The viewer's Session menu said "29 steps" for a session whose page said "17 step
 
 Tests: a listing of each of three recorded fixture sessions (permission events in all, a guard event in one) has `steps` equal to the distinct `step` values in `telltale export` for that session and `event_count` greater than it; the text line carries "N steps"; `export.StepCount` is tested on its own. `scripts/smoke.sh` checks that the line from a real run ends in "steps  UNVERIFIED".
 
+## Amendments (2026-12-03, first run)
+
+The first outside user ran `telltale init` and then `telltale verdict`, and got "no recordings found at <path>/.telltale/telltale.db". He had not started Kiro, because nothing said to. He believed Tell-Tale would import the project's earlier Kiro work. It does not: it records from the moment the hooks exist. The fault was in the words, so only words change here.
+
+### 59. What init says (task 59)
+
+On success `runInit` prints, on stdout: the `wrote ...` line it printed before; the "telltale is not on PATH" line when it wrote an absolute path (kept next to the line about the hook file); "Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before."; and the `nextSteps` block (`Next:` and three numbered lines: `kiro-cli chat`, `telltale verdict`, `telltale open`). The old line "view a session with: telltale open" is gone. Only Kiro CLI was measured (steering), so no other agent is named. Exit code 0.
+

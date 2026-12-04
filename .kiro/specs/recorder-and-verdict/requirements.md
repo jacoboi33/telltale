@@ -218,3 +218,12 @@ A test command's exit code can belong to another command: `go test ./... 2>&1 | 
 84. When no event of the session carries a snapshot (not a git work tree, git missing, or every capture timed out), the verdict has a finding `CHANGE_TRACKING_LIMITED` (severity `note`, evidence empty): "This project is not a git work tree, so only edits made with Kiro's edit tools are seen; files changed by shell commands are not." A note never changes the verdict.
 85. The export's `changed_files` and `test_outcome` members are added to schema version 1 (nothing shipped); `testdata/export/median-fix.export.json` and the schema structs carry them.
 86. `scripts/smoke.sh` replays `testdata/kiro-3.8.1/live-sed-fix.hooks.jsonl` (its `telltale_tree_state` members used as the test hook of AC 70) in a temporary directory, expects `VERIFIED` and the two outcomes and changed files above, and measures `record` time in a real git repository.
+
+### REQ-16: First run: what to do, and what is not there yet (2026-12-03, first run)
+
+**Acceptance criteria:**
+
+87. `telltale init`, on success, prints what it wrote, says that Tell-Tale records Kiro sessions in this folder from now on and cannot read sessions from before, and prints three next steps: `kiro-cli chat`, `telltale verdict`, `telltale open`. It names no other agent: only Kiro CLI was measured.
+88. `telltale init` when the hook file exists exits 1 as before and writes nothing. It says on stderr that Tell-Tale is already set up in this folder, that `--force` rewrites the hook file, and prints the same three next steps.
+89. `verdict`, `open`, `sessions` and `export`, when nothing is recorded, print "telltale: not set up in <dir>. Run: telltale init" if the folder has no hook file, and "telltale: nothing recorded yet in <dir>. Tell-Tale records Kiro sessions from now on; it cannot read earlier ones. Start Kiro in this folder (kiro-cli chat), ask for a change, then run this command again." if it has one. Neither message names the database path. A database that exists and cannot be read still does.
+90. The README's "Use it" section gives the order: init, a Kiro session, then verdict and open. It says once that recording starts at init, and its sample outputs are copied from a real run.

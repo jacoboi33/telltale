@@ -81,9 +81,21 @@ func hookCommand() (cmd, absolute string, err error) {
 
 const ignoreLine = ".telltale/"
 
+// hookRel is the hook file's path inside a project.
+var hookRel = filepath.Join(".kiro", "hooks", "telltale.json")
+
+// nextSteps says what to do after init. Only Kiro CLI was measured, so it names `kiro-cli chat` and no other agent.
+const nextSteps = `Next:
+  1. Start Kiro here and ask for a change:   kiro-cli chat
+  2. See the verdict:                        telltale verdict
+  3. Replay the session in your browser:     telltale open
+`
+
 // runInit implements `telltale init [--force] [--no-guard]` for the project at
-// projectDir. It prints two lines (what it wrote, how to open the viewer), plus a
-// third when it had to write an absolute path, and returns 0, or 1 when the hook file exists and --force is not set.
+// projectDir. On success it prints what it wrote, a line saying that recording starts now
+// and earlier sessions are not read, and the next steps; it adds a line when it had to write an
+// absolute path. It returns 0, or 1 when the hook file exists and --force is not set; that refusal
+// is printed on stderr and says the folder is set up, how --force differs, and the same next steps.
 func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 	fs := flag.NewFlagSet("init", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -92,7 +104,7 @@ func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
-	rel := filepath.Join(".kiro", "hooks", "telltale.json")
+	rel := hookRel
 	hookPath := filepath.Join(projectDir, rel)
 	if _, err := os.Stat(hookPath); err == nil && !*force {
 		fmt.Fprintf(stderr, "telltale: %s already exists; use --force to overwrite it\n", rel)
@@ -126,10 +138,11 @@ func runInit(args []string, stdout, stderr io.Writer, projectDir string) int {
 		wrote += " and updated .gitignore"
 	}
 	fmt.Fprintln(stdout, wrote)
-	fmt.Fprintln(stdout, "view a session with: telltale open")
 	if absolute != "" {
 		fmt.Fprintf(stdout, "telltale is not on PATH, so the hook file runs %s\n", absolute)
 	}
+	fmt.Fprintln(stdout, "Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.")
+	fmt.Fprint(stdout, nextSteps)
 	return 0
 }
 

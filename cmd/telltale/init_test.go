@@ -187,18 +187,27 @@ func TestInitOnPathWritesTheBareNameAndSaysNothingAboutPath(t *testing.T) {
 	}
 }
 
-func TestInitPrintsTwoLines(t *testing.T) {
+const wantNextSteps = `Next:
+  1. Start Kiro here and ask for a change:   kiro-cli chat
+  2. See the verdict:                        telltale verdict
+  3. Replay the session in your browser:     telltale open
+`
+
+// init says what it wrote, that recording starts now (earlier sessions are not read), and what to do next.
+func TestInitSaysWhatItDidAndWhatToDoNext(t *testing.T) {
+	const recordsFromNow = "Tell-Tale records Kiro sessions in this folder from now on. It cannot read sessions from before.\n"
 	for _, tc := range []struct {
 		name      string
 		args      []string
 		gitignore string // existing content, "" for none
 		wantFirst string
 	}{
-		{"fresh project", nil, "", "wrote .kiro/hooks/telltale.json and updated .gitignore"},
-		{"gitignore already right", nil, ".telltale/\n", "wrote .kiro/hooks/telltale.json"},
-		{"no guard", []string{"--no-guard"}, "", "wrote .kiro/hooks/telltale.json and updated .gitignore"},
+		{"fresh project", nil, "", "wrote .kiro/hooks/telltale.json and updated .gitignore\n"},
+		{"gitignore already right", nil, ".telltale/\n", "wrote .kiro/hooks/telltale.json\n"},
+		{"no guard", []string{"--no-guard"}, "", "wrote .kiro/hooks/telltale.json and updated .gitignore\n"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			fakeBinary(t, true, "/opt/tools/telltale")
 			root := t.TempDir()
 			if tc.gitignore != "" {
 				os.WriteFile(filepath.Join(root, ".gitignore"), []byte(tc.gitignore), 0o644)
@@ -207,17 +216,30 @@ func TestInitPrintsTwoLines(t *testing.T) {
 			if code != 0 || errs != "" {
 				t.Fatalf("code=%d stderr=%q", code, errs)
 			}
-			lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
-			if len(lines) != 2 {
-				t.Fatalf("want two lines, got %d: %q", len(lines), out)
-			}
-			if lines[0] != tc.wantFirst {
-				t.Errorf("line 1 = %q, want %q", lines[0], tc.wantFirst)
-			}
-			if !strings.Contains(lines[1], "telltale open") {
-				t.Errorf("line 2 = %q, want it to say how to open the viewer", lines[1])
+			if want := tc.wantFirst + recordsFromNow + wantNextSteps; out != want {
+				t.Errorf("stdout =\n%s\nwant\n%s", out, want)
 			}
 		})
+	}
+}
+
+// The note about an absolute path stays with the line about the hook file, before the next steps.
+func TestInitOffPathNoteComesBeforeTheNextSteps(t *testing.T) {
+	fakeBinary(t, false, "/opt/tools/telltale")
+	_, out, _ := initCmd(t.TempDir())
+	note := strings.Index(out, "not on PATH")
+	if note < 0 || note > strings.Index(out, "Next:") || !strings.HasSuffix(out, wantNextSteps) {
+		t.Errorf("stdout = %q", out)
+	}
+}
+
+// Only Kiro CLI was measured, so no other agent is named.
+func TestInitNamesOnlyKiroCLI(t *testing.T) {
+	_, out, _ := initCmd(t.TempDir())
+	for _, other := range []string{"IDE", "Claude", "Cursor", "Copilot", "Codex"} {
+		if strings.Contains(out, other) {
+			t.Errorf("stdout names %q: %q", other, out)
+		}
 	}
 }
 
