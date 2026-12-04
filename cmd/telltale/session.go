@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/jacoboi33/telltale/internal/export"
@@ -11,6 +12,35 @@ import (
 	"github.com/jacoboi33/telltale/internal/rules"
 	"github.com/jacoboi33/telltale/internal/store"
 )
+
+// errNoSessions is what selectSession returns for a database with no session in it. loadSession turns it
+// into errNothingRecorded, which knows the project.
+var errNoSessions = errors.New("no sessions recorded")
+
+// nothingRecordedError is the state of a project where Kiro has not run since the hooks were written (or
+// the hooks were never written). It names the folder, never the database, and its text says what to do.
+type nothingRecordedError struct {
+	dir   string
+	setUp bool // the folder has the Tell-Tale hook file
+}
+
+func (e *nothingRecordedError) Error() string {
+	if !e.setUp {
+		return fmt.Sprintf("not set up in %s. Run: telltale init", e.dir)
+	}
+	return fmt.Sprintf("nothing recorded yet in %s. Tell-Tale records Kiro sessions from now on; it cannot read earlier ones. "+
+		"Start Kiro in this folder (kiro-cli chat), ask for a change, then run this command again.", e.dir)
+}
+
+// errNothingRecorded matches a *nothingRecordedError with errors.Is.
+var errNothingRecorded = errors.New("nothing recorded")
+
+func (e *nothingRecordedError) Is(target error) bool { return target == errNothingRecorded }
+
+func nothingRecorded(projectDir string) error {
+	_, err := os.Stat(filepath.Join(projectDir, hookRel))
+	return &nothingRecordedError{dir: projectDir, setUp: err == nil}
+}
 
 // errNoSuchSession is wrapped by the error loadSession returns for an ID that was never recorded.
 var errNoSuchSession = errors.New("no session")
@@ -42,15 +72,15 @@ func buildSession(st *store.Store, row store.SessionRow) (loadedSession, error) 
 }
 
 // selectSession builds the session with the given ID from st, or the most recent one when
-// sessionID is empty. path names the database in the error for a project with no sessions.
-func selectSession(st *store.Store, sessionID, path string) (loadedSession, error) {
+// sessionID is empty. A database with no session gives errNoSessions in that case.
+func selectSession(st *store.Store, sessionID string) (loadedSession, error) {
 	sessions, err := st.GetSessions()
 	if err != nil {
 		return loadedSession{}, err
 	}
 	if sessionID == "" {
 		if len(sessions) == 0 {
-			return loadedSession{}, fmt.Errorf("no sessions recorded in %s", path)
+			return loadedSession{}, errNoSessions
 		}
 		return buildSession(st, sessions[0])
 	}
@@ -62,14 +92,18 @@ func selectSession(st *store.Store, sessionID, path string) (loadedSession, erro
 	return loadedSession{}, fmt.Errorf("%w with ID %q", errNoSuchSession, sessionID)
 }
 
-// openProject opens the project's database, which must exist.
+// openProject opens the project's database. A project without one has nothing recorded. The path
+// appears in an error only when the database is there and cannot be read.
 func openProject(projectDir string) (*store.Store, string, error) {
 	path := dbPath(projectDir)
 	if _, err := os.Stat(path); err != nil {
-		return nil, path, fmt.Errorf("no recordings found at %s", path)
+		return nil, path, nothingRecorded(projectDir)
 	}
 	st, err := store.Open(path)
-	return st, path, err
+	if err != nil {
+		return nil, path, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	return st, path, nil
 }
 
 // loadSession reads one session from the project's database and normalises
@@ -80,7 +114,14 @@ func loadSession(projectDir, sessionID string) (loadedSession, error) {
 		return loadedSession{}, err
 	}
 	defer st.Close()
-	return selectSession(st, sessionID, path)
+	l, err := selectSession(st, sessionID)
+	switch {
+	case errors.Is(err, errNoSessions):
+		return loadedSession{}, nothingRecorded(projectDir)
+	case err != nil && !errors.Is(err, errNoSuchSession):
+		return loadedSession{}, fmt.Errorf("cannot read %s: %w", path, err)
+	}
+	return l, err
 }
 
 // verdictUnknown labels a session that has no events to rule on.
@@ -108,14 +149,14 @@ func listSessions(projectDir string) ([]sessionListing, error) {
 	if _, err := os.Stat(dbPath(projectDir)); err != nil {
 		return listing, nil
 	}
-	st, _, err := openProject(projectDir)
+	st, path, err := openProject(projectDir)
 	if err != nil {
 		return nil, err
 	}
 	defer st.Close()
 	rows, err := st.GetSessions()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("cannot read %s: %w", path, err)
 	}
 	for _, r := range rows {
 		l, err := buildSession(st, r)

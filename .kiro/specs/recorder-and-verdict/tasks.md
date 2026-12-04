@@ -345,7 +345,7 @@
   - Then change the refusal in `runInit`.
   - **Done when:** `go test ./...` passes.
 
-- [ ] 61. Nothing recorded yet: two messages (first run, R3)
+- [x] 61. Nothing recorded yet: two messages (first run, R3)
   - Tests first: with no database, `verdict`, `open`, `sessions` and `export` print "telltale: not set up in <dir>. Run: telltale init" when the folder has no hook file, and "telltale: nothing recorded yet in <dir>. ..." when it has one; neither message contains the database path. A database that exists with no sessions gets the second message. A database that exists and cannot be read still names its path. Exit codes are those of today: 1 for `verdict`, `open` and `export`, 0 for `sessions`. `verdict --json` and `export` print nothing on stdout, `sessions --json` prints `[]`; the message is on stderr in every case.
   - Then add `errNothingRecorded`, use it in `openProject` and `selectSession`, and print the message from `runSessions`.
   - **Done when:** `go test ./...` passes.

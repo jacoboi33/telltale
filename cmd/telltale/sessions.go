@@ -8,7 +8,7 @@ import (
 )
 
 // runSessions implements `telltale sessions [--json]`: one line per session,
-// newest first, with its step count as the export counts steps. A project with no database has no sessions and prints nothing.
+// newest first, with its step count as the export counts steps. A project with nothing recorded prints no session, and says why on stderr (exit code 0).
 func runSessions(args []string, stdout, stderr io.Writer, projectDir string) int {
 	fs := flag.NewFlagSet("sessions", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -20,6 +20,10 @@ func runSessions(args []string, stdout, stderr io.Writer, projectDir string) int
 	if err != nil {
 		fmt.Fprintf(stderr, "telltale: %v\n", err)
 		return 1
+	}
+	if len(listing) == 0 {
+		// Exit code and stdout stay as they were (nothing, or `[]` with --json); the reason goes to stderr.
+		fmt.Fprintf(stderr, "telltale: %v\n", nothingRecorded(projectDir))
 	}
 	if *asJSON {
 		b, err := json.MarshalIndent(listing, "", "  ")

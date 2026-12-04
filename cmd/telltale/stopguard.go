@@ -86,7 +86,7 @@ func recordGuardEvent(st *store.Store, stop hook.Payload, w *guardWarning, treeS
 // guard returns the warning to show, or nil when the agent may stop. When it
 // returns a warning it has already recorded it in stop_guards.
 func guard(st *store.Store, sessionID string) (*guardWarning, error) {
-	l, err := selectSession(st, sessionID, "the database")
+	l, err := selectSession(st, sessionID)
 	if err != nil {
 		return nil, err
 	}

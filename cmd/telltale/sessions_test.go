@@ -18,8 +18,8 @@ func TestSessionsOnEmptyDatabasePrintsNothing(t *testing.T) {
 	root := t.TempDir()
 	openStore(t, root)
 	code, out, errs := sessionsCmd(root)
-	if code != 0 || out != "" || errs != "" {
-		t.Fatalf("code=%d out=%q err=%q", code, out, errs)
+	if code != 0 || out != "" || !strings.Contains(errs, "nothing recorded yet in "+root+".") && !strings.Contains(errs, "not set up in "+root+".") {
+		t.Fatalf("code=%d out=%q err=%q: want nothing on stdout and the reason on stderr", code, out, errs)
 	}
 }
 

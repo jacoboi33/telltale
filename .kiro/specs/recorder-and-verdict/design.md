@@ -1049,3 +1049,24 @@ On success `runInit` prints, on stdout: the `wrote ...` line it printed before; 
 
 The refusal keeps its exit code (1) and its channel (stderr), and still writes nothing. It now reads: "telltale: Tell-Tale is already set up in this folder (.kiro/hooks/telltale.json exists)." then "Nothing was changed. `telltale init --force` rewrites the hook file." then the same `nextSteps` block as task 59. Stdout stays empty, so a script that reads stdout sees no difference.
 
+### 61. Nothing recorded yet (task 61)
+
+`openProject` used to say "no recordings found at <db path>" and `selectSession` "no sessions recorded in <db path>". Both are now `*nothingRecordedError` (matches `errNothingRecorded`), which holds the project folder and whether `.kiro/hooks/telltale.json` exists there:
+
+- no hook file: `telltale: not set up in <dir>. Run: telltale init`
+- hook file present: `telltale: nothing recorded yet in <dir>. Tell-Tale records Kiro sessions from now on; it cannot read earlier ones. Start Kiro in this folder (kiro-cli chat), ask for a change, then run this command again.`
+
+A database that exists but has no session gets the same two messages. The database path is shown only when the database exists and cannot be opened or read: `telltale: cannot read <path>: <cause>`, exit 1.
+
+What each command prints when nothing is recorded (all messages on stderr; exit codes are those of before):
+
+| command | stdout | stderr | exit |
+|---|---|---|---|
+| `verdict`, `verdict --json` | empty | the message | 1 |
+| `export` (no `--out`, or `--out -`), `export --out FILE` | empty, and no file is written | the message | 1 |
+| `open` | empty, no server is started | the message | 1 |
+| `sessions` | empty | the message | 0 |
+| `sessions --json` | `[]` | the message | 0 |
+
+So a script that reads stdout sees what it saw before; only stderr changed. `/export.json` of `telltale open` is not reachable in this state, because `open` does not start. `selectSession` returns `errNoSessions` and `loadSession` turns it into the project's message, so the stop guard (which has a session id) does not depend on a project folder.
+
