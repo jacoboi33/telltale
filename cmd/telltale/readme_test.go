@@ -62,3 +62,32 @@ func TestReadmeNeverCallsTheFileAnExport(t *testing.T) {
 		t.Error("README does not name the Open a session file button")
 	}
 }
+
+// `telltale open` follows the session and an UNVERIFIED verdict shows a prompt for Kiro. The README says
+// both, in the step that introduces `open`.
+func TestReadmeSaysOpenIsLiveAndShowsAPrompt(t *testing.T) {
+	sec := usingSection(t)
+	i := strings.Index(sec, "**4. Look at the session.**")
+	if i < 0 {
+		t.Fatal(`Use it has no step "4. Look at the session."`)
+	}
+	step := sec[i:]
+	if j := strings.Index(step, "More commands:"); j > 0 {
+		step = step[:j]
+	}
+	for _, want := range []string{
+		"beside Kiro",
+		"follows the session as Kiro records it",
+		"UNVERIFIED",
+		"prompt to paste into Kiro",
+		"never runs anything itself",
+		"Nothing recorded yet",
+	} {
+		if !strings.Contains(step, want) {
+			t.Errorf("step 4 lacks %q", want)
+		}
+	}
+	if strings.Contains(sec, "then run this command again") {
+		t.Error("the README still tells the reader to run `open` again after starting Kiro")
+	}
+}

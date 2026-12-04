@@ -50,7 +50,7 @@ Next:
 
 This writes `.kiro/hooks/telltale.json` and adds `.telltale/` to `.gitignore`. It records five hook events (SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, SessionEnd) and sets the Stop hook to the stop guard. If `telltale` is not on your PATH, the hook file holds the binary's full path and `init` prints a line saying so. If the hook file exists, `init` exits with 1, writes nothing, says Tell-Tale is already set up and prints the same next steps; `--force` rewrites the hook file. `telltale init --no-guard` records the Stop event but never speaks to the agent.
 
-**2. Work in Kiro.** Start Kiro in that folder with `kiro-cli chat` and ask for a change. Each hook event is stored in `.telltale/telltale.db` in the project. `telltale record` prints nothing. Until a session has run, `telltale verdict`, `open`, `sessions` and `export` have nothing to show. They say so, and tell you what to do (`not set up in <dir>. Run: telltale init`, or `nothing recorded yet in <dir>`).
+**2. Work in Kiro.** Start Kiro in that folder with `kiro-cli chat` and ask for a change. Each hook event is stored in `.telltale/telltale.db` in the project. `telltale record` prints nothing. Until a session has run, `telltale verdict`, `sessions` and `export` have nothing to show. They say so, and tell you what to do (`not set up in <dir>. Run: telltale init`, or `nothing recorded yet in <dir>`). `telltale open` in a set-up folder starts anyway and waits for Kiro.
 
 **3. Ask for the verdict.**
 
@@ -70,7 +70,7 @@ $ telltale open
 http://127.0.0.1:7999
 ```
 
-This serves the viewer on 127.0.0.1 and opens your browser. Stop it with Ctrl-C. It tries port 7999 first. If that port is busy (another `telltale open`, for another project), it uses the first free port of the next 20 and prints the address it bound. `--port N` asks for exactly that port: when it is busy, `open` fails and names a free one (`telltale: port 7999 is already in use (another telltale open?). Try: telltale open --port 8000`). `--no-browser` only prints the address, and `--session ID` picks a session.
+This serves the viewer on 127.0.0.1 and opens your browser. You can leave it open beside Kiro: it follows the session as Kiro records it, with a "● LIVE" mark, and checks for news every 2 seconds. Run it right after `init`, before Kiro has recorded anything, and the page says "Nothing recorded yet" and fills in with the first event. When the verdict is UNVERIFIED, the page shows a prompt to paste into Kiro and a Copy prompt button. Tell-Tale never runs anything itself. Stop it with Ctrl-C. It tries port 7999 first. If that port is busy (another `telltale open`, for another project), it uses the first free port of the next 20 and prints the address it bound. `--port N` asks for exactly that port: when it is busy, `open` fails and names a free one (`telltale: port 7999 is already in use (another telltale open?). Try: telltale open --port 8000`). `--no-browser` only prints the address, and `--session ID` picks a session.
 
 More commands:
 

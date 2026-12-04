@@ -379,6 +379,11 @@ Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next 
   - Then change `runOpen` (`waitsForFirstEvent`), serve the newest session without `--session`, answer 404 for nothing recorded, and update the table of task 61 in design.md.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 67. README: `open` follows the session and shows a prompt (live, L3)
+  - Tests first: step 4 of "Use it" says `open` can stay open beside Kiro and follows the session as Kiro records it, that it says "Nothing recorded yet" before the first event, that an UNVERIFIED verdict shows a prompt to paste into Kiro, and that Tell-Tale never runs anything itself; the README no longer says to run `open` again after starting Kiro.
+  - Then edit the README after running the binary as described, and run `gofmt -l .`, `go vet ./...`, `go test ./...`, `make test-viewer` and `bash scripts/smoke.sh`.
+  - **Done when:** `go test ./...` passes.
+
 ## Task Dependency Graph
 
 ```json
@@ -464,7 +469,10 @@ Tasks 65 to 67 follow the design section "Amendments (2026-12-03, live and next 
     { "id": 18, "tasks": ["58"], "description": "Session list counts: the listing's steps member (viewer-design task 50 reads it)" },
     { "id": 19, "tasks": ["59", "60", "61"], "description": "First run: the words of init and of the empty state; 60 needs 59" },
     { "id": 20, "tasks": ["62"], "description": "README; needs 59 and 61, and viewer-design task 51 for the button name" },
-    { "id": 21, "tasks": ["63", "64"], "description": "Real project: the guard sentence (63; viewer-design task 54 needs it) and the open port (64); independent of each other" }
+    { "id": 21, "tasks": ["63", "64"], "description": "Real project: the guard sentence (63; viewer-design task 54 needs it) and the open port (64); independent of each other" },
+    { "id": 22, "tasks": ["65"], "description": "Live and next step: /state.json (viewer-design tasks 56 to 58 need it)" },
+    { "id": 23, "tasks": ["66"], "description": "Needs 65: open waits for the first event" },
+    { "id": 24, "tasks": ["67"], "description": "README; needs 66 and viewer-design tasks 55 and 58" }
   ]
 }
 ```
