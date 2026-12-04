@@ -312,6 +312,23 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then read `steps` instead of `event_count` in `projectSessionChoice`.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
+## Amendments (2026-12-03, first run)
+
+- [x] 51. The file is a "session file", not an "export" (V1)
+  - Tests first: `test/words.test.mjs` scans `index.html` and every `js/*.js` (comments left out) and fails on "Open export", "an export", "this export", "Sanitized export", "Unsanitized export", "export version", "Export again", "export files" and "then export it"; the header button, its accessible name (`Session files` on the hidden input), the drop veil, the empty state and the error boxes carry the new words (`validate.test.mjs`, `errors.test.mjs`, `picker.test.mjs`, `verdict.test.mjs`, `safety.test.mjs`).
+  - Then change the strings, and the lines of `docs/viewer-checklist.md` that name them. `telltale export`, `/export.json`, `*.export.json` and the JSON members are unchanged.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
+- [ ] 52. The last tour step says what to do, in order (V2)
+  - Tests first: the step has four numbered lines (`telltale init`, `kiro-cli chat`, `telltale verdict`, `telltale open`) with the notes "(in your project folder)" and "(ask Kiro for a change)", the sentences about recording from init and about `telltale open`, and the smaller line about `telltale export` and Open a session file. At 500 px wide and 700 px high the card is at most 60% of the height.
+  - Then change `tour.js`, `tourflow.js`, `tourview.js`, `index.html` and `styles.css`, and look at it in a browser.
+  - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
+
+- [ ] 53. Checklist and demo script (V3)
+  - Tests first: the checklist section on the tour names the four lines and the smaller line.
+  - Then update `docs/viewer-checklist.md`; `docs/demo-script.md` is read for the old button name and changed only if it has one.
+  - **Done when:** `go test ./...` passes.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -350,7 +367,10 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
     { "id": 23, "tasks": ["47"], "description": "Needs 45" },
     { "id": 24, "tasks": ["48"], "description": "Needs 46 and 47" },
     { "id": 25, "tasks": ["49"], "description": "Needs 48" },
-    { "id": 26, "tasks": ["50"], "description": "Session list counts: needs recorder-and-verdict task 58" }
+    { "id": 26, "tasks": ["50"], "description": "Session list counts: needs recorder-and-verdict task 58" },
+    { "id": 27, "tasks": ["51"], "description": "First run: the file is a session file" },
+    { "id": 28, "tasks": ["52"], "description": "Needs 51 (it names the button)" },
+    { "id": 29, "tasks": ["53"], "description": "Needs 51 and 52" }
   ]
 }
 ```

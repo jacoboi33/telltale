@@ -26,7 +26,7 @@ test('No session loaded text matches Requirement 9.1', () => {
   assert.equal(NO_SESSION.title, 'No session loaded');
   assert.equal(
     NO_SESSION.instructions,
-    'Run `telltale export` and open the file here, or run `telltale open`',
+    'Run `telltale open` to see the sessions recorded in your project, or open a session file saved with `telltale export`',
   );
 });
 

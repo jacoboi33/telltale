@@ -108,7 +108,7 @@ test('the page leaves room for the card while a tour is open', () => {
 
 // --- the header button and the module ---
 
-test('the picker builds a "Take the tour" button after "Open export", hidden unless a tour can be taken', () => {
+test('the picker builds a "Take the tour" button after "Open a session file", hidden unless a tour can be taken', () => {
   assert.match(picker, /'Take the tour'/);
   assert.match(picker, /id = 'take-tour'/);
   assert.match(picker, /replaceChildren\(.*\bopen, tour, input\)/);

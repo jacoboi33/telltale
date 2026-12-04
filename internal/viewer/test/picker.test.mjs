@@ -78,7 +78,7 @@ test('dropping text is ignored', () => {
   assert.deepEqual(got, []);
 });
 
-test('the old drop area is gone and the Open export button exists', () => {
+test('the old drop area is gone and the Open a session file button exists', () => {
   assert.doesNotMatch(src, /drop-area/);
-  assert.match(src, /Open export/);
+  assert.match(src, /Open a session file/);
 });

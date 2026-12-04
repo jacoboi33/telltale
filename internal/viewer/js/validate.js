@@ -13,7 +13,7 @@ function fail(kind, message, detail, fileName, extra = {}) {
 }
 
 function notExport(fileName, detail, missing = []) {
-  return fail('not_export', 'This file is not a Tell-Tale export', detail, fileName, { missing });
+  return fail('not_export', 'This file is not a Tell-Tale session file', detail, fileName, { missing });
 }
 
 export function validateText(text, fileName) {
@@ -67,9 +67,9 @@ export function validateExport(value, fileName) {
   if (version !== SUPPORTED_VERSION) {
     return fail(
       'unsupported_version',
-      `Unsupported export version ${version}`,
+      `Unsupported session file version ${version}`,
       `Found version ${version}; the supported version is ${SUPPORTED_VERSION}. ` +
-        'Export again with a matching telltale version',
+        'Save the file again with telltale export, using a matching telltale version',
       fileName,
       { found: version, supported: SUPPORTED_VERSION },
     );
@@ -84,7 +84,7 @@ export function validateExport(value, fileName) {
     return fail(
       'no_events',
       'This session has no events',
-      `Session ${sessionId ?? 'unavailable'}. Record a session with the Tell-Tale hooks, then export it`,
+      `Session ${sessionId ?? 'unavailable'}. Record a session with the Tell-Tale hooks, then save it with telltale export`,
       fileName,
       { sessionId },
     );
@@ -105,7 +105,7 @@ export function validateExport(value, fileName) {
     if (seq <= prev) {
       return fail(
         'bad_order',
-        'This export has events out of order or repeated',
+        'This session file has events out of order or repeated',
         `events[${i}] has seq ${seq} after seq ${prev}`,
         fileName,
       );

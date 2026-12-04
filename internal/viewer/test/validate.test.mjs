@@ -41,7 +41,7 @@ test('missing members are listed by name', () => {
   const r = check(o, 'x.json');
   assert.equal(r.ok, false);
   assert.equal(r.kind, 'not_export');
-  assert.equal(r.message, 'This file is not a Tell-Tale export');
+  assert.equal(r.message, 'This file is not a Tell-Tale session file');
   assert.deepEqual(r.missing, ['session', 'verdict']);
   assert.match(r.detail, /session, verdict/);
 });
@@ -61,24 +61,24 @@ test('unsupported version number reports found and supported versions', () => {
   const r = check(o, 'x.json');
   assert.equal(r.ok, false);
   assert.equal(r.kind, 'unsupported_version');
-  assert.equal(r.message, 'Unsupported export version 2');
+  assert.equal(r.message, 'Unsupported session file version 2');
   assert.match(r.detail, /found version 2/i);
   assert.match(r.detail, /supported version is 1/i);
-  assert.match(r.detail, /Export again with a matching telltale version/);
+  assert.match(r.detail, /Save the file again with telltale export, using a matching telltale version/);
 });
 
-test('non-numeric schema_version is not an export', () => {
+test('non-numeric schema_version is not a session file', () => {
   for (const v of ['1', null, true, {}, []]) {
     const o = sample();
     o.schema_version = v;
     const r = check(o, 'x.json');
     assert.equal(r.ok, false, JSON.stringify(v));
     assert.equal(r.kind, 'not_export', JSON.stringify(v));
-    assert.equal(r.message, 'This file is not a Tell-Tale export');
+    assert.equal(r.message, 'This file is not a Tell-Tale session file');
   }
 });
 
-test('events that is not an array is not an export', () => {
+test('events that is not an array is not a session file', () => {
   const o = sample();
   o.events = {};
   const r = check(o, 'x.json');
@@ -95,7 +95,7 @@ test('empty events shows the session id and the instruction', () => {
   assert.equal(r.message, 'This session has no events');
   assert.equal(r.sessionId, o.session.session_id);
   assert.match(r.detail, new RegExp(o.session.session_id));
-  assert.match(r.detail, /Record a session with the Tell-Tale hooks, then export it/);
+  assert.match(r.detail, /Record a session with the Tell-Tale hooks, then save it with telltale export/);
 });
 
 test('empty events without a session id says so instead of guessing', () => {
@@ -117,11 +117,11 @@ test('duplicate or out-of-order seq is rejected', () => {
     const r = check(o, 'x.json');
     assert.equal(r.ok, false);
     assert.equal(r.kind, 'bad_order');
-    assert.equal(r.message, 'This export has events out of order or repeated');
+    assert.equal(r.message, 'This session file has events out of order or repeated');
   }
 });
 
-test('an event without an integer seq is not an export', () => {
+test('an event without an integer seq is not a session file', () => {
   for (const bad of [{ }, null, 'x', { seq: '1' }, { seq: 1.5 }]) {
     const o = sample();
     o.events[2] = bad;

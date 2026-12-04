@@ -71,7 +71,7 @@ test('a null project or time shows as unavailable text, not a guess', () => {
 
 test('not sanitized shows the note and no redaction count; sanitized shows the count', () => {
   const a = verdictModel(sessionOf({ ...sample, sanitized: false, redactions: 0 }), null);
-  assert.equal(a.sanitizedNote, 'This export is not sanitized and may contain paths and secrets');
+  assert.equal(a.sanitizedNote, 'This session is not sanitized and may contain paths and secrets');
   assert.equal(a.redactions, null);
   const b = verdictModel(sessionOf({ ...sample, sanitized: true, redactions: 7 }), null);
   assert.equal(b.sanitizedNote, null);
@@ -108,7 +108,7 @@ test('each evidence seq links to its owning step; a seq in no step is plain text
   const [f] = verdictModel(s, null).findings;
   const owner = s.steps.findIndex((st) => st.seqs.includes(5));
   assert.deepEqual(f.evidence[0], { seq: 5, stepIndex: owner, stepNumber: owner + 1, label: `step ${owner + 1}`, missing: null });
-  assert.deepEqual(f.evidence[1], { seq: 4242, stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' });
+  assert.deepEqual(f.evidence[1], { seq: 4242, stepIndex: null, stepNumber: null, label: 'event not in this session', missing: 'event not in this session' });
 });
 
 test('evidenceLinks name the step, once per step, and a seq in no step as plain text', () => {
@@ -116,14 +116,14 @@ test('evidenceLinks name the step, once per step, and a seq in no step as plain 
   const [f] = verdictModel(s, null).findings;
   assert.deepEqual(f.evidenceLinks, [
     { stepIndex: 2, stepNumber: 3, label: 'step 3', missing: null },
-    { stepIndex: null, stepNumber: null, label: 'event not in this export', missing: 'event not in this export' },
+    { stepIndex: null, stepNumber: null, label: 'event not in this session', missing: 'event not in this session' },
   ]);
   const masked = sessionOf(fixture('masked-failure'));
   const [g] = verdictModel(masked, null).findings;
   assert.deepEqual(g.evidence.map((e) => e.seq), [5, 6], 'two events of one step');
   assert.deepEqual(g.evidenceLinks.map((e) => e.label), ['step 4'], 'one link, not "step 4, step 4"');
   const many = withVerdict({ verdict: 'UNVERIFIED', findings: [finding([9001, 5, 9002, 10, 13])] });
-  assert.deepEqual(verdictModel(many, null).findings[0].evidenceLinks.map((e) => e.label), ['event not in this export', 'step 3', 'step 5', 'step 6']);
+  assert.deepEqual(verdictModel(many, null).findings[0].evidenceLinks.map((e) => e.label), ['event not in this session', 'step 3', 'step 5', 'step 6']);
 });
 
 // Feature: viewer-design, Property 18: No seq on the page
@@ -143,7 +143,7 @@ test('Property 18: no text a person reads names a seq (seeded)', () => {
       ...s.steps.flatMap((st) => [beatFor(st).accessibleName, titleFor(st, '/work/toy-go'), announcement(st), ...rowViewModel(st, '/work/toy-go').chips.map((c) => c.text)]),
     ].filter((t) => typeof t === 'string');
     for (const t of shown) assert.ok(!/\bseq\b/i.test(t), `seed ${seed}: "${t}"`);
-    for (const f of m.findings) for (const l of f.evidenceLinks) assert.match(l.label, /^(step [1-9]\d*|event not in this export)$/, `seed ${seed}`);
+    for (const f of m.findings) for (const l of f.evidenceLinks) assert.match(l.label, /^(step [1-9]\d*|event not in this session)$/, `seed ${seed}`);
   }
 });
 
@@ -383,29 +383,29 @@ test('Property 12: flags only for cited steps (seeded)', () => {
 
 test('noticesModel: sanitized export puts the redactions count in the footer', () => {
   const s = sessionOf({ ...sample, sanitized: true, redactions: 4 });
-  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Sanitized export: 4 redactions.'] });
-  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 1 }), 'example.com').footer, ['Sanitized export: 1 redaction.']);
-  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 0 }), 'example.com').footer, ['Sanitized export: 0 redactions.']);
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Sanitized session: 4 redactions.'] });
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 1 }), 'example.com').footer, ['Sanitized session: 1 redaction.']);
+  assert.deepEqual(noticesModel(sessionOf({ ...sample, sanitized: true, redactions: 0 }), 'example.com').footer, ['Sanitized session: 0 redactions.']);
 });
 
 test('noticesModel: unsanitized export goes to the footer on localhost and the top bar elsewhere', () => {
   const s = sessionOf({ ...sample, sanitized: false });
-  const text = 'This export is not sanitized and may contain paths and secrets';
-  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Unsanitized export from this machine.'] });
-  assert.deepEqual(noticesModel(s, '127.0.0.1').footer, ['Unsanitized export from this machine.']);
+  const text = 'This session is not sanitized and may contain paths and secrets';
+  assert.deepEqual(noticesModel(s, 'localhost'), { warning: null, footer: ['Unsanitized session from this machine.'] });
+  assert.deepEqual(noticesModel(s, '127.0.0.1').footer, ['Unsanitized session from this machine.']);
   assert.deepEqual(noticesModel(s, 'example.com'), { warning: text, footer: [] }, 'the top warning keeps its text');
 });
 
 test('noticesModel: ignored pairings add a footer warning; no session gives nothing', () => {
   const s = sessionOf({ ...sample, sanitized: true, redactions: 0 });
   s.ignoredPairings = 2;
-  assert.deepEqual(noticesModel(s, 'example.com').footer, ['Sanitized export: 0 redactions.', '2 pairing(s) ignored']);
+  assert.deepEqual(noticesModel(s, 'example.com').footer, ['Sanitized session: 0 redactions.', '2 pairing(s) ignored']);
   assert.deepEqual(noticesModel(undefined, 'localhost'), { warning: null, footer: [] });
 });
 
-test('a sanitized project ($PROJECT) is "hidden in this export", a path with it is kept as it is', () => {
+test('a sanitized project ($PROJECT) is "hidden in this session file", a path with it is kept as it is', () => {
   const hidden = factsModel(sessionOf(fixture('sanitized')))[0];
-  assert.deepEqual([hidden.key, hidden.value, hidden.hidden, hidden.title], ['project', 'hidden in this export', true, null]);
+  assert.deepEqual([hidden.key, hidden.value, hidden.hidden, hidden.title], ['project', 'hidden in this session file', true, null]);
   const inside = factsModel(sessionOf({ ...sample, session: { ...sample.session, cwd: '$PROJECT/mathx' } }))[0];
   assert.deepEqual([inside.value, inside.hidden, inside.title], ['mathx', false, '$PROJECT/mathx']);
   const plain = factsModel(sessionOf(sample))[0];
@@ -427,7 +427,7 @@ test('the project fact prefers session.project_name, then the last segment of cw
   assert.equal(withSession({ project_name: 7 }).value, 'toy-go');
   // Neither gives a name.
   const hidden = withSession({ cwd: '$PROJECT', project_name: null });
-  assert.deepEqual([hidden.value, hidden.hidden], ['hidden in this export', true]);
+  assert.deepEqual([hidden.value, hidden.hidden], ['hidden in this session file', true]);
   const none = withSession({ cwd: null, project_name: null });
   assert.deepEqual([none.value, none.hidden], [null, false]);
   // A name without a cwd still shows.

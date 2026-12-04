@@ -2,7 +2,7 @@
 
 export const NO_SESSION = {
   title: 'No session loaded',
-  instructions: 'Run `telltale export` and open the file here, or run `telltale open`',
+  instructions: 'Run `telltale open` to see the sessions recorded in your project, or open a session file saved with `telltale export`',
 };
 
 // Plain text lines for one error object; pure so it can be tested.

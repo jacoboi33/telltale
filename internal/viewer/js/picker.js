@@ -1,4 +1,4 @@
-// DOM: header tools (Open export button, sample and session switches) and the page-wide drop.
+// DOM: header tools (Open a session file button, sample and session switches) and the page-wide drop.
 // Built once in mount and updated in render, so a render triggered by choosing an
 // option does not rebuild the control and drop keyboard focus.
 // Files are read with the File API by the caller and never uploaded.
@@ -85,12 +85,12 @@ export function mount(root, h, noticeRoot) {
   input.accept = '.json,application/json';
   input.multiple = true;
   input.hidden = true;
-  input.setAttribute('aria-label', 'Export files');
+  input.setAttribute('aria-label', 'Session files');
   input.addEventListener('change', () => {
     handlers.onFiles(Array.from(input.files ?? []));
     input.value = '';
   });
-  const open = el('button', 'open-export', 'Open export');
+  const open = el('button', 'open-export', 'Open a session file');
   open.type = 'button';
   open.addEventListener('click', () => input.click());
 

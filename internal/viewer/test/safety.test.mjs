@@ -90,10 +90,10 @@ test('docs/viewer-checklist.md covers every required area', () => {
   const topics = [
     /1280 px/, /390 px/, /Keyboard/, /legend/, /[Rr]educed motion/, /greyscale/,
     /Content-Security-Policy/, /sample\/index\.json/, /No session loaded/,
-    /not valid JSON/, /not a Tell-Tale export/, /Unsupported export version/,
+    /not valid JSON/, /not a Tell-Tale session file/, /Unsupported session file version/,
     /no events/, /out of order/, /not sanitized/, /seq 5/, /seq 10/, /seq 13/,
     /session picker/i, /Firefox/, /Chrome/, /Safari/, /`file:`/,
-    /1400 px/, /1320 px/, /key hint line/, /favicon\.svg/, /Open export/,
+    /1400 px/, /1320 px/, /key hint line/, /favicon\.svg/, /Open a session file/,
     /drop veil/, /stepper/, /exit unavailable/, /TelltaleGuard/, /Copy/,
     /footer note/, /glow/, /ripple/, /greyscale/,
   ];

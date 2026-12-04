@@ -521,7 +521,7 @@ The title line is `titleFor(step, projectDir)`: `Step N · Kind · subject`, whe
 | `js/verdict.js` | New models; `render` rewritten: stamp, facts, finding cards, stepper, no-findings line | `findingTarget`, `findingMarks`, `pageTitle`, `verdictModel` fields, `iconSvg`, focus restore of the finding button |
 | `js/evidence.js` | Toolbar with icons and key titles (read from `KEY_LEGEND` in `keyboard.js`), one key hint line, new rows built from `rowViewModel` | `announcement`, `mount(el, { onAction, onSelect })`, `render(state)`, scroll the selected row into view |
 | `js/detail.js` | `render` rewritten; `meta` on diff rows; `guard` field | `detailModel` fields and values, `UNAVAILABLE`, 20,000-character cut |
-| `js/picker.js` | Header tools, Open export button, page-wide drop | selects with labels, option text from `sessions.js`, File API only |
+| `js/picker.js` | Header tools, Open a session file button, page-wide drop | selects with labels, option text from `sessions.js`, File API only |
 | `js/app.js` | New regions, band visibility, stepper and copy handlers, hostname passed to the footer | single state object, `addSessions`, `setActiveSession`, `select`, `selectFinding`, `navigate`, `go*`, error handling, announcements |
 | `js/steps.js` | `'guard'` added to `STEP_KINDS` (one line) | everything else, including unknown kind → `other` |
 | `js/story.js` | `storySteps` added | `storyStart`, `nextEditLink`, `nextRerunLink` |
@@ -537,7 +537,7 @@ The title line is `titleFor(step, projectDir)`: `Step N · Kind · subject`, whe
 
 ### `picker.js` page-wide drop
 
-`mount` builds the Open export `button` (`type="button"`, text "Open export") and a hidden `input[type=file][multiple][accept=".json,application/json"]` that the button clicks. The existing `change` handler calls `handlers.onFiles(files)` and clears the input. It also adds listeners on `document`:
+`mount` builds the Open a session file `button` (`type="button"`, text "Open a session file") and a hidden `input[type=file][multiple][accept=".json,application/json"]` that the button clicks. The existing `change` handler calls `handlers.onFiles(files)` and clears the input. It also adds listeners on `document`:
 
 - `dragenter` and `dragover`: when `event.dataTransfer?.types` includes `Files`, call `preventDefault()`, add one to a depth counter on `dragenter`, and show `#dropveil` (remove its `hidden`).
 - `dragleave`: subtract one; at zero hide the veil.
@@ -705,7 +705,7 @@ Items the viewer needs that `internal/export/schema.go` does not carry. The sche
 - **A9.** `firstSentence` cuts at the first `.`, `!` or `?` followed by whitespace or the end of the line. An abbreviation such as "e.g. " cuts early; the detail panel still shows the whole message.
 - **A10.** Paths are compared as text with `/` or `\` separators. No case folding, no `..` resolution.
 - **A11.** The facts "test runs" and "edits" count Steps (a paired Pre and Post is one), not events. A test run with an unavailable exit code adds `, U unknown`.
-- **A12.** The "Open export" button, the sample switch and the session switch replace the old drop box. The "No session loaded" text moves into `main` (`#empty`) and says the same as before; the checklist wording about the "drop area" is updated.
+- **A12.** The "Open a session file" button, the sample switch and the session switch replace the old drop box. The "No session loaded" text moves into `main` (`#empty`) and says the same as before; the checklist wording about the "drop area" is updated.
 - **A13.** The page-wide drop listens on `document` and prevents the default action only for drags that carry files. Dropping a file on a non-file target no longer makes the browser open the file.
 - **A14.** Above 150 Slots the line loses its drop-shadow glow (`strip--long`) to keep paint cost down. Very long sessions (thousands of Steps) make a very wide SVG; no virtualisation is attempted.
 - **A15.** Unsanitized exports on `localhost`, `127.0.0.1` or `[::1]` show the notice in the footer; on any other host the warning bar at the top. Using the host name only changes where a warning is shown, not how data loads (the heartbeat-viewer rule that data loading never branches on host name still holds).
@@ -880,7 +880,7 @@ Chrome showed a header over a blank page when a module failed to load, because e
 
 ### 24. Footer wording (task 24)
 
-`noticesModel` words the footer note for a person: a sanitized export says "Sanitized export: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized export from this machine." The top bar for an unsanitized export that is not on localhost keeps "This export is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
+`noticesModel` words the footer note for a person: a sanitized session file says "Sanitized session: N redactions." (a single one is "1 redaction."), and an unsanitized one opened on this machine (`localhost`, `127.0.0.1`, `[::1]`) says "Unsanitized session from this machine." The top bar for an unsanitized session that is not on localhost keeps "This session is not sanitized and may contain paths and secrets". Ignored pairings still add their own entry, and the entries are joined with " · ".
 
 ## Amendments (2026-12-03, fourth round: a long real session)
 
@@ -1090,7 +1090,7 @@ The remembered answer is `readAnswer(getStorage)` and `writeAnswer(getStorage, v
 
 **Keys.** `data-tour-card` is on both cards, so the keyboard map ignores them (task 46). Escape has its own listener, active only while a tour runs.
 
-**Header button.** `picker.js` builds "Take the tour" (`#take-tour`, class `open-export take-tour`) after "Open export". `render` hides it unless `canTour(state.samples)`. `state.samples` is empty in `telltale open` whenever the project has a recording (the loader returns `samples: []` in Local_Mode), so the button is hidden there, and shown in `telltale open` only when the samples are listed, which needs a database that has no session to serve (`telltale open` with no database stops before it serves anything, checked in the browser). Checked with a recording: button and invitation hidden, mode `local`. On a touch screen (`pointer: coarse`) it is 44 px tall; the tour buttons are 44 px always.
+**Header button.** `picker.js` builds "Take the tour" (`#take-tour`, class `open-export take-tour`) after "Open a session file". `render` hides it unless `canTour(state.samples)`. `state.samples` is empty in `telltale open` whenever the project has a recording (the loader returns `samples: []` in Local_Mode), so the button is hidden there, and shown in `telltale open` only when the samples are listed, which needs a database that has no session to serve (`telltale open` with no database stops before it serves anything, checked in the browser). Checked with a recording: button and invitation hidden, mode `local`. On a touch screen (`pointer: coarse`) it is 44 px tall; the tour buttons are 44 px always.
 
 **app.js.** `showSample(file)` is the old body of the sample switch, returning true when the sample is on screen; the switch and the tour both use it, so both go through `latestChoice`. `tourActions` gives the flow `loadPlan` (loads the listed samples apart from the page and folds them), `ensureSample`, `selectStep` (finds the step number in the shown session and calls `select(index)`, the function a click uses) and `loadFinal` (`showSample` of the caught sample, then the top of the page). `byHand` wraps the four picker handlers (`onFiles`, `onSession`, `onSample`, `onProjectSession`) so that choosing something by hand calls `tourview.endQuietly()` first. After the first render, `?tour=1` starts the tour when a tour can be taken and otherwise just removes itself from the address; the invitation is offered on the static demo.
 
@@ -1107,4 +1107,16 @@ The README has the line "New here? Take the one-minute tour: https://jacoboi33.g
 The Session menu (`projectSessionChoice` in `js/sessions.js`) labelled each session with the listing's `event_count` and called it steps, so a session the menu called "29 steps" showed "17 steps" once opened. The page counts steps by the export's `step` member. The listing now has a `steps` member computed from the export by the same code (recorder-and-verdict task 58), and the label reads it: `<started time> · <VERDICT> · N steps` (`1 step` for one).
 
 A listing entry without an integer `steps` of 0 or more (an opened export list can lack it, and the viewer never fetches a list from an older binary because it is embedded) gets `<started time> · <VERDICT>`: the count is left out. The label never falls back to `event_count`, and it does not write "unavailable steps" either, because a missing number needs no sentence. The listing members the server sends are `session_id`, `start_time`, `first_seen`, `last_seen`, `event_count`, `steps`, `verdict` and `project_name`; the viewer reads `session_id`, `first_seen`, `verdict` and `steps`. This replaces the note in recorder-and-verdict task 32 that "N steps" is `event_count`.
+
+## Amendments (2026-12-03, first run)
+
+A first-time user looked at the public demo for a way to "import the project" and found only a button called "Open export". He did not know that the file he needed was called an export, or how to make one. The page called its input an "export" in nine places. The word names a command (`telltale export`), not a thing a person has. The page now calls the thing a **session file**.
+
+### 51. Session file (task 51)
+
+Changed: the header button "Open a session file" (same words in the hidden file input's accessible name, "Session files"); the drop veil "Drop a session file to open it"; the empty state ("No session loaded": "Run `telltale open` to see the sessions recorded in your project, or open a session file saved with `telltale export`"); the error boxes: "This file is not a Tell-Tale session file", "Unsupported session file version N" (detail "Save the file again with telltale export, using a matching telltale version"), "This session file has events out of order or repeated", and the empty-events detail "Session ID. Record a session with the Tell-Tale hooks, then save it with telltale export". The footer and the top bar say "Sanitized session: N redactions.", "Unsanitized session from this machine." and "This session is not sanitized and may contain paths and secrets"; a finding that cites an event of no step says "event not in this session"; the project fact of a sanitized file says "hidden in this session file". All detail lines (`Missing: ...`, `File: ...`, the parse error) are as they were.
+
+Unchanged on purpose: the command `telltale export`, the URL `/export.json`, the sample file names `*.export.json`, the JSON members (`exported_at`, `sanitized`, `redactions`), the CSS class `open-export` and the word "exported" in the Session menu for two files with one session id. `test/words.test.mjs` keeps the nouns out.
+
+The hint that such a file is made with `telltale export` is in the empty state and in the two errors that tell the person to save the file again. The button itself has no hint: a visible hint next to it would crowd a 390 px header.
 

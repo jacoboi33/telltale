@@ -28,7 +28,7 @@ Check at 1400 px, 1280 px and 390 px wide.
 
 ## 2. Keyboard
 
-- [ ] Tab reaches every control: Open export, sample switch, session picker (with two or more sessions), Copy, stepper buttons, finding buttons and evidence links, slots, the toolbar buttons, evidence rows, the "Next" buttons in the detail panel, and the "Record details" disclosure. Each shows a focus outline of at least 2 px.
+- [ ] Tab reaches every control: Open a session file, sample switch, session picker (with two or more sessions), Copy, stepper buttons, finding buttons and evidence links, slots, the toolbar buttons, evidence rows, the "Next" buttons in the detail panel, and the "Record details" disclosure. Each shows a focus outline of at least 2 px.
 - [ ] The key hint line (the former key legend) lists every key below, and the toolbar button titles show the keys, with Home and End in the First and Last button titles.
 - [ ] ArrowRight, ArrowDown and `j` select the next step.
 - [ ] ArrowLeft, ArrowUp and `k` select the previous step.
@@ -42,9 +42,9 @@ Check at 1400 px, 1280 px and 390 px wide.
 
 ## 3. Motion and reduced motion
 
-- [ ] With the OS setting "reduce motion" off, an UNVERIFIED export shows the slow stamp glow, and the sample (VERIFIED) shows none.
+- [ ] With the OS setting "reduce motion" off, an UNVERIFIED session shows the slow stamp glow, and the sample (VERIFIED) shows none.
 - [ ] On first load of a session the ECG line draws from left to right once. Choosing a step or resizing the window does not draw it again.
-- [ ] An UNVERIFIED export ends with a beating tail. The sample ends with a flat tail at rest.
+- [ ] An UNVERIFIED session ends with a beating tail. The sample ends with a flat tail at rest.
 - [ ] A guard step shows a heart on the line and slow ripple rings.
 - [ ] With "reduce motion" on, nothing moves, flickers or fades (no glow, no drawing, no beating, no ripple), and the line and tail are still drawn.
 - [ ] With "reduce motion" on, the text under the monitor reads "The heart is still beating: the session ended with unproven changes." for UNVERIFIED, or "The heart is at rest." otherwise.
@@ -68,35 +68,35 @@ Open DevTools, Network tab, disable cache, and reload.
 - [ ] No request goes to another origin. No font, image or stylesheet is fetched from elsewhere.
 - [ ] The Console shows no Content-Security-Policy violation.
 - [ ] The Elements panel shows no inline `<script>` body, no `<style>` block and no `style=` attribute.
-- [ ] Opening a local file with Open export or by drop adds no network request.
+- [ ] Opening a local file with Open a session file or by drop adds no network request.
 
 ## 6. Loading and error states
 
 Each message appears in the alert region. The page is never blank.
 
-- [ ] No session: with no `/export.json` and `sample/` removed, the page shows "No session loaded", the instructions to run `telltale export` or `telltale open`, and the Open export button.
+- [ ] No session: with no `/export.json` and `sample/` removed, the page shows "No session loaded", the instructions to run `telltale open` or to open a file saved with `telltale export`, and the Open a session file button.
 - [ ] Loading: "Loading session" shows while the load is in progress (throttle the network to see it).
 - [ ] Invalid JSON: a file containing `{` shows "This file is not valid JSON" with the file name and the parse error. A previously loaded session stays on screen.
-- [ ] Not an export: `{}` shows "This file is not a Tell-Tale export" and names the missing members.
-- [ ] Non-numeric `schema_version` (`"1"`) shows "This file is not a Tell-Tale export".
-- [ ] Wrong version: `schema_version` 2 shows "Unsupported export version 2", the supported version 1 and "Export again with a matching telltale version".
-- [ ] Empty events: shows "This session has no events", the session id and the record-then-export instruction. No monitor is drawn.
-- [ ] Out of order: events with seq 2 then 1, or a repeated seq, show "This export has events out of order or repeated". No session is shown.
-- [ ] Unsanitized export on localhost: with `sanitized` false, the footer note shows "Unsanitized export from this machine." Served from another host name, "This export is not sanitized and may contain paths and secrets" shows in the bar at the top of the page instead. With `sanitized` true, the footer note shows "Sanitized export: N redactions."
+- [ ] Not a session file: `{}` shows "This file is not a Tell-Tale session file" and names the missing members.
+- [ ] Non-numeric `schema_version` (`"1"`) shows "This file is not a Tell-Tale session file".
+- [ ] Wrong version: `schema_version` 2 shows "Unsupported session file version 2", the supported version 1 and "Save the file again with telltale export, using a matching telltale version".
+- [ ] Empty events: shows "This session has no events", the session id and the record-then-save instruction ("then save it with telltale export"). No monitor is drawn.
+- [ ] Out of order: events with seq 2 then 1, or a repeated seq, show "This session file has events out of order or repeated". No session is shown.
+- [ ] Unsanitized session on localhost: with `sanitized` false, the footer note shows "Unsanitized session from this machine." Served from another host name, "This session is not sanitized and may contain paths and secrets" shows in the bar at the top of the page instead. With `sanitized` true, the footer note shows "Sanitized session: N redactions."
 - [ ] Ignored pairing: a pairing that names a missing seq shows "1 pairing(s) ignored" in the footer note.
 - [ ] Unknown verdict label: shows the received value as the stamp word with "unknown verdict label", and the monitor and list still show.
 - [ ] Hostile text: a prompt containing `<img src=x onerror=alert(1)>` shows as literal text and runs nothing.
 - [ ] Rows for prompt, start, stop and end steps never show "unavailable".
 - [ ] A command step recorded without an exit code shows the chip "exit unavailable". A pre event with no result shows "no result recorded".
-- [ ] A hand-edited export with a `guard` event (kind `guard`, `hook_event_name` `TelltaleGuard`, a `message`) shows the heart glyph on its slot, a row with the guard message's first sentence, and the full message as a quotation in the detail panel. The detail title is "Step N · Guard · Tell-Tale spoke" and does not repeat the message. Under the quotation one muted line reads "Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent." (fixture `sanitized`, step 4).
-- [ ] `sanitized`: the project fact reads "hidden in this export" in muted italics, not `$PROJECT`. The command `cd $PROJECT && ls` keeps the placeholder as it is.
+- [ ] A hand-edited session file with a `guard` event (kind `guard`, `hook_event_name` `TelltaleGuard`, a `message`) shows the heart glyph on its slot, a row with the guard message's first sentence, and the full message as a quotation in the detail panel. The detail title is "Step N · Guard · Tell-Tale spoke" and does not repeat the message. Under the quotation one muted line reads "Kiro runs this hook when the agent tries to finish. Tell-Tale exits 1 with this message, and Kiro hands it to the agent." (fixture `sanitized`, step 4).
+- [ ] `sanitized`: the project fact reads "hidden in this session file" in muted italics, not `$PROJECT`. The command `cd $PROJECT && ls` keeps the placeholder as it is.
 - [ ] A command's output in the detail panel shows only the text between Kiro's "Output:" and "Exit Code: N"; the exit code is only a chip. Record details holds the whole `tool_response`. Output without the wrapper shows as it is (fixture `sanitized`, step 3).
 
 ## 6a. Test outcomes and changes made by commands
 
 - [ ] `masked-failure`, step 4 (exit code 0, `test_outcome` failed): the jagged red spike, the chip "failed", the glyph ✗, and in the detail panel the line "The command's exit code was 0, but its output shows the tests failed."
 - [ ] `masked-failure`, step 5 (`test_outcome` null): the chip "result unavailable" and the spike with a gap at its tip. The "test runs" fact reads "2 (0 passed, 1 failed), 1 unknown".
-- [ ] An export without `test_outcome` (the bundled `median-fix` sample) loads with no error. Its test runs read "result unavailable".
+- [ ] A session file without `test_outcome` (the bundled `median-fix` sample) loads with no error. Its test runs read "result unavailable".
 - [ ] `masked-failure`, step 3 (`gofmt -w .`, `counts_as_change` true): its slot shows the amber edit stroke followed by the command pulse, the tick label has a pencil before CMD, the row has a second chip "changed 2 files", and the detail panel lists both files under "Files changed by this command" above the output.
 - [ ] `tracking-limited`, step 3: the chip "changed files unavailable", and "unavailable" under "Files changed by this command". The findings TEST_ORDER_UNKNOWN (error) and CHANGE_TRACKING_LIMITED (note) show as ordinary finding cards.
 - [ ] The "changes" fact reads "N (A by edit tool, B by command)". `e` and "Next edit" stop on a command that changed the code.
@@ -104,7 +104,7 @@ Each message appears in the alert region. The page is never blank.
 
 ## 6b. Step numbers
 
-- [ ] Every finding card says "Evidence: step N", one link per step, never "seq". A cited event in no step reads "event not in this export" with no number.
+- [ ] Every finding card says "Evidence: step N", one link per step, never "seq". A cited event in no step reads "event not in this session" with no number.
 - [ ] Detail titles, the no-findings line, slot tooltips and accessible names, and the announcement name step numbers only. A seq appears only inside "Record details".
 
 ## 7. Story in three clicks (sample)
@@ -121,11 +121,11 @@ Open `median-fix` with its recorder members added (or, once it is in place, the 
 
 - [ ] With one session loaded, the session picker is hidden. The sample switch still shows when more than one sample can be read.
 - [ ] On load with nothing selected, UNVERIFIED selects the first step cited by the first error finding (`masked-failure`: step 4); NO_CHANGES selects step 1.
-- [ ] Open export opens the file dialog. Open two or more export files at once. The picker lists each by session id, verdict label and first seen, oldest first.
-- [ ] Two files with the same session id are told apart by export time and file name.
+- [ ] Open a session file opens the file dialog. Open two or more session files at once. The picker lists each by session id, verdict label and first seen, oldest first.
+- [ ] Two files with the same session id are told apart by the time they were saved and the file name.
 - [ ] Choosing another session replaces the band, monitor, list and detail, and clears the selection.
 - [ ] Open one valid and one invalid file together. The valid one loads and the error names the invalid file.
-- [ ] Drag a `.json` file over the page: the drop veil covers the page. Dropping anywhere loads it like Open export. Leaving the window hides the veil.
+- [ ] Drag a `.json` file over the page: the drop veil covers the page. Dropping anywhere loads it like Open a session file. The drop veil reads "Drop a session file to open it". Leaving the window hides the veil.
 - [ ] Drag selected text over the page: no drop veil shows.
 - [ ] When `sample/index.json` lists more than one sample, the sample switch lists them by label ("Fixed and proven", "Said done, never tested", "Caught at the door") and loads the chosen one, and the line under the header changes to that sample's "Sample: LABEL. DESCRIPTION".
 - [ ] A listed sample whose file is missing (today `untested.export.json` and `caught.export.json`) is left out of the switch with one Console warning each, and no error box shows.
@@ -153,7 +153,7 @@ Serve the static copy (`telltale site --out DIR`, then any static server) and, f
 
 - [ ] First visit to the demo: a small card says "New here? Take the one-minute tour." with "Start the tour" and "Not now". It does not cover the stamp, the summary or the findings, at 1280 px and at 390 px. The tour does not start by itself.
 - [ ] "Not now" hides the card, and a reload does not show it again. Clear `localStorage`, start the tour from the card, press End tour: no card after a reload either. With `localStorage` blocked (a private window with site data blocked), the page works and the card shows on every load.
-- [ ] "Take the tour" is in the header next to "Open export". Pressing it opens step 1 of 9 ("What you are looking at") on "Caught at the door". Pressing it again, also twice quickly, or while a step is open, gives one card showing "1 of 9".
+- [ ] "Take the tour" is in the header next to "Open a session file". Pressing it opens step 1 of 9 ("What you are looking at") on "Caught at the door". Pressing it again, also twice quickly, or while a step is open, gives one card showing "1 of 9".
 - [ ] `?tour=1`, with and without `?sample=untested`, starts the tour after the page has loaded, with no invitation. When the tour ends, `tour=1` is gone from the address (other parameters and `#step=N` stay), and a reload does not start it again.
 - [ ] Walk the nine steps. Each shows its counter, title and text; the outline sits on the verdict band (2), the monitor (3), the detail panel (4 to 7) and the band with the first finding (8). The detail panel shows the edit's diff (4), the stop (5), the guard message (6) and the passing test run (7). Step 8 shows "Said done, never tested", UNVERIFIED. Step 9 shows `telltale init` and `telltale verdict` as text, and its Next button reads "Finish".
 - [ ] The card is fixed at the bottom, full width at 390 px, and nothing outside it is blocked: scroll the page, click a slot, use the sample switch.
@@ -161,7 +161,7 @@ Serve the static copy (`telltale site --out DIR`, then any static server) and, f
 - [ ] With focus on a card button, the arrow keys, `j`, `k`, `t` and `e` do nothing to the selection. With focus on the page (click empty space first), they work.
 - [ ] Escape ends the tour and puts focus on "Take the tour". End tour does the same. Back is disabled on step 1. Restart goes to "1 of 9".
 - [ ] Finish loads "Caught at the door", with its guard step selected, no outline, the page scrolled to the top, focus on "Take the tour". A reload does not start the tour or show the card.
-- [ ] Choosing another sample, or opening an export, during the tour ends it without moving focus and leaves no card.
+- [ ] Choosing another sample, or opening a session file, during the tour ends it without moving focus and leaves no card.
 - [ ] With reduce motion on, or `?motion=off`, scrolling to a target is instant and the outline does not pulse. With motion allowed it pulses slowly and scrolls smoothly.
 - [ ] With the Network tab open: no request leaves the page's own origin, and the Console shows no Content-Security-Policy violation.
 - [ ] Remove `untested.export.json` from `sample/index.json`: the tour has 8 steps, and the last counter reads "8 of 8".

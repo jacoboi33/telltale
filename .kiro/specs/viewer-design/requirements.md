@@ -23,7 +23,7 @@ These choices were made without a product owner available. The full list with re
 
 - **Viewer**: The static page in `internal/viewer/` (`index.html`, `styles.css`, `js/*.js`, `favicon.svg`, `sample/`).
 - **Header_Bar**: The one-line bar at the top with the wordmark, the tagline and the tools.
-- **Tools**: The sample switch, the session switch and the Open export button in the Header_Bar.
+- **Tools**: The sample switch, the session switch and the Open a session file button in the Header_Bar.
 - **Drop_Veil**: The full-page highlight shown while files are dragged over the page.
 - **Verdict_Band**: The panel under the Header_Bar that holds the Stamp, the summary, the Facts_Grid, the findings, the Story_Stepper and the epigraph.
 - **Verdict_Label**: One of `VERIFIED`, `UNVERIFIED` or `NO_CHANGES`, from `verdict.verdict`.
@@ -63,10 +63,10 @@ These choices were made without a product owner available. The full list with re
 2. THE Header_Bar SHALL show the wordmark "Tell-Tale" as the page's `h1`, in the heading font stack, at 28 px.
 3. THE Header_Bar SHALL show the tagline "The agent said it was done. Here's what actually happened." in the muted text colour.
 4. THE Header_Bar SHALL show the Tools at its right end.
-5. THE Header_Bar SHALL show an "Open export" button.
-6. WHEN the user activates the Open export button, THE Viewer SHALL open the browser file picker for one or more `.json` files and SHALL load the chosen files as the file picker did before.
+5. THE Header_Bar SHALL show an "Open a session file" button.
+6. WHEN the user activates the Open a session file button, THE Viewer SHALL open the browser file picker for one or more `.json` files and SHALL load the chosen files as the file picker did before.
 7. WHEN the user drags files over any part of the page, THE Viewer SHALL show the Drop_Veil over the whole page with the text "Drop an export to open it".
-8. WHEN the user drops files anywhere on the page, THE Viewer SHALL hide the Drop_Veil and SHALL load the files as the Open export button does.
+8. WHEN the user drops files anywhere on the page, THE Viewer SHALL hide the Drop_Veil and SHALL load the files as the Open a session file button does.
 9. WHEN a drag leaves the page or ends without a drop, THE Viewer SHALL hide the Drop_Veil.
 10. IF a drag over the page carries no files, THEN THE Viewer SHALL NOT show the Drop_Veil.
 11. THE Viewer SHALL NOT show a dashed drop box at the bottom of the page.
@@ -421,7 +421,7 @@ A judge opens the public demo with no context and has about a minute. The viewer
 
 #### Acceptance Criteria
 
-1. THE Viewer SHALL show a "Take the tour" button in the header next to "Open export" WHEN at least one of the samples `caught.export.json` and `untested.export.json` is listed for the page (the static demo, and `telltale open` whenever the page lists the bundled samples). THE Viewer SHALL hide the button everywhere else, including `telltale open` with a recording, which lists no sample.
+1. THE Viewer SHALL show a "Take the tour" button in the header next to "Open a session file" WHEN at least one of the samples `caught.export.json` and `untested.export.json` is listed for the page (the static demo, and `telltale open` whenever the page lists the bundled samples). THE Viewer SHALL hide the button everywhere else, including `telltale open` with a recording, which lists no sample.
 2. WHEN "Take the tour" is pressed, THE Viewer SHALL start the tour at its first step, also while a tour is running.
 3. WHEN the page is the static demo, a tour can be started, and no answer is stored, THE Viewer SHALL show a small invitation card that does not cover the verdict: "New here? Take the one-minute tour." with the buttons "Start the tour" and "Not now". THE Viewer SHALL NOT start a tour by itself.
 4. THE Viewer SHALL remember the answer (a finished tour, or a dismissed invitation or tour) under one `localStorage` key and show no invitation after it. IF `localStorage` is unavailable or throws, THEN THE Viewer SHALL carry on without remembering.

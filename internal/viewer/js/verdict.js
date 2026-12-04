@@ -15,10 +15,10 @@ export const VERDICT_PHRASES = {
 const ICONS = { VERIFIED: 'check', UNVERIFIED: 'pulse', NO_CHANGES: 'dash' };
 const STAMP_WORDS = { VERIFIED: 'VERIFIED', UNVERIFIED: 'UNVERIFIED', NO_CHANGES: 'NO CHANGES' };
 const SEVERITY_CLASSES = ['error', 'warning', 'note'];
-const NOT_IN_EXPORT = 'event not in this export';
+const NOT_IN_EXPORT = 'event not in this session';
 const HIDDEN_PROJECT = '$PROJECT';
-const NOT_SANITIZED = 'This export is not sanitized and may contain paths and secrets';
-const UNSANITIZED_HERE = 'Unsanitized export from this machine.';
+const NOT_SANITIZED = 'This session is not sanitized and may contain paths and secrets';
+const UNSANITIZED_HERE = 'Unsanitized session from this machine.';
 
 /** How many evidence links a finding card shows before "+N more". */
 export const EVIDENCE_LINKS_SHOWN = 5;
@@ -133,7 +133,7 @@ export function factsModel(session) {
   const name = given ?? (projectHidden ? null : lastSegment(cwd));
   const project =
     name === null && projectHidden
-      ? fact('project', 'project', 'hidden in this export', null, null, true)
+      ? fact('project', 'project', 'hidden in this session file', null, null, true)
       : fact('project', 'project', name, projectHidden ? null : cwd);
   const times = exp.verdict?.guard?.times;
   const guard = Number.isInteger(times) && times > 0 ? [fact('guard', 'guard', `spoke ${times} ${times === 1 ? 'time' : 'times'}`)] : [];
@@ -191,7 +191,7 @@ export function noticesModel(session, hostname) {
   const m = verdictModel(session, null);
   const placement = unsanitizedPlacement(m.unsanitized, hostname);
   const footer = [];
-  if (m.redactions !== null) footer.push(`Sanitized export: ${m.redactions} ${m.redactions === 1 ? 'redaction' : 'redactions'}.`);
+  if (m.redactions !== null) footer.push(`Sanitized session: ${m.redactions} ${m.redactions === 1 ? 'redaction' : 'redactions'}.`);
   if (placement === 'footer') footer.push(UNSANITIZED_HERE);
   if (m.pairingsWarning) footer.push(m.pairingsWarning);
   return { warning: placement === 'top' ? NOT_SANITIZED : null, footer };
