@@ -166,7 +166,31 @@ Serve the static copy (`telltale site --out DIR`, then any static server) and, f
 - [ ] With reduce motion on, or `?motion=off`, scrolling to a target is instant and the outline does not pulse. With motion allowed it pulses slowly and scrolls smoothly.
 - [ ] With the Network tab open: no request leaves the page's own origin, and the Console shows no Content-Security-Policy violation.
 - [ ] Remove `untested.export.json` from `sample/index.json`: the tour has 8 steps, and the last counter reads "8 of 8".
-- [ ] `telltale open` in a project with a recording: no "Take the tour" button and no card (the sample list is empty there). With no `.telltale/telltale.db` the command stops before serving, so the samples only show in `telltale open` when the database has no session to serve; there the button is shown and the tour works.
+- [ ] `telltale open` in a project with a recording: no "Take the tour" button and no card (the sample list is empty there). In a set-up project with nothing recorded the page shows the "Nothing recorded yet" page of section 12, and no tour or sample either.
+
+## 12. Following a session, and the next step
+
+Needs `telltale open` in a scratch project that has run `telltale init` (a git work tree), and a second terminal to replay a recorded session with `telltale record` (as `scripts/smoke.sh` does). Use Chrome with the Network tab open.
+
+**The box "To get this verified".**
+
+- [ ] The static demo, sample "Said done, never tested" (UNVERIFIED): inside Finding 1, under its evidence, a box titled "To get this verified" with one sentence ("Files were changed and no test run was recorded."), the prompt as text ("Run the project's tests now. If any fail, fix them and run the tests again until they pass."), a "Copy prompt" button, and "Tell-Tale never runs anything itself. Paste this into Kiro." It does not say "This page updates when Kiro acts."
+- [ ] "Copy prompt" puts exactly the prompt on the clipboard (paste it somewhere) and the page reads "Prompt copied" through the live region. With the clipboard blocked it reads "Could not copy the prompt" and shows no error box. The prompt can still be selected by clicking it once.
+- [ ] No box for "Fixed and proven", "Caught at the door" or a NO CHANGES session. A session file opened with the button shows the box when it is UNVERIFIED, without the live line.
+- [ ] A session whose last test run failed shows "The last test run failed (<the command>). Find out why, fix it, and run the tests again until they pass."; one whose test result is missing or cut shows the "as a command of their own, without piping" prompt.
+- [ ] 390 px: the box and the prompt wrap, nothing scrolls sideways, the button is easy to hit. On a short window (about 640 px high) the box is below the fold of the band's own scroll area: scroll the band to it.
+
+**Live.**
+
+- [ ] `telltale open` in a set-up project with nothing recorded: the page says "Nothing recorded yet" with the sentence about `kiro-cli chat`, and "● LIVE" under it. No sample, no tour button. Record the first events with `telltale record`: within about 2 seconds the session appears without a reload (set `window.__marker = 1` in the Console first and check it survives).
+- [ ] While polling, the monitor header says "● LIVE" where it said "● REC <time>", and the box (when UNVERIFIED) ends with "This page updates when Kiro acts."
+- [ ] Record a passing test run after an edit: the stamp turns VERIFIED, the box goes, the facts and findings update, the live region says "Verdict is now VERIFIED" once, and no step is read out by itself.
+- [ ] On the last step, new steps keep the selection on the new last step. After choosing an earlier step, it stays there as steps arrive. The window's scroll position does not jump (scroll the page a little first), and the strip and the evidence list keep their scroll.
+- [ ] Record a second session (another session id) while on the newest: the page switches to it. Choose the older session in the Session menu, then record another: the page stays on the older one and the menu gains the new session.
+- [ ] Hidden tab: switch to another tab for 10 seconds. There is no request to `/state.json` in the Network tab. Show it: one request at once, then one every 2 seconds, never two at the same time.
+- [ ] Stop `telltale open`: the mark becomes "● connection lost, retrying", the page keeps what it showed, no error box appears, and the retries slow down (2, 4, 8 seconds, up to 30). Start it again on the same port: the mark returns to "● LIVE".
+- [ ] A session loaded from a file, a bundled sample and the static copy (`telltale site --out DIR`, served with `python3 -m http.server`) make no request to `/state.json` and show no live mark.
+- [ ] `/state.json` from another Host (for example `curl -H 'Host: evil.example' http://127.0.0.1:PORT/state.json`) gets 403.
 
 ## Run record
 

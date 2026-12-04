@@ -51,3 +51,15 @@ test('the lost mark is amber and the live mark keeps the REC colour; the waiting
   assert.match(rule('.rec--lost'), /color:\s*var\(--amber\)/);
   assert.ok(rule('.live-mark').length > 0);
 });
+
+test('docs/viewer-checklist.md lists the live checks and the next-step box', () => {
+  const doc = readFileSync(fileURLToPath(new URL('../../../docs/viewer-checklist.md', import.meta.url)), 'utf8');
+  const section = doc.slice(doc.indexOf('## 12.'));
+  assert.ok(section.length > 0 && doc.includes('## 12.'), 'a section 12 for the live page');
+  for (const re of [
+    /To get this verified/, /Copy prompt/, /Tell-Tale never runs anything itself/, /This page updates when Kiro acts/,
+    /Nothing recorded yet/, /● LIVE/, /connection lost, retrying/, /Verdict is now VERIFIED/, /hidden tab/i,
+    /scroll position/i, /no request/i, /python3 -m http\.server|static server/, /60% of the window|short window/,
+  ]) assert.match(section, re);
+  assert.doesNotMatch(doc, /With no `\.telltale\/telltale\.db` the command stops before serving/, 'the old claim about an empty project is gone');
+});

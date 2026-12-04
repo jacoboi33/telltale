@@ -358,6 +358,11 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
   - Then add `js/livepage.js`, `isSameShown`, `state.liveStatus`, and wire `app.js`, `trace.js`, `evidence.js`, `detail.js`, `verdict.js`, `picker.js` and `errors.js`; look at it in headless Chrome against a real `telltale open`.
   - **Done when:** `make test-viewer` and `go test ./...` pass.
 
+- [x] 59. Checklist: the live page and the next-step box (live, V5)
+  - Tests first: `livewiring.test.mjs` reads `docs/viewer-checklist.md` for a section 12 that names the box, Copy prompt, the live mark, the waiting page, the verdict announcement, the hidden tab, scroll, the static copy and the short-window fold, and for the old claim about an empty project gone.
+  - Then write section 12 and fix the last line of section 11.
+  - **Done when:** `make test-viewer` and `go test ./...` pass.
+
 ## Notes
 
 - Pure tasks (1, 2, 3) write their tests first. DOM tasks (5 to 8) are checked by the manual checklist in task 9 and by the static scans in `safety.test.mjs` (which scan every `js/*.js` file and `index.html`) and `theme.test.mjs`.
@@ -400,7 +405,12 @@ Tasks 55 to 59 follow the design section "Amendments (2026-12-03, live and next 
     { "id": 27, "tasks": ["51"], "description": "First run: the file is a session file" },
     { "id": 28, "tasks": ["52"], "description": "Needs 51 (it names the button)" },
     { "id": 29, "tasks": ["53"], "description": "Needs 51 and 52" },
-    { "id": 30, "tasks": ["54"], "description": "Real project: needs recorder-and-verdict task 63 (the guard members)" }
+    { "id": 30, "tasks": ["54"], "description": "Real project: needs recorder-and-verdict task 63 (the guard members)" },
+    { "id": 31, "tasks": ["55"], "description": "Live and next step: the box (independent)" },
+    { "id": 32, "tasks": ["56"], "description": "Needs recorder-and-verdict tasks 65 and 66" },
+    { "id": 33, "tasks": ["57"], "description": "Needs 56 (loadState, parseState)" },
+    { "id": 34, "tasks": ["58"], "description": "Needs 55 and 57" },
+    { "id": 35, "tasks": ["59"], "description": "Needs 55 and 58" }
   ]
 }
 ```
