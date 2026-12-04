@@ -1224,3 +1224,13 @@ Tests: `readerror_test.go`. A file where `.telltale` should be gives ENOTDIR on 
 - A reader that has not finished does not block a record either: the test starts a read transaction on the read-only store, records through the writer, and the reader keeps its snapshot.
 
 Tests: `internal/store/readonly_test.go` (reads what the writer recorded and later events; a poll while the writer holds `BEGIN IMMEDIATE`; a record while a read transaction is open; no file or folder created and no migration of a version 1 database; writes refused; no tables is `ErrNoSchema`; junk is an error) and `cmd/telltale/state_test.go` (the handler answers while a record holds the write lock, and does not migrate; a file with no tables is an empty state and is left alone; records go through between polls). The first test fails after 3 s on the old `Open` path.
+
+### 71. An index for "the newest sessions" (task 71)
+
+`GetSessionStates` picks the newest five sessions with `ORDER BY first_seen DESC, rowid DESC LIMIT 5`. With no index on `first_seen`, SQLite scanned the whole `sessions` table and sorted it (`USE TEMP B-TREE FOR ORDER BY`) on every poll, so the cost of a poll grew with the project's history.
+
+Schema version 3 adds `idx_sessions_first_seen ON sessions(first_seen)`. An index carries the rowid of each row, so the order `first_seen DESC, rowid DESC` is the index read backwards: the plan is `SCAN sessions USING INDEX idx_sessions_first_seen`, `limit` rows are read and nothing is sorted. The order is the one `GetSessions` used, so the page sees no change. (`GetSessions` itself groups every session with its events and still sorts; it runs only when the page has news.)
+
+`migrate` is now versioned: a table of steps (`2` adds `events.tree_state`, `3` adds the index), each applied only to a database that holds an older version, inside the same `BEGIN IMMEDIATE`, then one `schema_version` row set to the current version. A step is written to be safe to run twice (`hasColumn`, `CREATE INDEX IF NOT EXISTS`) so a crash between a step and the version row cannot strand a database. A database at version 3 is left alone. The index is created in the same transaction as the other steps, so two processes opening an old file cannot both build it.
+
+Tests (`internal/store/index_test.go`, `tree_test.go`): a new database has the index and is at the current version (3); `EXPLAIN QUERY PLAN` of the real lookup (`newestSessionsSQL`, shared with `GetSessionStates`) uses the index and has no temp b-tree (it has one, and no index, when the index is dropped); a version 2 database gets the index, keeps its rows and ends with one version row; a database already at the current version is not migrated again.

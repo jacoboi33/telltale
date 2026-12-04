@@ -215,13 +215,17 @@ func (s *Store) GetSessions() ([]SessionRow, error) {
 	return sessions, nil
 }
 
+// newestSessionsSQL picks the newest sessions, in the order GetSessions uses. idx_sessions_first_seen
+// (schema version 3) serves it from the end of the index, so it reads `limit` rows and sorts none.
+const newestSessionsSQL = `SELECT session_id, first_seen, rowid AS r FROM sessions ORDER BY first_seen DESC, rowid DESC LIMIT ?`
+
 // GetSessionStates returns the id and event count of the limit newest sessions, newest first, in
 // the order GetSessions uses. It is one query and reads no event: the page polls it every few
 // seconds while a session runs.
 func (s *Store) GetSessionStates(limit int) ([]SessionState, error) {
 	rows, err := s.db.QueryContext(bg,
 		`SELECT s.session_id, COUNT(e.id)
-		 FROM (SELECT session_id, first_seen, rowid AS r FROM sessions ORDER BY first_seen DESC, rowid DESC LIMIT ?) s
+		 FROM (`+newestSessionsSQL+`) s
 		 LEFT JOIN events e ON e.session_id = s.session_id
 		 GROUP BY s.session_id ORDER BY s.first_seen DESC, s.r DESC`, limit)
 	if err != nil {

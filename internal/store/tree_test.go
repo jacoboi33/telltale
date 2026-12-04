@@ -67,8 +67,8 @@ func TestMigrationFromVersion1KeepsRows(t *testing.T) {
 	}
 	var n, version int
 	db := query(t, path)
-	if err := db.QueryRow(`SELECT COUNT(*), MAX(version) FROM schema_version`).Scan(&n, &version); err != nil || n != 1 || version != 2 {
-		t.Errorf("schema_version: %d rows, version %d, err %v; want 1 row at version 2", n, version, err)
+	if err := db.QueryRow(`SELECT COUNT(*), MAX(version) FROM schema_version`).Scan(&n, &version); err != nil || n != 1 || version != currentVersion {
+		t.Errorf("schema_version: %d rows, version %d, err %v; want 1 row at version %d", n, version, err, currentVersion)
 	}
 
 	// Opening again does not migrate twice.
@@ -80,11 +80,14 @@ func TestMigrationFromVersion1KeepsRows(t *testing.T) {
 	s2.Close()
 }
 
-func TestNewDatabaseIsAtVersion2(t *testing.T) {
+func TestNewDatabaseIsAtTheCurrentVersion(t *testing.T) {
 	_, path := openTemp(t)
 	var n, version int
-	if err := query(t, path).QueryRow(`SELECT COUNT(*), MAX(version) FROM schema_version`).Scan(&n, &version); err != nil || n != 1 || version != 2 {
-		t.Errorf("schema_version: %d rows, version %d, err %v; want 1 row at version 2", n, version, err)
+	if err := query(t, path).QueryRow(`SELECT COUNT(*), MAX(version) FROM schema_version`).Scan(&n, &version); err != nil || n != 1 || version != currentVersion {
+		t.Errorf("schema_version: %d rows, version %d, err %v; want 1 row at version %d", n, version, err, currentVersion)
+	}
+	if currentVersion != 3 {
+		t.Errorf("currentVersion = %d; version 3 added the sessions index, and this test names it", currentVersion)
 	}
 }
 

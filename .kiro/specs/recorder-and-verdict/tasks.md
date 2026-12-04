@@ -409,6 +409,12 @@ Tasks 69 to 74 follow the second Squadron review of the Go code behind `telltale
   - Then add `store.OpenReadOnly` and `ErrNoSchema`, `openProjectReadOnly` in `session.go`, and use it in `stateOf`. `/sessions.json` and `/export.json` keep `openProject`.
   - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
 
+- [x] 71. An index for the newest-first session lookup (PERF-2)
+  - Checked first: `EXPLAIN QUERY PLAN` of the lookup `/state.json` makes on every poll showed `SCAN sessions` and `USE TEMP B-TREE FOR ORDER BY`: the whole table, sorted, to read five rows.
+  - Tests first (`internal/store/index_test.go`, `tree_test.go`): a new database has `idx_sessions_first_seen` and is at version 3; the plan of the lookup uses the index and has no temp b-tree; a version 2 database gets the index, keeps its rows and ends with one `schema_version` row at 3; a database already at the current version is not migrated again; the old version tests name `currentVersion`.
+  - Then make `migrate` a versioned list of steps (2: `tree_state`, 3: the index), set `currentVersion` to 3, and share the lookup's SQL (`newestSessionsSQL`) between the query and the plan test.
+  - **Done when:** `gofmt -l .`, `go vet ./...` and `go test ./...` pass.
+
 ## Task Dependency Graph
 
 ```json

@@ -5,9 +5,39 @@ import (
 	"time"
 )
 
-// currentVersion is the schema version this build writes. Version 2 added
-// events.tree_state.
-const currentVersion = 2
+// currentVersion is the schema version this build writes. Version 2 added events.tree_state.
+// Version 3 added the index that serves "the newest sessions first" (idx_sessions_first_seen).
+const currentVersion = 3
+
+// migration is one step from the version before it. A database is given the steps newer than the
+// version it holds and no others. A step is written so that running it twice does no harm, because a
+// crash between a step and the version row must not strand the database.
+type migration struct {
+	version int
+	apply   func(conn *sql.Conn) error
+}
+
+var migrations = []migration{
+	{2, addTreeState},
+	{3, addSessionsFirstSeenIndex},
+}
+
+func addTreeState(conn *sql.Conn) error {
+	has, err := hasColumn(conn, "events", "tree_state")
+	if err != nil || has {
+		return err
+	}
+	_, err = conn.ExecContext(bg, `ALTER TABLE events ADD COLUMN tree_state TEXT`)
+	return err
+}
+
+// addSessionsFirstSeenIndex serves GetSessionStates and GetSessions' order, `first_seen DESC, rowid
+// DESC`: an index on first_seen carries the rowid, so the newest few sessions are read from its end
+// and nothing is sorted. The page asks for them every two seconds.
+func addSessionsFirstSeenIndex(conn *sql.Conn) error {
+	_, err := conn.ExecContext(bg, `CREATE INDEX IF NOT EXISTS idx_sessions_first_seen ON sessions(first_seen)`)
+	return err
+}
 
 // migrate brings the database to currentVersion. It runs inside BEGIN
 // IMMEDIATE so two processes opening an old or fresh file cannot both alter it.
@@ -22,20 +52,19 @@ func migrate(db *sql.DB) error {
 		if _, err := conn.ExecContext(bg, schemaV1); err != nil {
 			return err
 		}
-		has, err := hasColumn(conn, "events", "tree_state")
-		if err != nil {
+		var n, stored int
+		if err := conn.QueryRowContext(bg, `SELECT COUNT(*), COALESCE(MAX(version), 0) FROM schema_version`).Scan(&n, &stored); err != nil {
 			return err
 		}
-		if !has {
-			if _, err := conn.ExecContext(bg, `ALTER TABLE events ADD COLUMN tree_state TEXT`); err != nil {
+		for _, m := range migrations {
+			if m.version <= stored {
+				continue
+			}
+			if err := m.apply(conn); err != nil {
 				return err
 			}
 		}
 		now := time.Now().UTC().Format(timeLayout)
-		var n int
-		if err := conn.QueryRowContext(bg, `SELECT COUNT(*) FROM schema_version`).Scan(&n); err != nil {
-			return err
-		}
 		if n == 0 {
 			_, err = conn.ExecContext(bg, `INSERT INTO schema_version (version, applied_at) VALUES (?, ?)`, currentVersion, now)
 			return err
