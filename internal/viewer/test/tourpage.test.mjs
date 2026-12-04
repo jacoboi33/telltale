@@ -33,7 +33,7 @@ test('the title can take focus without being a tab stop, and the live region is 
 });
 
 test('the card has a counter, a title, a text, a command list and the four buttons, all real buttons', () => {
-  for (const id of ['tour-counter', 'tour-title', 'tour-text', 'tour-commands']) assert.match(html, new RegExp(`id="${id}"`), id);
+  for (const id of ['tour-counter', 'tour-title', 'tour-text', 'tour-commands', 'tour-after', 'tour-aside']) assert.match(html, new RegExp(`id="${id}"`), id);
   for (const [id, label] of [['tour-back', 'Back'], ['tour-next', 'Next'], ['tour-restart', 'Restart'], ['tour-end', 'End tour']]) {
     assert.match(html, new RegExp(`<button type="button"[^>]*id="${id}"[^>]*>${label}</button>`), id);
   }
@@ -79,6 +79,14 @@ test('hidden cards are not shown, because their display is set by a class', () =
   for (const sel of ['.tour-card[hidden]', '.tour-invite[hidden]', '.tour-commands[hidden]']) assert.match(rule(sel), /display:\s*none/, sel);
 });
 
+test('the lines after the commands are hidden when empty, and the last one is smaller than the text', () => {
+  for (const sel of ['.tour-after[hidden]', '.tour-aside[hidden]']) assert.match(rule(sel), /display:\s*none/, sel);
+  const px = (sel) => Number(String(prop(sel, 'font-size')).replace('px', ''));
+  assert.ok(px('.tour-aside') > 0 && px('.tour-aside') < px('.tour-text'), 'the aside is smaller than the text');
+  assert.ok(px('.tour-after') > 0 && px('.tour-after') <= px('.tour-text'));
+  assert.match(rule('.tour-note'), /color:\s*var\(--muted\)/);
+});
+
 test('the invitation sits at the bottom, small, and never at the top where the verdict is', () => {
   assert.equal(prop('.tour-invite', 'position'), 'fixed');
   assert.equal(prop('.tour-invite', 'bottom'), 'var(--s2)');
@@ -120,7 +128,7 @@ test('the view paints with text, classes and attributes only, and finds its part
   assert.match(view, /textContent/);
   assert.match(view, /classList/);
   assert.match(view, /hidden/);
-  for (const id of ['tour-card', 'tour-title', 'tour-text', 'tour-counter', 'tour-commands', 'tour-back', 'tour-next', 'tour-restart', 'tour-end', 'tour-invite', 'tour-invite-start', 'tour-invite-dismiss', 'take-tour', 'announce']) {
+  for (const id of ['tour-card', 'tour-title', 'tour-text', 'tour-counter', 'tour-commands', 'tour-after', 'tour-aside', 'tour-back', 'tour-next', 'tour-restart', 'tour-end', 'tour-invite', 'tour-invite-start', 'tour-invite-dismiss', 'take-tour', 'announce']) {
     assert.match(view, new RegExp(`'${id}'`), id);
   }
   assert.doesNotMatch(view, /\.style\b|setAttribute\(\s*['"]style/);

@@ -63,14 +63,25 @@ function show(view) {
   el('tour-text').textContent = view.text;
   const list = el('tour-commands');
   list.replaceChildren();
-  for (const command of view.commands ?? []) {
+  (view.commands ?? []).forEach((command, i) => {
     const li = document.createElement('li');
     const code = document.createElement('code');
     code.textContent = command;
     li.append(code);
+    const note = view.notes?.[i] ?? null;
+    if (note !== null) {
+      const span = document.createElement('span');
+      span.className = 'tour-note';
+      span.textContent = note;
+      li.append(' ', span);
+    }
     list.append(li);
-  }
+  });
   list.hidden = view.commands === null;
+  for (const [id, text] of [['tour-after', view.after ?? null], ['tour-aside', view.aside ?? null]]) {
+    el(id).textContent = text ?? '';
+    el(id).hidden = text === null;
+  }
   el('tour-back').disabled = !view.canGoBack;
   el('tour-next').textContent = view.last ? 'Finish' : 'Next';
   card.hidden = false;

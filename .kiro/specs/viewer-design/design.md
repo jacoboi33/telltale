@@ -1049,7 +1049,7 @@ Texts, as they ship:
 | guard | Tell-Tale speaks | Tell-Tale's stop hook answers with this message, and Kiro hands it to the agent. It only tells the agent; it locks nothing. |
 | tests | The tests run | Kiro ran the tests and they passed. That is why this session is VERIFIED. |
 | unguarded | The same bug, never tested | Kiro fixed the same bug and stopped without running a test, and the guard did not speak. Nothing shows the change works, so the verdict is UNVERIFIED and the finding says why. |
-| try | Try it on your own project | In a repository, run the first command. Work in Kiro as usual, then run the second. (`telltale init`, `telltale verdict`) |
+| try | Try it on your own project | Tell-Tale records from the moment you run init. It cannot import earlier sessions. (four lines: `telltale init`, `kiro-cli chat`, `telltale verdict`, `telltale open`; see task 52) |
 
 Where the texts differ from the brief, the sample decided. The brief called the eighth step "The same bug, guard off". `untested.export.json` shows no guard event and `verdict.guard` is null, but nothing in the file says the guard was switched off (the README says it was, from the recording session). The title and text therefore say what the file shows: the session was never tested and the guard did not speak. The brief's first step said Kiro "said it was done"; a `Stop` event carries no final message (steering: "Stop does not carry the agent's final message"), so it says Kiro "tried to finish". The brief's "No test has run since the edit" is kept because the builder checks it.
 
@@ -1119,4 +1119,12 @@ Changed: the header button "Open a session file" (same words in the hidden file 
 Unchanged on purpose: the command `telltale export`, the URL `/export.json`, the sample file names `*.export.json`, the JSON members (`exported_at`, `sanitized`, `redactions`), the CSS class `open-export` and the word "exported" in the Session menu for two files with one session id. `test/words.test.mjs` keeps the nouns out.
 
 The hint that such a file is made with `telltale export` is in the empty state and in the two errors that tell the person to save the file again. The button itself has no hint: a visible hint next to it would crowd a 390 px header.
+
+### 52. The last tour step (task 52)
+
+The step "Try it on your own project" showed `telltale init` and `telltale verdict`, so a visitor never learned that Kiro has to run in between, or that `telltale open` exists. It is now four numbered lines (the commands are text, never run): `telltale init` (in your project folder), `kiro-cli chat` (ask Kiro for a change), `telltale verdict`, `telltale open`. Above them: "Tell-Tale records from the moment you run init. It cannot import earlier sessions." Below: "telltale open shows your sessions in this same viewer, on your own machine. Nothing is uploaded." and, smaller and muted, "To view one on this page, save it with telltale export and use Open a session file." Only Kiro CLI was measured, so no other agent is named.
+
+A step has `commands` (strings), and now `notes` (a parallel array of strings or null), `after` and `aside` (strings or null). `tourflow.js` hands them to the view and reads all of it to the live region; `tourview.js` sets them with `textContent` (`.tour-note` span, `#tour-after`, `#tour-aside`, hidden when empty).
+
+Size. In headless Chrome at 500 px wide the card's content is 402 px high before the change to the aside sentence and spacing was 445 px; 60% of a 700 px window is 420 px. The aside was shortened from "To look at one on this page instead, ..." and the card's margins and the code chips' padding were tightened. All four steps remain.
 

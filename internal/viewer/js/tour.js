@@ -149,8 +149,11 @@ export function buildTour({ caught = null, untested = null } = {}) {
   }
   out.push({
     id: 'try', title: 'Try it on your own project', file: null, fresh: false, stepNumber: null, outline: [],
-    text: 'In a repository, run the first command. Work in Kiro as usual, then run the second.',
-    commands: ['telltale init', 'telltale verdict'],
+    text: 'Tell-Tale records from the moment you run init. It cannot import earlier sessions.',
+    commands: ['telltale init', 'kiro-cli chat', 'telltale verdict', 'telltale open'],
+    notes: ['(in your project folder)', '(ask Kiro for a change)', null, null],
+    after: 'telltale open shows your sessions in this same viewer, on your own machine. Nothing is uploaded.',
+    aside: 'To view one on this page, save it with telltale export and use Open a session file.',
   });
   return out;
 }

@@ -48,10 +48,13 @@ export function createTourFlow(deps) {
     const step = currentStep(machine);
     const { n, total } = counter(machine);
     deps.show({
-      n, total, title: step.title, text: step.text, commands: step.commands ?? null, outline: step.outline,
+      n, total, title: step.title, text: step.text, commands: step.commands ?? null, notes: step.notes ?? null,
+      after: step.after ?? null, aside: step.aside ?? null, outline: step.outline,
       last: isLast(machine), canGoBack: canGoBack(machine),
     });
-    const said = step.commands ? `${step.text} ${step.commands.join(', then ')}.` : step.text;
+    const said = step.commands
+      ? [step.text, `${step.commands.join(', then ')}.`, step.after, step.aside].filter((part) => part).join(' ')
+      : step.text;
     deps.announce(`Step ${n} of ${total}. ${said}`);
   }
 

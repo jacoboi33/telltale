@@ -319,7 +319,7 @@ Tasks 45 to 49 follow Requirement 19 and the design section "Amendments (2026-12
   - Then change the strings, and the lines of `docs/viewer-checklist.md` that name them. `telltale export`, `/export.json`, `*.export.json` and the JSON members are unchanged.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.
 
-- [ ] 52. The last tour step says what to do, in order (V2)
+- [x] 52. The last tour step says what to do, in order (V2)
   - Tests first: the step has four numbered lines (`telltale init`, `kiro-cli chat`, `telltale verdict`, `telltale open`) with the notes "(in your project folder)" and "(ask Kiro for a change)", the sentences about recording from init and about `telltale open`, and the smaller line about `telltale export` and Open a session file. At 500 px wide and 700 px high the card is at most 60% of the height.
   - Then change `tour.js`, `tourflow.js`, `tourview.js`, `index.html` and `styles.css`, and look at it in a browser.
   - **Done when:** `node --test internal/viewer/` and `go test ./...` pass.

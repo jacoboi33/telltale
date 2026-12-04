@@ -83,7 +83,10 @@ test('next walks the story, selecting the events the recording has, and the last
   assert.equal(p.ensured.at(-1)[1], true, 'the second recording is loaded fresh');
   assert.equal(p.card.last, true);
   assert.equal(counterOf(p.card), '9 of 9');
-  assert.deepEqual(p.card.commands, ['telltale init', 'telltale verdict']);
+  assert.deepEqual(p.card.commands, ['telltale init', 'kiro-cli chat', 'telltale verdict', 'telltale open']);
+  assert.deepEqual(p.card.notes, ['(in your project folder)', '(ask Kiro for a change)', null, null]);
+  assert.match(p.card.after, /^telltale open shows your sessions/);
+  assert.match(p.card.aside, /^To view one on this page/);
 });
 
 test('finishing remembers it, clears the address, hides the card, returns focus and loads the sample again', async () => {
@@ -113,7 +116,7 @@ test('each step is announced once, as its counter and text', async () => {
   await flow.back();
   assert.equal(p.announced.length, 3);
   for (let i = 0; i < 8; i++) await flow.next();
-  assert.match(p.announced.at(-1), /Step 9 of 9\. In a repository.*telltale init.*telltale verdict/);
+  assert.match(p.announced.at(-1), /Step 9 of 9\. Tell-Tale records from the moment you run init.*telltale init, then kiro-cli chat, then telltale verdict, then telltale open\..*Nothing is uploaded\..*Open a session file\./);
 });
 
 test('back goes to the step before, selecting it again, and does nothing at the first step', async () => {

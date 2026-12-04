@@ -46,9 +46,14 @@ test('each step names the sample it needs, the part of the page it is about and,
   assert.equal(steps.unguarded.stepNumber, null);
 });
 
-test('the commands of the last step are two lines of text', () => {
+test('the last step is four numbered lines of text, the order a first-time user needs', () => {
   const last = buildTour({ caught: null, untested: null }).at(-1);
-  assert.deepEqual(last.commands, ['telltale init', 'telltale verdict']);
+  assert.deepEqual(last.commands, ['telltale init', 'kiro-cli chat', 'telltale verdict', 'telltale open']);
+  assert.deepEqual(last.notes, ['(in your project folder)', '(ask Kiro for a change)', null, null]);
+  assert.equal(last.text, 'Tell-Tale records from the moment you run init. It cannot import earlier sessions.');
+  assert.equal(last.after, 'telltale open shows your sessions in this same viewer, on your own machine. Nothing is uploaded.');
+  assert.equal(last.aside, 'To view one on this page, save it with telltale export and use Open a session file.');
+  assert.ok(last.text.length + last.after.length + last.aside.length < 300, 'short enough for a 500 px card');
   assert.ok(buildTour({ caught: caught(), untested: null }).slice(0, -1).every((s) => s.commands === undefined));
 });
 
