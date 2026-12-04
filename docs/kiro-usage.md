@@ -61,17 +61,17 @@ design and a task list:
 
 | Spec | What it covers | Tasks |
 |---|---|---|
-| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 68 |
+| `recorder-and-verdict` | hook parsing, the SQLite store, normalisation, pairing, the verdict rules, the stop guard, export, the CLI | 75 |
 | `heartbeat-viewer` | the first viewer: loading, validation, the trace, evidence, keyboard | 11 |
-| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 61 |
-| `release` | README, licence, CI and the demo site | 8 |
+| `viewer-design` | the redesign: the heart monitor, the stamped verdict, the story of a session | 67 |
+| `release` | README, licence, CI and the demo site | 9 |
 
 Each task was one headless Kiro run with the custom agent, ending in one
 commit. That kept every change small enough to check, and it is why the
 history reads as a list of tasks.
 
-The specs were not written once and followed. The recorder spec was amended fifteen
-times and the viewer design twelve, each time because running the real thing
+The specs were not written once and followed. The recorder spec was amended sixteen
+times and the viewer design thirteen, each time because running the real thing
 showed a flaw. Each amendment is dated in the spec's `design.md`. Four of them:
 
 - A design review before any code found six problems, among them a rule that
@@ -107,6 +107,12 @@ secret, export files written world-readable, and a viewer that crashed on a
 damaged export. Kiro was given the list with the instruction to check each
 item against the code before fixing it; it fixed all 21, each as a spec task
 with a test. The reviewers wrote no code.
+
+On the last evening Squadron reviewed everything added since: the tour, the
+live page and the next-step prompt (Go, viewer, and the README with the
+scripts). It found one must-fix, a late live refresh that could overwrite the
+session the person had just chosen, and seventeen smaller items. Kiro fixed
+them the same way, each as a task with a test.
 
 ## Custom agent and agent hooks
 
